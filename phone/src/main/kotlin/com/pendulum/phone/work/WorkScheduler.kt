@@ -1,6 +1,7 @@
 package com.pendulum.phone.work
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -9,45 +10,48 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.pendulum.phone.db.PendulumDatabase
+import com.pendulum.phone.time.Durations
 import java.util.concurrent.TimeUnit
 
 /**
- * La chaine de traitement d'une nuit.
+ * The processing chain of a night.
  *
  * ```
  * IngestWorker  ->  AnalyzeWorker  ->  SleepFetchWorker  ->  RescoreWorker
- * (reconcilier)     (masque accel)     (echelle T+30min…)     (masque HC)
+ * (reconcile)       (accel mask)       (ladder T+30min...)    (HC mask)
  * ```
  *
- * ### Ce que la chaine garantit, et ce qu'elle ne garantit pas
+ * ### What the chain guarantees, and what it does not
  *
- * Elle garantit l'**ordre** : on ne rescore pas avant d'avoir lu, on ne lit pas avant d'avoir
- * analyse, on n'analyse pas avant d'avoir reconcilie disque et base. Elle ne garantit **pas**
- * les delais : `SleepFetchWorker` se replanifie lui-meme le long de [FetchSchedule], et
- * `RescoreWorker` est re-enfile par lui a chaque fois que l'hypnogramme a change. Le maillon
- * `RescoreWorker` de la chaine initiale n'est donc qu'un premier essai, generalement sans effet.
+ * It guarantees the **order**: we do not rescore before having read, we do not read before having
+ * analysed, we do not analyse before having reconciled disk and database. It does **not** guarantee
+ * the delays: `SleepFetchWorker` reschedules itself along [FetchSchedule], and `RescoreWorker` is
+ * re-enqueued by it every time the hypnogram has changed. The `RescoreWorker` link of the initial
+ * chain is therefore only a first try, generally with no effect.
  *
- * ### Les contraintes, et surtout celle qu'on ne met pas
+ * ### The constraints, and above all the one we do not set
  *
- * Aucun worker n'exige le chargeur. La combinaison « lecture Health Connect + `requiresCharging` »
- * est un piege identifie : sur un telephone qu'on ne recharge pas systematiquement le matin,
- * elle produit un worker qui ne s'execute jamais et une nuit sans denominateur, silencieusement.
+ * No worker requires the charger. The combination "Health Connect read + `requiresCharging`" is an
+ * identified trap: on a phone that is not systematically recharged in the morning, it produces a
+ * worker that never runs and a night with no denominator, silently.
  *
- * Aucun worker n'exige le reseau non plus, et pour cause : l'application ne declare pas la
- * permission `INTERNET`.
+ * No worker requires the network either, and for good reason: the application does not declare the
+ * `INTERNET` permission.
  */
 object WorkScheduler {
 
     private const val CHAIN = "pendulum-night-chain"
+    private const val END_OF_NIGHT = "pendulum-end-of-night"
     private const val FETCH = "pendulum-sleep-fetch"
     private const val RESCORE = "pendulum-rescore"
     private const val RESCORE_ALL = "pendulum-rescore-all"
     private const val WATCHDOG = "pendulum-watchdog"
+    private const val CONTEXT_PUBLICATION = "pendulum-context-publish"
 
     /**
-     * Contraintes communes. `setRequiresBatteryNotLow(false)` est explicite : une nuit deja
-     * enregistree doit etre analysee meme sur un telephone a 12 %, sinon l'utilisateur voit
-     * « pas de resultat » et croit que la nuit est perdue alors qu'elle est intacte sur le disque.
+     * Common constraints. `setRequiresBatteryNotLow(false)` is explicit: a night that has already
+     * been recorded must be analysed even on a phone at 12 %, otherwise the user sees "no result"
+     * and believes the night is lost when it is intact on the disk.
      */
     private val constraints = Constraints.Builder()
         .setRequiresBatteryNotLow(false)
@@ -66,9 +70,9 @@ object WorkScheduler {
             .setInputData(data).setConstraints(constraints).build()
 
         WorkManager.getInstance(context)
-            // `KEEP` : si la chaine tourne deja pour cette nuit, la relancer en doublerait le
-            // travail pour aboutir au meme resultat. Le nom inclut la session, donc deux nuits
-            // differentes ne s'excluent pas.
+            // `KEEP`: if the chain is already running for this night, restarting it would double
+            // the work to reach the same result. The name includes the session, so two different
+            // nights do not exclude each other.
             .beginUniqueWork("$CHAIN-$sessionHex", ExistingWorkPolicy.KEEP, ingest)
             .then(analyze)
             .then(fetch)
@@ -76,7 +80,46 @@ object WorkScheduler {
             .enqueue()
     }
 
-    /** Replanification explicite d'une tentative de lecture, au rang deja calcule. */
+    /**
+     * The chain of the "end of night" button, and its order differs from [enqueueNightChain].
+     *
+     * ```
+     * IngestWorker  ->  SleepFetchWorker    ->  AnalyzeWorker
+     * (reconcile)       (read the hypnogram)    (score with it)
+     * ```
+     *
+     * The automatic chain analyses **before** reading Health Connect, and rightly so: on waking,
+     * the hypnogram has not arrived yet — the wrist watch synchronisation obeys the manufacturer's
+     * battery policy — so waiting would produce an application with nothing to say for hours. It
+     * scores with the accelerometer mask, then rescores.
+     *
+     * Here, the user has just pressed and is waiting. Attempting the read first gives the analysis
+     * a chance to use the real denominator on the first go: `AnalysisRunner` reads the latest
+     * `hc_snapshot`, so the order alone is enough to change the result. If the read returns
+     * nothing, `SleepFetchWorker` returns `success` anyway and the analysis falls back on the
+     * accelerometer mask — the worst case is therefore exactly the nominal behaviour, never a
+     * deadlock.
+     *
+     * `REPLACE` and not `KEEP`: the gesture is explicit and repeated when the first one brought
+     * nothing back. `KEEP` would make a button that, pressed twice, does nothing the second time.
+     */
+    fun enqueueEndOfNight(context: Context, sessionHex: String) {
+        val data = workDataOf(KEY_SESSION to sessionHex)
+        val ingest = OneTimeWorkRequestBuilder<IngestWorker>()
+            .setInputData(data).setConstraints(constraints).build()
+        val fetch = OneTimeWorkRequestBuilder<SleepFetchWorker>()
+            .setInputData(data).setConstraints(constraints).build()
+        val analyze = OneTimeWorkRequestBuilder<AnalyzeWorker>()
+            .setInputData(data).setConstraints(constraints).build()
+
+        WorkManager.getInstance(context)
+            .beginUniqueWork("$END_OF_NIGHT-$sessionHex", ExistingWorkPolicy.REPLACE, ingest)
+            .then(fetch)
+            .then(analyze)
+            .enqueue()
+    }
+
+    /** Explicit rescheduling of a read attempt, at the already computed rung. */
     fun scheduleSleepFetch(context: Context, sessionHex: String, delayMs: Long) {
         val request = OneTimeWorkRequestBuilder<SleepFetchWorker>()
             .setInputData(workDataOf(KEY_SESSION to sessionHex))
@@ -85,16 +128,27 @@ object WorkScheduler {
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             "$FETCH-$sessionHex",
-            // `REPLACE` : il n'y a qu'une tentative en vol a la fois par nuit, et c'est toujours
-            // la derniere calculee qui fait foi. `KEEP` figerait l'echelle sur son premier rang.
+            // `REPLACE`: there is only one attempt in flight at a time per night, and it is always
+            // the last one computed that stands. `KEEP` would freeze the ladder on its first rung.
             ExistingWorkPolicy.REPLACE,
             request,
         )
     }
 
-    /** Calcule le rang suivant de l'echelle et le planifie, ou ne planifie rien si on abandonne. */
-    fun scheduleNextSleepFetch(context: Context, sessionHex: String, endMs: Long, attemptsDone: Int) {
-        when (val plan = FetchSchedule.plan(attemptsDone, endMs, System.currentTimeMillis())) {
+    /**
+     * Computes the next rung of the ladder and schedules it, or schedules nothing if we give up.
+     *
+     * @param nowMs the clock as a parameter: it is what decides between rescheduling and giving
+     *   up, and reading it from deep inside the function made that branch impossible to exercise.
+     */
+    fun scheduleNextSleepFetch(
+        context: Context,
+        sessionHex: String,
+        endMs: Long,
+        attemptsDone: Int,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        when (val plan = FetchSchedule.plan(attemptsDone, endMs, nowMs)) {
             is FetchSchedule.Plan.Retry -> scheduleSleepFetch(context, sessionHex, plan.delayMs)
             is FetchSchedule.Plan.GiveUp -> Unit
         }
@@ -110,10 +164,9 @@ object WorkScheduler {
     }
 
     /**
-     * A appeler apres **tout** changement de parametre. C'est le declencheur du garde-fou 3, et
-     * il n'y a volontairement pas de variante « ne rescorer que les nuits recentes » : une
-     * tendance a trois points dont deux ont ete calcules autrement n'est pas une tendance
-     * partielle, c'est un graphe faux.
+     * To be called after **every** parameter change. This is the trigger of guard rail 3, and
+     * there is deliberately no "rescore only the recent nights" variant: a trend with three points
+     * of which two were computed differently is not a partial trend, it is a false chart.
      */
     fun enqueueRescoreAll(context: Context) {
         val request = OneTimeWorkRequestBuilder<RescoreAllWorker>()
@@ -124,12 +177,52 @@ object WorkScheduler {
     }
 
     /**
-     * Le chien de garde tourne toutes les 30 minutes. C'est le minimum autorise par WorkManager
-     * pour un travail periodique (15 min) double d'une marge : il ne fait rien tant qu'aucune
-     * session n'est ouverte, et son cout est une requete SQL.
+     * The outbox of the evening context: to be enqueued only when the online put has failed.
+     *
+     * `enqueueUniqueWork` with the night key in the name, and `KEEP`: an evening has only one
+     * context, hence only one replay in flight. `REPLACE` would reset the exponential backoff to
+     * its first step at every new sealing attempt — except that there cannot be any, the database
+     * refusing the duplicate. `KEEP` says the same thing and does not get it wrong if that changes.
+     *
+     * No network constraint, as everywhere else here: the application does not declare the
+     * `INTERNET` permission and the Data Layer goes over Bluetooth. A network constraint would
+     * produce work that is never eligible, hence a catch-up that never happens.
+     *
+     * @param sealedAtMs the instant of the sealing, which is the payload of the item. The replay
+     *   must put **exactly** the same one back, failing which the Data Layer deduplication no
+     *   longer applies.
+     */
+    fun enqueueContextPublication(context: Context, nightKey: String, sealedAtMs: Long) {
+        val request = OneTimeWorkRequestBuilder<ContextPublicationWorker>()
+            .setInputData(workDataOf(KEY_NIGHT_KEY to nightKey, KEY_SEALED_AT to sealedAtMs))
+            .setConstraints(constraints)
+            .setBackoffCriteria(
+                BackoffPolicy.EXPONENTIAL,
+                Durations.ACTIVE.contextRepublicationDelayMs,
+                TimeUnit.MILLISECONDS,
+            )
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "$CONTEXT_PUBLICATION-$nightKey",
+            ExistingWorkPolicy.KEEP,
+            request,
+        )
+    }
+
+    /**
+     * The watchdog runs every 30 minutes. That is the minimum allowed by WorkManager for periodic
+     * work (15 min) doubled with a margin: it does nothing as long as no session is open, and its
+     * cost is one SQL query.
+     *
+     * The period goes through `Durations`, but WorkManager brings any value under fifteen minutes
+     * back up to fifteen minutes: on the bench, this path does not speed up. See
+     * `Durations.watchdogPeriodMs`.
      */
     fun ensureWatchdog(context: Context) {
-        val request = PeriodicWorkRequestBuilder<WatchdogWorker>(30, TimeUnit.MINUTES)
+        val request = PeriodicWorkRequestBuilder<WatchdogWorker>(
+            Durations.ACTIVE.watchdogPeriodMs,
+            TimeUnit.MILLISECONDS,
+        )
             .setConstraints(constraints)
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
@@ -140,24 +233,24 @@ object WorkScheduler {
     }
 
     /**
-     * Le profil de parametres actif, ou celui par defaut.
+     * The active parameter profile, or the default one.
      *
-     * Note importante : seul le **hash** est stocke en base, pas les valeurs. Un profil actif
-     * dont le hash ne correspond pas aux valeurs par defaut du code signifie que la version
-     * installee ne sait plus reproduire ce profil — cas d'une mise a jour de l'application qui a
-     * change une valeur par defaut. On repart alors du profil courant du code, ce qui produit un
-     * nouveau hash, donc un rescore complet. C'est le comportement voulu : il vaut mieux
-     * recalculer que d'etiqueter d'anciens chiffres avec un hash qui ne les decrit plus.
+     * An important note: only the **hash** is stored in the database, not the values. An active
+     * profile whose hash does not match the default values of the code means that the installed
+     * version can no longer reproduce that profile — the case of an application update that
+     * changed a default value. We then start again from the current profile of the code, which
+     * produces a new hash, hence a full rescore. That is the intended behaviour: it is better to
+     * recompute than to label old figures with a hash that no longer describes them.
      */
     suspend fun activeParams(context: Context): AnalysisParams {
         val active = PendulumDatabase.get(context).paramDao().active()
         if (active != null && active.paramsHash != AnalysisParams.DEFAULT.paramsHash) {
-            // On ne relance pas le rescore global d'ici : cette fonction est appelee *par*
-            // `RescoreAllWorker`, et s'auto-enfiler donnerait une boucle infinie. C'est
-            // `PendulumApp.onCreate` qui detecte l'ecart de hash au demarrage et declenche.
+            // We do not restart the global rescore from here: this function is called *by*
+            // `RescoreAllWorker`, and self-enqueuing would give an infinite loop. It is
+            // `PendulumApp.onCreate` that detects the hash mismatch at start-up and triggers it.
             android.util.Log.i(
                 "PendulumWork",
-                "profil actif ${active.paramsHash} != ${AnalysisParams.DEFAULT.paramsHash} : rescore attendu",
+                "active profile ${active.paramsHash} != ${AnalysisParams.DEFAULT.paramsHash}: rescore expected",
             )
         }
         return AnalysisParams.DEFAULT

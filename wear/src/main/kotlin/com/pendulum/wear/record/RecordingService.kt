@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -23,12 +24,14 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresApi
 import com.pendulum.format.ChunkFormat
+import com.pendulum.format.TelemetryPoint
 import com.pendulum.format.wire.LivePreview
 import com.pendulum.format.wire.SessionHeader
 import com.pendulum.format.wire.SessionState
 import com.pendulum.format.wire.StopReason
 import com.pendulum.wear.R
 import com.pendulum.wear.Watchdog
+import com.pendulum.wear.time.Durations
 import com.pendulum.wear.transfer.DataLayerTransfer
 import com.pendulum.wear.transfer.SyncWorker
 import com.pendulum.wear.ui.MainActivity
@@ -37,20 +40,20 @@ import java.util.TimeZone
 import java.util.concurrent.Executors
 
 /**
- * Service de premier plan de type `health` : la capture, et tout ce qui doit survivre a huit
- * heures d'ecran eteint.
+ * Foreground service of type `health`: the capture, and everything that must survive eight hours
+ * with the screen off.
  *
- * **Pourquoi `health` et pas `dataSync`.** Sur Android 15, le delai de six heures par
- * vingt-quatre s'applique a `dataSync` et `mediaProcessing` : une nuit de huit heures le
- * franchit a la sixieme, `onTimeout()` est appele, et un `stopSelf()` manque produit un
- * `RemoteServiceException` fatal. `health` n'a **aucun delai documente**. Et `dataSync` ne peut
- * pas etre demarre depuis `BOOT_COMPLETED` par une application ciblant Android 15 ou plus,
- * alors que `health` n'est pas sur cette liste — c'est ce qui rend la reprise apres reboot
- * legale. Le service est qualifie par `HIGH_SAMPLING_RATE_SENSORS`, permission normale, et non
- * par `BODY_SENSORS`, qui est while-in-use et casserait precisement cette reprise.
+ * **Why `health` and not `dataSync`.** On Android 15 the six-hours-per-twenty-four limit applies
+ * to `dataSync` and `mediaProcessing`: an eight-hour night crosses it at the sixth hour,
+ * `onTimeout()` is called, and a missing `stopSelf()` produces a fatal `RemoteServiceException`.
+ * `health` has **no documented limit**. And `dataSync` cannot be started from `BOOT_COMPLETED` by
+ * an application targeting Android 15 or later, whereas `health` is not on that list — that is
+ * what makes the resume after reboot legal. The service is qualified by
+ * `HIGH_SAMPLING_RATE_SENSORS`, a normal permission, and not by `BODY_SENSORS`, which is
+ * while-in-use and would break precisely that resume.
  *
- * Le service ne rend jamais la main de lui-meme : `START_STICKY`, et `onTaskRemoved` ne fait
- * rien. Balayer la tache ne doit pas arreter une nuit.
+ * The service never gives up on its own: `START_STICKY`, and `onTaskRemoved` does nothing.
+ * Swiping the task away must not stop a night.
  */
 class RecordingService : Service() {
 
@@ -65,11 +68,11 @@ class RecordingService : Service() {
 
         const val RATE_HZ = 50
 
-        /** Un tick toutes les dix secondes de temps **eveille**. Voir [tick]. */
-        private const val TICK_MS = 10_000L
+        /** One tick every ten seconds of **awake** time. See [tick]. */
+        private val TICK_MS = Durations.ACTIVE.serviceTickMs
 
-        /** Vu du watchdog : un `bindService` pour repondre a une question binaire serait plus
-         *  cher en complexite que le `@Volatile` qu'il remplace. */
+        /** Seen from the watchdog: a `bindService` to answer a binary question would cost more
+         *  in complexity than the `@Volatile` it replaces. */
         @Volatile
         var isRunning: Boolean = false
             private set
@@ -88,7 +91,7 @@ class RecordingService : Service() {
     private var wakeDetector = WakeDetector()
     private var stopConditions: StopConditions? = null
     private var mode: AcquisitionMode? = null
-    private var sensor: Sensor? = null
+    private var source: SensorSource? = null
     private var offBodySensor: Sensor? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -97,18 +100,18 @@ class RecordingService : Service() {
     private var closedChunks = 0
     private var lastClosedIdx = -1
 
-    /** Ecrit par le fil de transfert, lu par le fil d'enregistrement. */
+    /** Written by the transfer thread, read by the recording thread. */
     @Volatile
     private var backlogged = false
 
-    /** Ecrit par le capteur off-body, lu par le pipeline. */
+    /** Written by the off-body sensor, read by the pipeline. */
     @Volatile
     private var offBody = false
     private var offBodySeconds = 0L
     private val batterySeries = ArrayList<Int>(600)
     private var stopping = false
 
-    // --- cycle de vie ---
+    // --- lifecycle ---
 
     override fun onCreate() {
         super.onCreate()
@@ -120,24 +123,24 @@ class RecordingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Premiere instruction utile, avant toute E/S : cinq secondes de retard et le systeme
-        // leve ForegroundServiceDidNotStartInTimeException.
+        // First useful instruction, before any I/O: five seconds of delay and the system throws
+        // ForegroundServiceDidNotStartInTimeException.
         if (!promoteToForeground()) return START_NOT_STICKY
 
-        // Un redemarrage par START_STICKY livre un intent nul : c'est une reprise, pas un
-        // demarrage, et surtout pas une nouvelle session.
+        // A restart through START_STICKY delivers a null intent: this is a resume, not a start,
+        // and above all not a new session.
         val action = intent?.action ?: ACTION_RESUME
         handler.post {
             when (action) {
-                ACTION_START -> startSession(resume = false)
-                ACTION_RESUME -> startSession(resume = true)
+                ACTION_START -> startSession(resume = false, intent = intent)
+                ACTION_RESUME -> startSession(resume = true, intent = intent)
                 ACTION_STOP -> finalizeSession(StopReason.USER)
             }
         }
         return START_STICKY
     }
 
-    /** Ne fait rien, volontairement : le service survit au balayage de la tache. */
+    /** Deliberately does nothing: the service survives the task being swiped away. */
     override fun onTaskRemoved(rootIntent: Intent?) = Unit
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -151,10 +154,10 @@ class RecordingService : Service() {
     }
 
     /**
-     * `health` n'est pas soumis au delai des services de premier plan. On implemente quand meme :
-     * si une version future l'y soumettait, le comportement par defaut serait un plantage a six
-     * heures de nuit, toutes les nuits. Cout si inutile : zero. Cout si necessaire et absent :
-     * la moitie de chaque nuit.
+     * `health` is not subject to the foreground service timeout. It is implemented anyway: if a
+     * future version were to subject it to one, the default behaviour would be a crash six hours
+     * into the night, every night. Cost if useless: zero. Cost if needed and absent: half of
+     * every night.
      */
     @RequiresApi(35)
     override fun onTimeout(startId: Int, fgsType: Int) = onTimeoutCommon()
@@ -163,33 +166,36 @@ class RecordingService : Service() {
     override fun onTimeout(startId: Int) = onTimeoutCommon()
 
     private fun onTimeoutCommon() {
-        Log.w(TAG, "onTimeout : fermeture propre puis relance d'une nouvelle session")
+        Log.w(TAG, "onTimeout: clean close then restart of a new session")
         handler.post {
             finalizeSession(StopReason.MAX_DURATION)
-            // Une session neuve, avec un nouvel identifiant, trente secondes plus tard. La
-            // relance passe par WorkManager plutot que par une alarme exacte : cela evite de
-            // declarer SCHEDULE_EXACT_ALARM pour un chemin qui, en principe, ne s'execute jamais.
+            // A fresh session, with a new identifier, thirty seconds later. The restart goes
+            // through WorkManager rather than an exact alarm: that avoids declaring
+            // SCHEDULE_EXACT_ALARM for a path which, in principle, never runs.
             Watchdog.restartAfterTimeout(this)
         }
     }
 
-    // --- demarrage ---
+    // --- start ---
 
-    private fun startSession(resume: Boolean) {
+    /**
+     * @param intent the one from `onStartCommand`, null after a restart through `START_STICKY`.
+     *   It is only read by [SourceFactory], which only does anything with it in the debug variant.
+     */
+    private fun startSession(resume: Boolean, intent: Intent?) {
         if (isRunning) return
 
         val existing = sessionStore.readMarker()
         if (resume && existing == null) {
-            Log.i(TAG, "reprise demandee sans marqueur : rien a reprendre")
+            Log.i(TAG, "resume requested with no marker: nothing to resume")
             stopSelfClean()
             return
         }
-        // Les memes garde-fous que BootReceiver, parce que ce chemin est aussi celui d'un
-        // redemarrage par START_STICKY : ne jamais relancer une nuit dont l'heure est passee.
+        // The same guard rails as BootReceiver, because this path is also that of a restart
+        // through START_STICKY: never restart a night whose time has passed.
         if (resume && existing != null) {
-            val now = System.currentTimeMillis()
-            if (now >= existing.plannedStopWallMs || now >= existing.startWallMs + 14 * 3_600_000L) {
-                Log.i(TAG, "reprise refusee : la nuit est terminee, on finalise")
+            if (existing.isStale(System.currentTimeMillis())) {
+                Log.i(TAG, "resume refused: the night is over, finalising")
                 SyncWorker.enqueue(this, existing.sessionHex)
                 stopSelfClean()
                 return
@@ -198,7 +204,7 @@ class RecordingService : Service() {
         if (!resume) {
             val pre = Preflight.check(this)
             if (!pre.canStart) {
-                Log.w(TAG, "preflight bloquant : ${pre.blockers.map { it.id }}")
+                Log.w(TAG, "preflight blocking: ${pre.blockers.map { it.id }}")
                 RecordingState.update { it.copy(phase = RecordPhase.IDLE) }
                 stopSelfClean()
                 return
@@ -206,28 +212,56 @@ class RecordingService : Service() {
         }
 
         val sm = getSystemService(SensorManager::class.java)
-        val wakeUp = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true)
-        val acc = wakeUp ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val src = SourceFactory.create(this, intent)
+        val acc = src.describe()
         if (acc == null) {
-            Log.e(TAG, "aucun accelerometre")
+            Log.e(TAG, "no accelerometer")
             stopSelfClean()
             return
         }
-        sensor = acc
+        source = src
 
-        // La strategie est decidee ici, a l'execution, sur `fifoReservedEventCount` : la part
-        // *garantie* a cette application. `fifoMaxEventCount` est partage entre tous les clients
-        // du capteur, et budgeter dessus revient a parier que personne d'autre n'ecoute.
+        // The scale guard rail, placed here and not earlier: it is `SourceFactory.create` that
+        // transcribes the intent extras into the preference, so the source is only known from
+        // this line onwards. The refusal is recorded the way the foreground service refusal is —
+        // a preference that the next preflight turns into a readable blocker — because a
+        // recording that stops by itself after fourteen seconds tells nobody anything.
+        if (Preflight.scaleMismatch(
+                divisor = com.pendulum.wear.time.TimeScaling.DIVISOR,
+                syntheticSource = SourceFactory.syntheticSourceEnabled(this),
+            )
+        ) {
+            Log.e(
+                TAG,
+                "start refused: bench build at scale " +
+                    "${com.pendulum.wear.time.TimeScaling.DIVISOR} on the real sensor. " +
+                    "The divisor only compresses wall-clock time; the FIFO burst latency does " +
+                    "not compress, and the cut-off time would cut the night before the first " +
+                    "sample. Rebuild without -Ppendulum.temps.diviseur, or start with " +
+                    "--ez pendulum.synth true.",
+            )
+            prefs().edit().putBoolean(Preflight.PREF_SCALE_MISMATCH, true).commit()
+            RecordingState.update { it.copy(phase = RecordPhase.IDLE) }
+            src.stop()
+            source = null
+            stopSelfClean()
+            return
+        }
+        prefs().edit().putBoolean(Preflight.PREF_SCALE_MISMATCH, false).apply()
+
+        // The strategy is decided here, at run time, on `fifoReservedEventCount`: the share
+        // *guaranteed* to this application. `fifoMaxEventCount` is shared between every client of
+        // the sensor, and budgeting on it amounts to betting that nobody else is listening.
         val m = if (resume && existing != null) {
-            SensorStrategy.decide(acc.isWakeUpSensor, acc.fifoReservedEventCount, existing.nominalRateHz)
+            SensorStrategy.decide(acc.wakeUp, acc.fifoReserved, existing.nominalRateHz)
         } else {
-            SensorStrategy.decide(acc.isWakeUpSensor, acc.fifoReservedEventCount, RATE_HZ)
+            SensorStrategy.decide(acc.wakeUp, acc.fifoReserved, RATE_HZ)
         }
         mode = m
         Log.i(
             TAG,
-            "capteur=${acc.name} wakeUp=${acc.isWakeUpSensor} " +
-                "reserved=${acc.fifoReservedEventCount} max=${acc.fifoMaxEventCount} mode=${m.label}",
+            "sensor=${acc.name} wakeUp=${acc.wakeUp} " +
+                "reserved=${acc.fifoReserved} max=${acc.fifoMax} mode=${m.label}",
         )
 
         val now = System.currentTimeMillis()
@@ -253,8 +287,8 @@ class RecordingService : Service() {
             sessionDir = sessionStore.sessionDir(current.sessionHex),
             sessionUuid = SessionStore.uuidBytes(current.sessionHex),
             sensorResolution = acc.resolution,
-            sensorMaxRange = acc.maximumRange,
-            fifoReserved = acc.fifoReservedEventCount,
+            sensorMaxRange = acc.maxRange,
+            fifoReserved = acc.fifoReserved,
             startIndex = current.lastChunkIndex + 1,
             rateHz = m.rateHz,
             modeFlags = m.modeFlags,
@@ -283,18 +317,18 @@ class RecordingService : Service() {
         stopping = false
 
         if (resume) {
-            // Le premier bloc apres une reprise porte la trace de l'interruption : sans elle,
-            // le trou serait invisible a la relecture et l'analyse daterait faux.
+            // The first block after a resume carries the trace of the interruption: without it,
+            // the gap would be invisible on replay and the analysis would date events wrongly.
             pl.markNextBlock(ChunkFormat.FLAG_GAP_BEFORE)
         }
 
         publishSessionOpen(current, m)
 
-        sm.registerListener(sensorListener, acc, m.samplingPeriodUs, m.maxReportLatencyUs, handler)
+        src.start(m, handler, sink)
         offBodySensor = sm.getDefaultSensor(Sensor.TYPE_LOW_LATENCY_OFFBODY_DETECT)?.also {
-            // Journalise, jamais actionne : a la cheville, l'off-body lit tres probablement
-            // « non porte » en permanence, et s'y fier couperait chaque nuit a sa premiere minute.
-            sm.registerListener(sensorListener, it, SensorManager.SENSOR_DELAY_NORMAL, handler)
+            // Logged, never acted on: at the ankle, off-body very probably reads "not worn"
+            // permanently, and trusting it would cut every night in its first minute.
+            sm.registerListener(offBodyListener, it, SensorManager.SENSOR_DELAY_NORMAL, handler)
         }
         if (m.needsWakeLock) acquireWakeLock()
 
@@ -310,21 +344,20 @@ class RecordingService : Service() {
         stopSelf()
     }
 
-    // --- boucle ---
+    // --- loop ---
 
-    private val sensorListener = object : SensorEventListener {
+    /** Samples, wherever they come from, go here and nowhere else. */
+    private val sink = SampleSink { x, y, z, tsNs, arrivalNs, nowMs ->
+        pipeline?.onEvent(x, y, z, tsNs, arrivalNs, nowMs)
+    }
+
+    /** Off-body stays wired straight to `SensorManager`: it does not go through [SensorPipeline],
+     *  it is logged and never acted on, so there is nothing about it to simulate. */
+    private val offBodyListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
-            when (event.sensor.type) {
-                Sensor.TYPE_ACCELEROMETER -> pipeline?.onEvent(
-                    event.values[0],
-                    event.values[1],
-                    event.values[2],
-                    event.timestamp,
-                    SystemClock.elapsedRealtimeNanos(),
-                    SystemClock.elapsedRealtime(),
-                )
-                // 0.0 = non porte. On se contente de le retenir.
-                Sensor.TYPE_LOW_LATENCY_OFFBODY_DETECT -> offBody = event.values[0] == 0f
+            // 0.0 = not worn. We merely remember it.
+            if (event.sensor.type == Sensor.TYPE_LOW_LATENCY_OFFBODY_DETECT) {
+                offBody = event.values[0] == 0f
             }
         }
 
@@ -332,10 +365,10 @@ class RecordingService : Service() {
     }
 
     /**
-     * Tick unique, toutes les dix secondes d'uptime. Un `Handler` ne s'ecoule pas pendant la
-     * suspension du SoC : ce tick ne provoque donc **aucun reveil**, il s'execute dans le sillage
-     * des reveils que le vidage du FIFO cause de toute facon. C'est aussi pour cela qu'il n'y a
-     * qu'un seul timer et pas trois — les periodes de 30 s et 60 s sont des multiples comptes.
+     * Single tick, every ten seconds of uptime. A `Handler` does not advance while the SoC is
+     * suspended: this tick therefore causes **no wake-up**, it runs in the wake of the wake-ups
+     * that draining the FIFO causes anyway. That is also why there is only one timer and not
+     * three — the 30 s and 60 s periods are counted multiples of it.
      */
     private fun tick() {
         if (!isRunning || stopping) return
@@ -343,7 +376,7 @@ class RecordingService : Service() {
         try {
             store?.sync()
         } catch (e: Exception) {
-            Log.e(TAG, "fsync impossible", e)
+            Log.e(TAG, "fsync failed", e)
         }
 
         gaps?.consumePendingStep()?.let(::applyDegradation)
@@ -360,6 +393,7 @@ class RecordingService : Service() {
         val charging = bm?.isCharging ?: false
         if (pct >= 0) batterySeries += pct
         if (offBody) offBodySeconds += 60
+        writeTelemetry(bm, pct, charging)
 
         val reason = stopConditions?.evaluate(
             nowMs = System.currentTimeMillis(),
@@ -370,35 +404,118 @@ class RecordingService : Service() {
             wakeRatio = wakeDetector.ratio,
         )
         if (reason != null) {
-            Log.i(TAG, "arret automatique : $reason")
+            Log.i(TAG, "automatic stop: $reason")
             finalizeSession(reason)
             return
         }
-        // La notification n'est reecrite qu'une fois par minute : elle est le seul moyen de
-        // verifier d'un coup d'oeil que la nuit tourne, mais chaque reecriture est du travail.
+        // The notification is only rewritten once a minute: it is the only way to check at a
+        // glance that the night is running, but every rewrite is work.
         updateNotification()
     }
 
     /**
-     * Auto-degradation. **Monotone** : un palier ne redescend jamais dans la meme session, sinon
-     * le systeme oscille toute la nuit entre deux modes. Chaque palier force une rotation de
-     * chunk, parce que `modeFlags` et `nominalRateHz` vivent dans l'entete du fichier et que le
-     * format est append-only : ils ne seront jamais reecrits.
+     * The telemetry point for the minute, written **into the current chunk**.
+     *
+     * ### Why here, and not on a clock of its own
+     *
+     * The standby measurement of 3 August 2026 (`docs/workings/BENCH-LOG.md` §12.4) gives ten log
+     * lines, zero gaps, zero escalation, no wake lock and the same PID over thirty-two minutes of
+     * deep Doze. That is the result not to spoil. Telemetry therefore adds **no periodic
+     * `Handler`, no alarm and no wake lock**: it is carried by [minuteTick], that is, by the
+     * service's only tick, whose KDoc explains that it lives on the uptime clock — which does not
+     * advance while the SoC is suspended. The point therefore falls in the wake of a wake-up that
+     * draining the FIFO causes anyway, and never in place of a stretch of sleep.
+     *
+     * The choice of the minute rather than another period follows the same logic: it is the
+     * branch that **already reads the battery**, and its period is also that of [GapMonitor]'s
+     * measurement window — each point therefore carries a freshly closed window rather than a
+     * half-filled one. And 60 s divides the 300 s of the chunk rotation, which guarantees that a
+     * complete chunk carries five points: without that division, a lost chunk would take with it
+     * a telemetry gap that no other chunk would fill. See
+     * [WireProtocol.TELEMETRY_PERIOD_MS][com.pendulum.format.wire.WireProtocol.TELEMETRY_PERIOD_MS].
+     *
+     * The counters are only consumed if the point can actually go out: otherwise we would lose
+     * them while they describe time that has already passed.
+     */
+    private fun writeTelemetry(bm: BatteryManager?, pct: Int, charging: Boolean) {
+        val cs = store ?: return
+        if (!cs.chunkOpen) return
+        val gm = gaps
+        val writes = cs.consumeFlashWrites()
+        val clipped = cs.consumeClippedSamples()
+        cs.writeTelemetry(
+            TelemetryPoint(
+                elapsedRealtimeNs = SystemClock.elapsedRealtimeNanos(),
+                sensorTsNs = gm?.lastTimestampNs ?: 0L,
+                // Already returns Integer.MIN_VALUE when the device cannot count coulombs, which
+                // is exactly the format's sentinel.
+                batteryChargeUah = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+                    ?: TelemetryPoint.CHARGE_UNKNOWN,
+                maxIntervalUs = TelemetryPoint.clampU32(gm?.maxIntervalUs ?: 0L),
+                fsyncTotalUs = TelemetryPoint.clampU32(writes.totalUs),
+                fsyncMaxUs = TelemetryPoint.clampU32(writes.maxUs),
+                temperatureDeciC = temperatureDeciC(),
+                measuredRateCentiHz = TelemetryPoint.clampU16(
+                    Math.round((gm?.measuredRateHz ?: 0.0) * 100),
+                ),
+                jitterStdUs = TelemetryPoint.clampU16(Math.round(gm?.jitterStdUs ?: 0.0)),
+                clippedSamples = TelemetryPoint.clampU16(clipped),
+                fsyncCount = TelemetryPoint.clampU16(writes.count.toLong()),
+                batteryPct = if (pct in 0..100) pct else TelemetryPoint.BATTERY_UNKNOWN,
+                offBody = when {
+                    offBodySensor == null -> TelemetryPoint.OFF_BODY_ABSENT
+                    offBody -> TelemetryPoint.OFF_BODY_REMOVED
+                    else -> TelemetryPoint.OFF_BODY_WORN
+                },
+                charging = charging,
+            ),
+        )
+    }
+
+    /**
+     * Battery temperature, in tenths of a degree Celsius.
+     *
+     * **A synchronous read of an already published state, not a receiver that would live on.**
+     * `registerReceiver(null, ...)` on a sticky broadcast returns the current intent and registers
+     * nothing: no wake-up, no alarm, nothing running between two calls. It is the same order of
+     * cost as the battery `getIntProperty` done right next to it.
+     *
+     * It is also the only source available to an ordinary application: `BatteryManager` exposes
+     * no temperature property, `TYPE_AMBIENT_TEMPERATURE` is absent from very nearly every watch,
+     * and `HardwarePropertiesManager` is reserved for the system. What is measured is therefore
+     * the **battery** temperature, which follows that of the case with a few minutes of delay —
+     * fine enough to see a watch leave a wrist, too coarse for anything else, and that is exactly
+     * the use made of it.
+     */
+    private fun temperatureDeciC(): Int = try {
+        val state = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val deci = state?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
+        if (deci == Int.MIN_VALUE) TelemetryPoint.TEMPERATURE_UNKNOWN else deci.coerceIn(-32768, 32767)
+    } catch (e: Exception) {
+        // A missing temperature has never been worth losing the night that goes with it.
+        Log.w(TAG, "temperature unreadable", e)
+        TelemetryPoint.TEMPERATURE_UNKNOWN
+    }
+
+    /**
+     * Self-degradation. **Monotonic**: a step never comes back down within the same session,
+     * otherwise the system oscillates between two modes all night. Every step forces a chunk
+     * rotation, because `modeFlags` and `nominalRateHz` live in the file header and the format is
+     * append-only: they will never be rewritten.
      */
     private fun applyDegradation(step: Int) {
         val old = mode ?: return
-        val acc = sensor ?: return
+        val src = source ?: return
         val next = old.degradedTo(step)
-        Log.w(TAG, "degradation palier $step : ${old.label} -> ${next.label}")
+        Log.w(TAG, "degradation step $step: ${old.label} -> ${next.label}")
         mode = next
 
-        val sm = getSystemService(SensorManager::class.java)
-        sm.unregisterListener(sensorListener, acc)
+        src.stop()
         pipeline?.flushBlock(SystemClock.elapsedRealtime())
         store?.rotate(next.rateHz, next.modeFlags)?.let(::onChunkClosed)
         if (next.rateHz != old.rateHz) pipeline?.onRateChanged(next.rateHz, SystemClock.elapsedRealtime())
         if (next.needsWakeLock) acquireWakeLock()
-        sm.registerListener(sensorListener, acc, next.samplingPeriodUs, next.maxReportLatencyUs, handler)
+        src.start(next, handler, sink)
 
         marker = marker?.copy(modeFlags = next.modeFlags, nominalRateHz = next.rateHz)
         sessionStore.updateMode(next.modeFlags, next.rateHz)
@@ -410,14 +527,15 @@ class RecordingService : Service() {
         sessionStore.updateLastChunkIndex(idx)
         marker = marker?.copy(lastChunkIndex = idx)
         writeSidecar(null, null)
-        // Une salve tous les trois chunks fermes, soit un quart d'heure. Passer a un chunk sur
-        // un ne multiplierait le cout que par 1,7 — le reveil fixe domine le temps d'emission —
-        // mais tant que le budget batterie n'est pas mesure, on garde la version prudente.
+        // One burst every three closed chunks, that is, a quarter of an hour. Going to one burst
+        // per chunk would only multiply the cost by 1.7 — the fixed wake-up dominates the
+        // transmission time — but as long as the battery budget is not measured, we keep the
+        // cautious version.
         if (closedChunks % DataLayerTransfer.PUSH_EVERY_N_CHUNKS == 0) push(force = false)
     }
 
-    /** La poussee vit sur son propre fil : elle bloque plusieurs secondes et n'a aucune raison
-     *  de retarder l'ecriture du bloc suivant. */
+    /** The push lives on its own thread: it blocks for several seconds and has no reason to
+     *  delay writing the next block. */
     private fun push(force: Boolean) {
         val m = marker ?: return
         val env = envelope?.snapshot() ?: return
@@ -451,25 +569,26 @@ class RecordingService : Service() {
                     ),
                 )
             } catch (e: Exception) {
-                // Le Data Layer bufferise et resynchronise seul : un echec ici n'est pas une
-                // perte, seulement un retard. Le disque reste la source de verite.
-                Log.w(TAG, "salve impossible, reportee", e)
+                // The Data Layer buffers and resynchronises on its own: a failure here is not a
+                // loss, only a delay. The disk remains the source of truth.
+                Log.w(TAG, "burst failed, postponed", e)
                 if (force) SyncWorker.enqueue(this)
             }
         }
     }
 
-    // --- fermeture ---
+    // --- closing ---
 
     private fun finalizeSession(reason: StopReason) {
         if (stopping) return
         stopping = true
         val m = marker
-        Log.i(TAG, "fermeture de session, raison $reason")
+        Log.i(TAG, "session close, reason $reason")
         RecordingState.update { it.copy(phase = RecordPhase.FINALIZING) }
         updateNotification(finalizing = true)
 
-        sensor?.let { getSystemService(SensorManager::class.java).unregisterListener(sensorListener) }
+        source?.stop()
+        offBodySensor?.let { getSystemService(SensorManager::class.java).unregisterListener(offBodyListener) }
         handler.removeCallbacksAndMessages(null)
 
         pipeline?.flushBlock(SystemClock.elapsedRealtime())
@@ -481,21 +600,21 @@ class RecordingService : Service() {
 
         if (m != null) {
             val total = lastClosedIdx + 1
-            // On attend la derniere salve : c'est elle qui transforme « la montre est morte a
-            // 3 h » en « la montre a ferme a 3 h et tout envoye ».
+            // We wait for the last burst: it is what turns "the watch died at 3 a.m." into "the
+            // watch closed at 3 a.m. and sent everything".
             val task = syncExecutor.submit {
                 try {
                     DataLayerTransfer.closeSession(this, m, System.currentTimeMillis(), total, reason)
                     val dir = sessionStore.sessionDir(m.sessionHex)
                     DataLayerTransfer.pushChunks(this, m.sessionHex, dir, urgentLast = true)
                 } catch (e: Exception) {
-                    Log.w(TAG, "salve finale impossible", e)
+                    Log.w(TAG, "final burst failed", e)
                 }
             }
             try {
                 task.get(90, java.util.concurrent.TimeUnit.SECONDS)
             } catch (e: Exception) {
-                Log.w(TAG, "salve finale non terminee dans le delai", e)
+                Log.w(TAG, "final burst did not finish within the timeout", e)
             }
         }
 
@@ -540,7 +659,7 @@ class RecordingService : Service() {
         )
     }
 
-    // --- utilitaires ---
+    // --- utilities ---
 
     private fun publishSessionOpen(m: SessionMarker, mode: AcquisitionMode) {
         syncExecutor.execute {
@@ -559,9 +678,9 @@ class RecordingService : Service() {
                     ),
                 )
             } catch (e: Exception) {
-                // Sans cet item, le telephone ne saura pas qu'une nuit existe avant d'en recevoir
-                // le premier chunk. C'est un retard d'affichage, pas une perte de donnee.
-                Log.w(TAG, "annonce de session impossible", e)
+                // Without this item, the phone will not know a night exists until it receives its
+                // first chunk. That is a display delay, not a loss of data.
+                Log.w(TAG, "session announcement failed", e)
             }
         }
     }
@@ -589,8 +708,8 @@ class RecordingService : Service() {
     private fun acquireWakeLock() {
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(PowerManager::class.java)
-        // Sans delai d'expiration, deliberement : hors magasin d'applications il n'y a aucune
-        // contrainte, et un wake lock qui expire a 4 h du matin est un bug silencieux.
+        // Deliberately without an expiry timeout: outside an application store there is no
+        // constraint, and a wake lock that expires at 4 a.m. is a silent bug.
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pendulum:rec").also { it.acquire() }
     }
 
@@ -637,9 +756,9 @@ class RecordingService : Service() {
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
-            // Pas de setSilent : le canal est cree en IMPORTANCE_LOW, donc deja sans son ni
-            // vibration. L'appeler ici serait redondant, et la surcharge n'existe pas sur le
-            // Notification.Builder de la plateforme (seulement sur NotificationCompat).
+            // No setSilent: the channel is created with IMPORTANCE_LOW, so already without sound
+            // or vibration. Calling it here would be redundant, and the overload does not exist
+            // on the platform's Notification.Builder (only on NotificationCompat).
             .setLocalOnly(true)
             .build()
     }
@@ -653,18 +772,18 @@ class RecordingService : Service() {
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH)
         } else {
-            // Le type `health` n'existe pas avant l'API 34 ; sur une Wear OS 4 le service
-            // demarre sans type declare, ce qui est le comportement historique.
+            // The `health` type does not exist before API 34; on a Wear OS 4 the service starts
+            // with no declared type, which is the historical behaviour.
             startForeground(NOTIF_ID, buildNotification())
         }
         prefs().edit().putBoolean(Preflight.PREF_FGS_REFUSED, false).apply()
         true
     } catch (e: Exception) {
-        // SecurityException si la qualification par HIGH_SAMPLING_RATE_SENSORS n'est pas honoree
-        // par l'appareil, ForegroundServiceStartNotAllowedException si le demarrage vient de
-        // l'arriere-plan. Dans les deux cas le fait doit remonter a l'ecran du coucher, pas
-        // seulement dans logcat : c'est le seul moment ou quelqu'un peut y faire quelque chose.
-        Log.e(TAG, "demarrage du service de premier plan refuse", e)
+        // SecurityException if the qualification by HIGH_SAMPLING_RATE_SENSORS is not honoured by
+        // the device, ForegroundServiceStartNotAllowedException if the start comes from the
+        // background. In both cases the fact must reach the bedtime screen, not just logcat: that
+        // is the only moment when someone can do something about it.
+        Log.e(TAG, "foreground service start refused", e)
         prefs().edit().putBoolean(Preflight.PREF_FGS_REFUSED, true).apply()
         RecordingState.update { it.copy(phase = RecordPhase.IDLE) }
         stopSelf()
@@ -679,7 +798,7 @@ class RecordingService : Service() {
         it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE)
     }
 
-    /** Le plus proche de « dix heures de nuit » et de l'heure butoir locale. */
+    /** The nearer of "ten hours of night" and the local cut-off time. */
     private fun plannedStop(nowMs: Long, stopAtMinutes: Int): Long {
         val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
         val nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)

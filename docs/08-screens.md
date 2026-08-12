@@ -1,13 +1,28 @@
 # The screens
 
 > **Pendulum** measures periodic limb movements in sleep from a smartwatch worn at the ankle, and
-> tracks the *rhythm* between them rather than their number. It is a screening aid: a real
-> measurement to take to a physician, not a diagnosis and not a medical device — see
+> tracks the *rhythm* between them rather than their number. It measures; it does not
+> interpret — a real measurement to take to a physician, not a diagnosis and not a medical device — see
 > [what this is, and what it is not](../README.md#what-this-is-and-what-it-is-not).
 
 **These are real screenshots.** They were captured with `adb exec-out screencap` from the application
-running on emulators: an Android 14 phone profile, and a small round Wear OS 5 target for the watch. The interface is in English; the working documents under `docs/fr/` are not, and that is
-deliberate — they are the record of how the decisions were made, not user-facing text.
+running on emulators: an Android 14 phone profile, and a small round Wear OS 5 target for the watch.
+
+> **A caution about the interface copy quoted further down this file.** Several passages below quote
+> what a screen says. Do not take those quotations as the strings the application ships.
+> [`workings/UX.md`](workings/UX.md) specified this copy before the interface existed and was never
+> updated when it changed, and this file has in places followed it rather than the build. Where a
+> sentence below is presented as the words the user reads, take the string from
+> **`phone/src/main/res/values/strings.xml`**, which is the only authority on what the application
+> says, and which `ui/TextsTest.kt` guards against a list of forbidden word stems.
+>
+> That authority moved, and the move is the point. The strings used to be 461 English constants
+> compiled into a Kotlin `object`, on the argument that an object can be unit-tested and a
+> `strings.xml` cannot. The argument was true and it cost the translation — a string compiled into
+> an object does not localise, however well it is tested. `ui/text/Texts.kt` is now the bridge
+> rather than the source: the pure functions that assemble half of this product's text return a
+> **resource id and its arguments** instead of a string, so they stay testable on the JVM with no
+> `Context`, and Compose resolves them at the last moment in the device's locale.
 
 Every number visible on them was produced by the application's own preview
 dataset flowing through the real Compose code, and every chart was drawn by the same `DrawScope`
@@ -17,9 +32,16 @@ What they are *not*: a recorded night. No accelerometer data has ever been captu
 software, so the plotted signal is the synthetic preview data, and the indices are the values that
 dataset produces. The screens are real; the night is not.
 
-Hand-authored SVG mock-ups of the same screens are kept in [`images/`](images/) for the three cases the
-emulator run did not reach — the first-run warning, the evening card, and the trend below three nights.
-They are drawings, not captures, and they are labelled as such where they appear.
+Hand-authored SVG mock-ups of the same screens are kept in [`images/`](images/). Three of them are
+still shown below, for the cases the emulator run did not reach — the first-run warning, the evening
+card, and the trend below three nights. They are drawings, not captures, and they are labelled as
+such where they appear.
+
+Four more (`trend.svg`, `night-detail.svg`, `waking-provisional.svg`, `watch.svg`) are in that
+directory and are no longer displayed anywhere: a real capture of the same screen replaced each one.
+They are kept rather than deleted because a mock-up and the screen that came out of it are worth
+comparing — three of the defects listed below are visible only in that comparison — but nothing in
+this document should be checked against them.
 
 ## What the real screenshots caught that the mock-ups could not
 
@@ -39,6 +61,14 @@ drawing cannot expose because the person drawing it lays the text out by hand:
 
 ## The captures
 
+> **The six captures below date from 1 August 2026 and are out of date as a set.** They show a
+> title bar the application does not draw — it came from the framework's default theme and the bug
+> was fixed on 3 August — and a *Trend / Nights / Settings* navigation bar that has since become
+> *Home / Trend / Settings*. They also predate the switch from preview data to the real database,
+> so they show nights that a fresh installation does not have. They are kept until replaced, and
+> should be read as an archive of that date, not as the current interface. The section below them
+> holds captures taken on real hardware on 4 August.
+
 | Screen | What it shows |
 |---|---|
 | ![Waking, provisional](images/screenshots/waking-provisional.png) | **Waking, provisional state.** The normal case, not an error: the hypnogram arrives hours after waking because the vendor's sync follows its own battery policy. The card says so and states that the figure will be recomputed with nothing to do. |
@@ -48,14 +78,37 @@ drawing cannot expose because the person drawing it lays the text out by hand:
 | ![Night detail](images/screenshots/night-detail.png) | **One night.** The envelope on a log₂ axis, the adaptive threshold at ×8, detected events, series bands, and the hypnogram aligned underneath on the same time axis. Below, the counts — including the ones that undermine the headline figure, such as movements discarded for posture. |
 | ![Watch](images/screenshots/watch.png) | **The watch, blocked.** One static screen, no animation. Recording refuses to start until the evening record is sealed on the phone — the guard rail that stops a night being recorded without its context. |
 
+## On real hardware, 4 August 2026
+
+Taken on a Pixel 10 Pro Fold and a Pixel Watch 3 during the screen-by-screen review recorded in
+[`workings/BENCH-LOG.md`](workings/BENCH-LOG.md) §14. These are the current interface. **The database is
+empty**, as it is on a fresh installation — which is why no screen here shows a night, a trend
+chart or a night detail: those five screens have no door on a new install, and the project
+deliberately refuses to inject fake nights in order to photograph them.
+
+| Screen | What it shows |
+|---|---|
+| ![First-run notice, top](images/screens/notice-before.png) | **The first-run notice, before scrolling.** The gate of the whole product. It cannot be swiped past and the button below cannot be reached without reading through. |
+| ![First-run notice, button blocked](images/screens/notice-button-blocked.png) | **The same notice, button disabled — and saying why.** The rule of the house: never a grey button without its reason next to it. Here the reason is that the four confirmations are not all ticked. |
+| ![First-run notice, confirmed](images/screens/notice-confirmed.png) | **Four confirmations ticked, button live.** The counter is written on the way *out* of the step, not on the way in, so a half-read notice is not recorded as read. |
+| ![Home](images/screens/home.png) | **Home, on an empty database.** Three cards whose order never changes, and two disabled buttons each carrying its own reason. A card with nothing to say is disabled, never removed — a target that moves between 23:00 and 05:00 is worse than a card that admits it has nothing. |
+| ![Evening form](images/screens/evening-form.png) | **The evening record, before sealing.** The only door of the product: the watch will not start until this is sealed, and once sealed it cannot be edited. |
+| ![Pairing step](images/screens/onboarding-pairing.png) | **Assistant, pairing step.** The sensor check that tells you whether the watch is reachable at all, before the first night rather than after it. |
+| ![Sleep source step](images/screens/onboarding-sleep-source.png) | **Assistant, sleep source.** The second device is not optional: one sensor cannot honestly measure both the movements and the sleep they happen in. |
+| ![Trend refused](images/screens/trend-refusal.png) | **Trend, refused under three nights.** Not a warning over a figure — there is no figure. The refusal is carried by the type, not by the display: no branch of code produces an aggregate below three nights. |
+| ![Settings](images/screens/settings.png) | **Settings.** Where the counting rule and the parameter profile live, both shown as values rather than as controls, because neither is adjustable yet. |
+| ![P1 report](images/screens/p1-report.png) | **The P1 report.** The only blocking milestone of the project, instrumented and not yet passed. Each night gets a verdict on three criteria, and *undetermined* is a verdict like the others. |
+| ![Erase everything](images/screens/erasure.png) | **Erase everything.** Local data, local erasure, and a confirmation that has to be typed. |
+| ![Watch, at rest](images/screens/watch-idle.png) | **The watch, blocked on an unsealed context.** Amber and not red: this is a step the user has not taken yet, not a fault of the device. |
+
 ## What is faithful, and what is not
 
 | Faithful | Source |
 |---|---|
-| French strings | [`fr/UX.md`](fr/UX.md), verbatim wherever it wrote them |
-| Dark palette, exact hex | [`fr/UX.md`](fr/UX.md) §5.1 |
-| Spacing scale, 14 dp card radius, 1 dp borders, no shadows | [`fr/UX.md`](fr/UX.md) §5.3 |
-| Layer order, marker shapes, axis conventions of the plots | [`fr/UX.md`](fr/UX.md) §4 |
+| Interface copy | [`workings/UX.md`](workings/UX.md), verbatim wherever it wrote them |
+| Dark palette, exact hex | [`workings/UX.md`](workings/UX.md) §5.1 |
+| Spacing scale, 14 dp card radius, 1 dp borders, no shadows | [`workings/UX.md`](workings/UX.md) §5.3 |
+| Layer order, marker shapes, axis conventions of the plots | [`workings/UX.md`](workings/UX.md) §4 |
 
 Not faithful, and deliberately so: the typeface. The specification calls for Roboto Flex with tabular
 figures; these files use a system font stack so that they render the same in a browser, in a Markdown
@@ -66,7 +119,7 @@ paragraphs fit on the warning screen at a legible size.
 Three strings on these screens are **not** in the specification and were written for the mock-up. They
 are marked in the sections below: the evening-record form, the sentence explaining why the result is
 hidden on waking, and the two captions under the trend plot. Each corresponds to a decision recorded in
-[`01-overview.md`](01-overview.md) §4 that never reached [`fr/UX.md`](fr/UX.md), which was written
+[`01-overview.md`](01-overview.md) §4 that never reached [`workings/UX.md`](workings/UX.md), which was written
 before it.
 
 ---
@@ -84,21 +137,28 @@ dismissed by everyone within a week; a warning that costs a scroll and a deliber
 scrolled past deliberately. The same four limits are reproduced verbatim in the exported PDF, so a
 physician reading the report sees exactly what the user agreed to at install time.
 
-The limits are stated as permanent — *quatre limites qui ne disparaîtront jamais* — rather than as
+The limits are stated as permanent — *four limits that will never go away* — rather than as
 caveats, because three of them are properties of the sensor and its position, not defects to be fixed in
 a later version. No amount of signal processing gives an ankle accelerometer a respiratory channel.
 
-## The bedtime ritual — "Ce soir", and the seal
+## The bedtime ritual — "Tonight", and the seal
 
 ![Tonight card showing watch battery, strap and sleep source, above the evening-record form and its seal button](images/tonight.svg)
 
 Two hands: the watch starts the recording, the phone holds the record of the evening. The top card is the
 one the specification draws — watch battery and free space, the strap marker and which leg, whether the
-sleep source is active — and it exists only between 20:00 and 04:00. Outside that window it is not
-collapsed or greyed, it is absent, so that nothing useless is on the screen at 07:00.
+sleep source is active — and the specification had it exist only between 20:00 and 04:00, absent rather
+than greyed outside that window, so that nothing useless is on the screen at 07:00.
 
-The battery line is advice: below 85 % it turns amber and says `98 % recommandé — une nuit consomme
-40 à 70 %`, and it blocks nothing. The thing that does block is the second card. **The watch refuses to
+*The mock-up predates the code on this point.* The application no longer shows and hides that card:
+Home carries three fixed cards whose order and position never change, and a card with nothing to do is
+disabled with its reason rather than removed. A card that appears and disappears shifts everything below
+it twice a day, and a hard-coded time window is wrong for shift work and for anyone who changes time
+zone. The state comes from a persisted state machine; the clock only breaks ties. See
+[`06-interface.md`](06-interface.md) §2.2.
+
+The battery line is advice: below 85 % it turns amber and says `98% recommended — one night draws
+40 to 70%.`, and it blocks nothing. The thing that does block is the second card. **The watch refuses to
 start until the evening record is sealed**, append-only, not editable afterwards — the first guard rail
 in [`01-overview.md`](01-overview.md) §4. Its purpose is narrow and worth stating: it prevents the
 context from being adjusted after the result is known. Someone who sees a bad night and then remembers
@@ -106,7 +166,7 @@ they had a drink is not being dishonest; they are being human, and the only plac
 structurally difficult is in the code, before the number exists.
 
 *The fields of this card are written for the mock-up.* `01-overview.md` names them — dose, context, which
-leg, which strap, alone in the bed — but `fr/UX.md` predates the decision and never wrote the screen.
+leg, which strap, alone in the bed — but `workings/UX.md` predates the decision and never wrote the screen.
 
 ## Waking — the provisional state
 
@@ -118,10 +178,10 @@ not for hours — the manufacturer's own documentation describes watch-to-phone 
 the watch's battery policy, with no guaranteed delay.
 
 So the design constraint is: **this must not look like a failure.** Nothing on it is red. The title is
-neutral and factual, there is no error code, and the flag is an amber `masque accéléro` chip, which is a
+neutral and factual, there is no error code, and the flag is an amber `accel mask` chip, which is a
 flag and not a diagnosis of the app's health. The body text says outright that this synchronisation
 often happens several hours after waking and that the figure will be recomputed automatically with
-nothing to do. `Réessayer maintenant` exists for the impatient; the retry ladder — 30 min, 1 h, 2 h, 4 h,
+nothing to do. `Try again now` exists for the impatient; the retry ladder — 30 min, 1 h, 2 h, 4 h,
 8 h, give up at T+36 h — runs whether it is pressed or not. If the interface presented a missing
 hypnogram as an anomaly, the user would conclude the app was broken every single morning, and would stop
 believing the one flag that does mean something.
@@ -138,13 +198,13 @@ Read it from the top, because the order is the argument.
 
 **The verdict comes before the number.** The first line says the variation is indistinguishable from
 night-to-night variability; the figure follows. Reverse those two and the number is read and the caution
-is not. The words *amélioration*, *aggravation*, *efficace* exist nowhere in the string resources, and a
+is not. The words *improvement*, *worsening*, *effective* exist nowhere in the string resources, and a
 unit test asserts that on the resource file itself.
 
 **The number is a rhythm in seconds, not an hourly count.** Night-to-night variability of the mean log
 inter-movement interval is 3.6 % against 43.2 % for the hourly count (Skeba et al. 2016) — twelve times
 more stable, and it needs no denominator. The hourly count stays, one line down, in tertiary type,
-labelled *pour le médecin*, because that is the language sleep physicians read.
+labelled *for the physician*, because that is the language sleep physicians read.
 
 **The uncertainty is measured, not decorative.** The CI band is a percentile bootstrap over the user's
 own nights with a fixed seed, so the interval does not move between recompositions. The wider band is the
@@ -160,11 +220,11 @@ ordinal, so the three days without a recording leave visible holes. Those holes 
 Two departures from [`06-interface.md`](06-interface.md) are visible here and both are open questions
 rather than oversights, recorded in §4.5 of that document:
 
-- **The Y axis does not start at zero.** The "axis starts at 0" invariant was written for a per-hour
-  count. A rhythm in seconds has no meaningful zero, and anchoring it at zero would compress every
-  night into the top fifth of the plot. The axis instead spans a fixed window around the data, and the
-  caption says so — *pas d'ancrage à zéro : un rythme n'en a pas*. **The convention still needs to be
-  specified properly**; this mock-up shows one plausible answer, not a decided one.
+- **The Y axis starts at zero.** This paragraph used to claim the opposite, and described a
+  convention that was considered for a rhythm in seconds and never built. The code settles it:
+  `TendanceChartSpec.yMin` is `0f`, hard-coded, and `yMax` is
+  `max(20, ceil(1.15 × highest value / 5) × 5)` — see `ui/chart/Specs.kt`. The README and
+  `06-interface.md` P5 both said so; only this file disagreed.
 - **There is no 15/h reference line**, because there is nothing to draw. The 15/h threshold belongs to
   the hourly count and does not transfer to a rhythm, and the published periodicity threshold (≈ 0.5,
   Ferri et al. 2016) is on a different scale. Drawing a line here would be inventing a threshold.
@@ -189,8 +249,8 @@ Three details are load-bearing:
 
 - **Dots, not a progress bar.** A bar suggests a score that is rising and rewards the user for filling
   it. Two filled discs and one empty one state a fact about how many nights exist.
-- **The reason is given in figures.** *Le seuil de 15 mouvements par heure n'est dépassé que sur environ
-  une nuit sur trois* — even in people whose disorder is confirmed. The intended user is technical, and a
+- **The reason is given in figures.** *The threshold of 15 movements per hour is passed on about one
+  night in three* — even in people whose disorder is confirmed. The intended user is technical, and a
   quantified reason persuades where an instruction irritates.
 - **The export button stays visible and disabled, with its reason written on the button itself.** Never
   an enabled button that fails, and never a silently missing one.
@@ -223,8 +283,8 @@ The hypnogram sits directly below, same width, same X transform, three lanes: th
 the Health Connect stages in laboratory order with wake at the top, and a lane of amber hatching where
 the two disagree. REM is the only stage with a distinct treatment, hatched rather than merely coloured,
 because few periodic movements are expected there. Where no hypnogram exists that middle lane is not
-drawn empty; it is replaced by a muted band carrying `Hypnogramme indisponible — masque d'immobilité
-accéléro utilisé`.
+drawn empty; it is replaced by a muted band carrying `Hypnogram unavailable — accelerometer
+immobility mask used.`.
 
 The quality block lists each check with its measured value, its threshold and its state. A single failed
 check makes the night ineligible, and the reason is then shown at the top in amber — not red, because a
@@ -257,16 +317,21 @@ by looking at a screen. Five of them can be checked on these files as they stand
 
 | # | Constraint | Where to check it |
 |---|---|---|
-| **P1** | No aggregation below three eligible nights | `trend-refused.svg` — no plot, no median, no category, export disabled with its reason |
-| **P2** | Every aggregate figure carries its uncertainty in the same line | `trend.svg` — `IC 95 % : 19 – 23 s · 7 nuits éligibles`, and the hourly count carries its own |
-| **P4** | At most three pieces of information above the fold on waking, at most one action | `waking-provisional.svg` — status, hidden aggregate, one button |
-| **P5** | No truncated scale, no mean hiding an extremum | `night-detail.svg` — min/max decimation; and the trend's zero-anchor exception, argued above rather than assumed |
+| **P1** | No aggregation below three eligible nights | [`images/trend-refused.svg`](images/trend-refused.svg), and the real capture [`images/screens/trend-refusal.png`](images/screens/trend-refusal.png) — no plot, no median, no category, export disabled with its reason |
+| **P2** | Every aggregate figure carries its uncertainty in the same line | [`images/screenshots/trend-numbers.png`](images/screenshots/trend-numbers.png) — the interval and the eligible-night count sit on the figure's own line, and the hourly count carries its own |
+| **P4** | At most three pieces of information above the fold on waking, at most one action | [`images/screenshots/waking-provisional.png`](images/screenshots/waking-provisional.png) — status, hidden aggregate, one button |
+| **P5** | No truncated scale, no mean hiding an extremum | [`images/screenshots/night-detail.png`](images/screenshots/night-detail.png) — min/max decimation; and the trend's zero-anchor exception, argued above rather than assumed |
 | **P6** | Colour is never the sole carrier | Desaturate any of these files: night states stay distinguishable as filled / ringed / hollow, chart lines as solid / dashed / dotted, REM and disagreement by hatching, sleep stages by vertical position |
-| **P7** | The per-night figure is available but never foregrounded | `night-detail.svg` — body size, secondary colour, fused with its warning; absent from `trend.svg` entirely |
+| **P7** | The per-night figure is available but never foregrounded | [`images/screenshots/night-detail.png`](images/screenshots/night-detail.png) — body size, secondary colour, fused with its warning; absent from the trend chart entirely |
 
 P3 — a variation indistinguishable from noise is named as such before it is quantified — is visible in
-`trend.svg`, where the statement precedes the figure, but its real test is a unit test on the strings
-file, not a picture.
+[`images/screenshots/trend-numbers.png`](images/screenshots/trend-numbers.png), where the statement
+precedes the figure, but its real test is a unit test on the strings file, not a picture.
+
+*This table used to cite `trend.svg`, `waking-provisional.svg` and `night-detail.svg`. Those
+drawings are still in [`images/`](images/) but this document stopped showing them when the real
+captures replaced them, so the table was pointing at artefacts the reader could not see. A check you
+cannot perform is not a check.*
 
 The one thing a mock-up cannot check is the thing most likely to go wrong: whether these screens survive
 a font scale of 1.3, a night with no data, a period containing four nights, and a physician who wants the

@@ -1,42 +1,34 @@
 package com.pendulum.wear.ui
 
-import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.pendulum.wear.record.RecordingService
 
 /**
- * L'unique activite. Elle n'enregistre rien, ne calcule rien et ne survit a rien : tout ce qui
- * compte vit dans le service. Son seul role est d'afficher six compteurs et de porter deux
- * boutons — et de ne pas etre allumee la nuit.
+ * The one and only activity. It records nothing, computes nothing and survives nothing: everything
+ * that matters lives in the service. Its only role is to display six counters and to carry two
+ * buttons — and not to be switched on during the night.
  *
- * Pas d'`AmbientModeSupport`, pas de `keepScreenOn`, pas d'always-on. Une activite always-on
- * laisserait l'ecran en mode ambiant toute la nuit, eclairerait la cheville sous la couette,
- * serait tuee a la premiere pression memoire, et couterait l'ecran en plus du capteur — pour
- * une protection *inferieure* a celle d'un service de premier plan `health`.
+ * No `AmbientModeSupport`, no `keepScreenOn`, no always-on. An always-on activity would leave the
+ * screen in ambient mode all night, would light up the ankle under the duvet, would be killed at
+ * the first memory pressure, and would cost the screen on top of the sensor — for protection
+ * *lower* than that of a `health` foreground service.
  */
 class MainActivity : ComponentActivity() {
-
-    private val requestNotifications =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Demandee ici et pas au moment du START : une invite systeme au coucher, ecran a la
-        // cheville, est exactement ce qu'on ne veut pas faire lire a quelqu'un d'allonge.
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-            != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-
+        // The `POST_NOTIFICATIONS` request used to live here, with an empty callback. It has moved
+        // down into `RecordRoute`, where its result can re-run the preflight: granting the
+        // permission left the blocker displayed, and the application had to be killed for it to
+        // disappear. The moment of the request has not changed — when the screen opens, not at
+        // START.
         setContent {
             PendulumTheme {
                 RecordRoute(

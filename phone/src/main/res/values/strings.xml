@@ -1,0 +1,1806 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The texts the application displays.
+
+  ### Why this file exists, when a Kotlin object used to carry them
+
+  So that the interface can be translated. An `object Texts` holding hard-coded English does not
+  localise: there is no per-language value set, no plurals, no automatic switch. Everything shown
+  to a user therefore lives here, and a `values-fr/strings.xml` will be enough when the day comes.
+
+  ### What stays in `ui/text/Texts.kt`, and why
+
+  Part of the texts is produced by the model layer — `ui/model/`, `data/`, `ViewModels.kt` — which
+  has no `Context` and whose JVM tests compare strings character by character. Those texts stayed
+  in `Texts.kt`, with their KDoc and a named list of the reasons. The guard rail below covers
+  **both** files, not only this one: an evolution verb moved from one to the other must not escape
+  the test.
+
+  ### The rule this file exists to hold
+
+  This application never says that a figure has moved one way or the other. It says that a
+  difference is, or is not, distinguishable from the variability from one night to the next. The
+  distinction is not cosmetic: below the smallest detectable change, asserting a direction is an
+  assertion without data, and this is precisely the figure someone would be tempted to adjust a
+  dose on. `ui/TextsTest.kt` reads this file and fails the build if one of the forbidden roots
+  appears in it — in a string **or in a comment**, because a faulty comment always ends up being
+  copied into a string.
+
+  ### Naming convention
+
+  `<section>_<subsection>_<name>`, in English, lower case, derived one for one from the original
+  hierarchy: `Texts.Trend.BELOW_THRESHOLD` would give `trend_below_threshold`. The prefixes are
+  fixed, one per original object, and the only one that does not come from that hierarchy is
+  `dialog_` — a shared component belongs to no screen, and giving it the prefix of one screen would
+  suggest it only serves there:
+
+  | original object              | prefix             |
+  |==============================|====================|
+  | `Notice`                     | `notice_`          |
+  | `Notice.Confirmations`       | `notice_confirm_`  |
+  | `Onboarding`                 | `onboarding_`      |
+  | `Onboarding.Needs`           | `onboarding_needs_`|
+  | `Onboarding.Pairing`         | `onboarding_pairing_` |
+  | `Onboarding.SleepSource`     | `onboarding_sleep_`|
+  | `Onboarding.Notifications`   | `onboarding_notif_`|
+  | `HomeScreen`                 | `home_`            |
+  | `HomeScreen.Prepare`         | `home_prepare_`    |
+  | `HomeScreen.End`             | `home_end_`        |
+  | `HomeScreen.History`         | `home_history_`    |
+  | `HomeScreen.Result`          | `home_result_`     |
+  | `Tonight`                    | `tonight_`         |
+  | `Waking`                     | `waking_`          |
+  | `Trend`                      | `trend_`           |
+  | `Comparison`                 | `compare_`         |
+  | `Nights`                     | `nights_`          |
+  | `Nights.Detail`              | `night_detail_`    |
+  | `Questionnaire`              | `quiz_`            |
+  | `Settings`                   | `settings_`        |
+  | `Export`                     | `export_`          |
+  | `P1`                         | `p1_`              |
+  | `Errors`                     | `error_`           |
+  | `Charts`                     | `chart_`           |
+  | `ui/common/` (shared)        | `dialog_`          |
+
+  Arguments are **always positional** (`%1$s`, `%2$d`). A language that reorders the sentence — and
+  they all do — silently breaks non-positional arguments.
+-->
+<resources>
+
+    <!-- `android:label`: the launcher reads it before a single line of application code runs. -->
+    <string name="app_name">Pendulum</string>
+
+    <!--
+      The dismissal button of `ConfirmDialog`, the shared component's default value.
+
+      It carried a hard-coded "Annuler" — French inside an entirely English interface, and the
+      demonstration of what a default value written into a signature costs: it appears on no
+      screen, so it escapes every screen review.
+
+      "Cancel" and not "Not now": `tonight_cancel` says "Not now" because the evening gesture can
+      be taken up again later, which is not true of a confirmation in general.
+    -->
+    <string name="dialog_cancel">Cancel</string>
+
+    <!-- =====================================================================================
+         Permanent notice
+         ===================================================================================== -->
+
+    <!--
+      The notice, spelled out in full.
+
+      It appears at first launch as a blocking scroll, stays permanently available under
+      Settings > About, and heads every export.
+
+      Written to be understood at 7 in the morning: short sentences, no legal wording, no "where
+      applicable". The four limits are stated plainly because they will never go away, whatever
+      the quality of the nights recorded — they are not defects of a version, they are the bounds
+      of the method.
+    -->
+    <string name="notice_title">What Pendulum cannot do</string>
+    <string name="notice_body">Pendulum estimates leg movements during sleep from the accelerometer of a watch worn at the ankle.\n\nThis is not an official health application. This is not a medical device. Pendulum makes no diagnosis, and no treatment decision should rest on what it displays. If a figure in this application worries or reassures you, the only useful next step is to discuss it with a sleep physician.\n\nFour limits that will never go away, whatever the quality of your nights:\n\n• Pendulum cannot diagnose restless legs syndrome. That diagnosis is clinical: it rests on the symptoms you feel while awake, not on a sensor. Movements during sleep are only a supporting criterion.\n\n• Pendulum does not measure your breathing. It therefore cannot tell a periodic movement apart from one caused by an apnoea. If you have sleep apnoea, the figure is overstated, and the gap can reach several tens of movements per hour.\n\n• Pendulum measures one leg only. Movements of the other leg are missed. This bias pulls the figure downwards. It does not offset the previous one: the two errors do not cancel out, they add to the uncertainty.\n\n• The American Academy of Sleep Medicine explicitly recommends against replacing electromyography with actigraphy to diagnose periodic limb movement disorder.\n\nWhat Pendulum does usefully: follow a rhythm across several nights, under stable conditions, and produce a document you can take to a sleep physician.</string>
+    <string name="notice_button">I have read and understood</string>
+    <string name="notice_button_scroll_first">Scroll to the bottom</string>
+    <string name="notice_button_confirm_first">Confirm the four limits above</string>
+    <string name="notice_reminder">This notice stays available in Settings › About.</string>
+
+    <!--
+      Four active confirmations, one per limit, **on top of** the blocking scroll.
+
+      ### Why scrolling alone is not enough
+
+      The reference study on the reading of privacy policies (Obar &amp; Oeldorf-Hirsch, 543
+      participants) measures a median reading time of 73 seconds where 29 to 32 minutes would be
+      needed to read the text. The gesture observed is not reading, it is thumb scrolling. A button
+      that becomes active at the bottom of the scroll therefore attests to a finger movement, not
+      to understanding.
+
+      ### The pattern that has evidence behind it
+
+      The *teach-back* of eConsent in clinical research — Sage Bionetworks' consent module, the
+      basis of the one in ResearchKit — has each point restated rather than signed for as a block.
+      A 2026 randomised trial gives it comprehension non-inferior to consent taken face to face.
+      Four deliberate taps, one per limit, are therefore worth more than a scroll, and they leave
+      a consent trace of a different nature into the bargain — one knows what was acknowledged,
+      not only that the screen was scrolled through.
+
+      The four sentences repeat the four limits of `notice_body` word for word. This is not
+      redundancy: these are the sentences the user acknowledges, so they must say exactly the same
+      thing as the ones just read.
+    -->
+    <string name="notice_confirm_title">Confirm each limit</string>
+    <string name="notice_confirm_diagnosis">I understand that Pendulum cannot diagnose restless legs syndrome.</string>
+    <string name="notice_confirm_breathing">I understand that Pendulum does not measure breathing, and that with sleep apnoea the figure is overstated.</string>
+    <string name="notice_confirm_one_leg">I understand that Pendulum observes one leg only, which pulls the figure down, and that the two biases do not cancel out.</string>
+    <string name="notice_confirm_actigraphy">I understand that the American Academy of Sleep Medicine recommends against actigraphy in place of electromyography.</string>
+    <!-- %1$d confirmations acknowledged out of %2$d. -->
+    <string name="notice_confirm_count">%1$d of %2$d confirmed</string>
+
+    <!-- Condensed version, at the head of every export. Same substance, a single paragraph. -->
+    <string name="notice_export_banner">Personal measurement by ankle accelerometer. This is not a medical examination, this is not a medical device, and it makes no diagnosis. No treatment decision should rest on this document.</string>
+
+    <!-- =====================================================================================
+         First launch
+         ===================================================================================== -->
+
+    <!--
+      %1$d: the rank of the current step. %2$d: how many there are.
+
+      The total was written into the sentence as a literal "5" while `ONBOARDING_STEPS` was 6, so
+      the last step rendered "Step 6 of 5" — under a progress bar already full. A wizard that
+      cannot count its own steps is read as a broken application at the one moment the product has
+      to be trusted, and the notice it has just made the user acknowledge is on that same wizard.
+
+      The total is therefore a substitution fed by `OnboardingResume.PAGES`, which is the constant
+      the pager itself counts with: adding or removing a step can no longer leave the label behind.
+    -->
+    <string name="onboarding_step">Step %1$d of %2$d</string>
+
+    <string name="onboarding_needs_title">What Pendulum needs</string>
+    <string name="onboarding_needs_watch_title">A Wear OS watch at the ankle</string>
+    <!-- formatted="false": the two literal percentages are not substitutions. -->
+    <string name="onboarding_needs_watch_body" formatted="false">It records the accelerometer all night at 50 Hz. It is the watch that measures the movements. It must be charged to 100% at bedtime: one night draws between 40 and 70% of the battery.</string>
+    <string name="onboarding_needs_sleep_title">A source of sleep stages</string>
+    <string name="onboarding_needs_sleep_body">A second watch on the wrist (Samsung Health), or Sleep as Android, writing the hypnogram into Health Connect. Without one, Pendulum knows when you move but not when you sleep: it then falls back on its own immobility mask, which is less reliable, and flags this on every night concerned.</string>
+    <string name="onboarding_needs_nights_title">Three nights minimum, five to seven preferably</string>
+    <string name="onboarding_needs_nights_body">Pendulum refuses to compute a trend below three nights. This is not decorative caution: on a single night, the result is dominated by chance.</string>
+    <string name="onboarding_needs_button">Continue</string>
+
+    <!--
+      Pairing, and the **three** states that must be told apart.
+
+      Confusing them is the classic mistake on this screen: "no watch paired" and "watch paired,
+      application missing" are repaired in two different places, and sending someone to the Play
+      Store when no watch is paired with the phone can produce nothing but an installation that
+      shows up nowhere.
+    -->
+    <string name="onboarding_pairing_title">Watch pairing</string>
+
+    <!-- State 1: no connected node. -->
+    <string name="onboarding_pairing_no_watch_title">No watch is paired with this phone</string>
+    <string name="onboarding_pairing_no_watch_body">Pendulum sees no watch at all, so there is nothing to install onto yet. Pair the watch first, in the companion application that came with it — Pixel Watch, Galaxy Wearable, or your manufacturer\'s equivalent.</string>
+    <string name="onboarding_pairing_open_companion">Open the watch companion app</string>
+    <string name="onboarding_pairing_companion_not_found">No companion application was found on this phone. Open the one supplied with your watch, pair it, then come back to this screen.</string>
+
+    <!-- State 2: watch paired, capability missing. -->
+    <string name="onboarding_pairing_app_missing_title">Watch paired, Pendulum not answering on it</string>
+    <string name="onboarding_pairing_app_missing_body">The watch is known to this phone, but the Pendulum watch application is not answering. Either it is not installed, or the watch is out of Bluetooth range right now.</string>
+    <string name="onboarding_pairing_install_on_watch">Install on the watch</string>
+    <string name="onboarding_pairing_install_opened">The store page was opened on the watch. Finish the installation there.</string>
+    <string name="onboarding_pairing_install_failed">The store page could not be opened on the watch. Open the Play Store on the watch and search for Pendulum.</string>
+    <string name="onboarding_pairing_auto_wait">This screen ticks itself as soon as the watch application answers. Nothing to press, and no need to stay on it.</string>
+
+    <!-- State 3: capability found. -->
+    <string name="onboarding_pairing_found_title">Watch found</string>
+
+    <!--
+      The sensor verification line. It is a **check**, not decoration: if the watch reports
+      anything other than 50 Hz, or a shorter FIFO than expected, the whole error budget of the
+      campaign changes.
+
+      It is not fed yet: the watch publishes no `DataItem` describing its sensor, so the screen
+      shows dashes rather than a silent line. The shape the line will take the day the watch sends
+      it stayed in `Texts.Onboarding.Pairing.sensorCheck`.
+    -->
+    <string name="onboarding_pairing_sensor_check_missing">Accelerometer: — · FIFO: — · wake-up sensor: —</string>
+    <string name="onboarding_pairing_sensor_check_note">The watch does not report its sensor configuration yet. Rather than print figures nobody measured, this line stays empty.</string>
+
+    <string name="onboarding_pairing_skip">Continue without a watch for now</string>
+    <string name="onboarding_pairing_button">Continue</string>
+
+    <!--
+      The sleep source, and the most puzzling question in the product: "why is my sleep app not
+      enough?".
+
+      The answer that gets through is an answer about **role**, not about plumbing: the watch at
+      the ankle measures the legs, it does not know when you are asleep; a second device acts as an
+      independent judge of sleep. The full justification — the circularity between what is counted
+      and what it is divided by — sits behind a "learn more", because it is true but it is not read
+      standing up with a phone in one hand.
+    -->
+    <string name="onboarding_sleep_title">Where do your sleep stages come from?</string>
+    <string name="onboarding_sleep_allow">Allow Health Connect</string>
+    <string name="onboarding_sleep_sources_detected">Sources detected</string>
+    <string name="onboarding_sleep_preferred">preferred source</string>
+    <string name="onboarding_sleep_choose">Use this source</string>
+    <string name="onboarding_sleep_no_stages">This source does not provide detailed stages. Pendulum will be able to compute total sleep time, but not to break movements down by stage.</string>
+    <string name="onboarding_sleep_skip">Continue without a hypnogram</string>
+    <string name="onboarding_sleep_button_blocked">Allow Health Connect first</string>
+
+    <!-- The role of the second device. -->
+    <string name="onboarding_sleep_role_title">Why a second device</string>
+    <string name="onboarding_sleep_role_body">The watch at your ankle measures your legs. It does not know when you are asleep. A second device — a wrist wearable, a ring, a mattress sensor — acts as an independent judge of sleep, and writes that judgement into Health Connect.</string>
+    <string name="onboarding_sleep_role_more">Why can it not be the same device?</string>
+    <string name="onboarding_sleep_role_more_body">The clinical index is movements per hour of sleep: the movements are the numerator, sleep time is the denominator. Both read from the same accelerometer would make the figure circular — the signal processing that drops a movement lowers the numerator and, in the same gesture, raises the denominator, because fewer movements look like more sleep. A treatment doing nothing at all could then display as a large drop. Two devices, two chains, and only one of them depends on both.</string>
+
+    <!-- Health Connect unavailable. -->
+    <string name="onboarding_sleep_sdk_missing_title">Health Connect is not on this phone</string>
+    <string name="onboarding_sleep_sdk_missing_body">On Android 13 and earlier, Health Connect is an application from the Play Store, not a part of the system. Install it, open your sleep application once so that it writes into it, then come back here.</string>
+    <string name="onboarding_sleep_install_hc">Install Health Connect</string>
+    <string name="onboarding_sleep_update_title">Health Connect needs updating</string>
+    <string name="onboarding_sleep_update_body">The version installed on this phone is older than what Pendulum reads. Update it from the Play Store, then come back here.</string>
+    <string name="onboarding_sleep_update_button">Update Health Connect</string>
+    <string name="onboarding_sleep_background_title">Background reading unavailable</string>
+    <string name="onboarding_sleep_background_body">This phone\'s Health Connect cannot serve reads while Pendulum is closed. The sleep session will only be read when you open the application, so end your night from the home screen.</string>
+
+    <!-- No source detected. -->
+    <string name="onboarding_sleep_none_title">No sleep session found over the last 7 days</string>
+    <string name="onboarding_sleep_none_body">Nothing wrote a sleep session into Health Connect. That is not a Pendulum failure, and it is not permanent: it means no application has published one yet. Two things to check — that a sleep application is installed and worn at night, and that it is allowed to write sleep into Health Connect.</string>
+    <string name="onboarding_sleep_known_apps_title">Applications known to write sleep sessions</string>
+    <string name="onboarding_sleep_known_apps_body">  • Samsung Health, with a Galaxy Watch;\n  • Google Fit / Fitbit, with a Pixel Watch or a Fitbit band;\n  • Sleep as Android, with a phone or a watch;\n  • Withings Health Mate, with a Sleep Analyzer under the mattress;\n  • Garmin Connect and Oura, through their Health Connect option.\n\nAny application publishing a sleep session works. Pendulum reads the session, never the vendor score.</string>
+
+    <!--
+      The coverage of a source: %1$d nights seen out of %2$d observed, then what it publishes.
+      The second member is a separate string and not an interpolated boolean: a language may need
+      to agree it with what comes before.
+    -->
+    <string name="onboarding_sleep_coverage">%1$d nights out of %2$d · %3$s</string>
+    <string name="onboarding_sleep_coverage_staged">detailed stages (REM, light, deep)</string>
+    <string name="onboarding_sleep_coverage_total">total duration only</string>
+
+    <string name="onboarding_notif_title">Notifications and measurement conditions</string>
+    <string name="onboarding_notif_allow">Allow notifications</string>
+    <string name="onboarding_notif_reason">One notification per night, on waking, when the analysis is ready. No others.</string>
+    <!--
+      **No caller**: step 4 of onboarding took this content over, by showing it.
+
+      These two strings were the instruction on keeping conditions constant, in text, on the
+      notifications screen. They were replaced by `WearingPage` and the wearing diagram
+      (`res/values/strings_wearing.xml`), which say the same thing with a drawing: where to place
+      the watch is positional information, and a bulleted list asks the reader to rebuild mentally
+      what a diagram shows.
+
+      They stay in place, like the other callerless strings of this file, because the list says
+      something the diagram does not — the mattress, and the note about the strap hole — and those
+      are the two conditions people remember least well. The day a help card gives them back in
+      text, they are written.
+    -->
+    <string name="onboarding_notif_conditions_title">Conditions to keep identical from one night to the next</string>
+    <string name="onboarding_notif_conditions_body">The detection threshold adapts to the background noise of each night. If the mechanical conditions change, the nights are no longer comparable with one another.\n\nKeep these identical:\n  • the same strap, at the same strap hole;\n  • the same leg;\n  • the watch on the front of the shin, just above the malleolus;\n  • the same mattress.\n\nNote down the strap hole you use: Pendulum will remind you of it at bedtime.</string>
+    <string name="onboarding_notif_strap_field">Strap setting (e.g. “4th hole”)</string>
+    <string name="onboarding_notif_button">Finish</string>
+
+    <!-- =====================================================================================
+         Home: three fixed cards
+         =====================================================================================
+
+         The three cards have invariant order and position. Home used to mix two incompatible
+         cognitive regimes: the daily gesture, fast and memorised, and the reading of a result,
+         slow and loaded. The "Tonight" card additionally had to appear between 20:00 and 04:00,
+         thereby shifting all the content vertically twice a day. A target that moves has to be
+         looked for again every time.
+
+         A card with nothing to do is never removed: it is disabled, and **it carries its reason**,
+         because a greyed-out button with no explanation teaches distrust of every button. The
+         reasons themselves are computed by `HomeMachine` and therefore stayed in
+         `Texts.HomeScreen`.
+    -->
+
+    <string name="home_prepare_title">Prepare the night</string>
+
+    <string name="home_end_title">End of night</string>
+    <!--
+      What the button does, in one sentence. It does not merely "refresh": it asks the watch to
+      push what it still holds, then reads the sleep session, then scores the night. Saying
+      "synchronise" would hide that a ten-second gesture triggers three operations.
+    -->
+    <string name="home_end_body">Asks the watch to push everything it still holds, reads the sleep session, then scores the night. Nothing is deleted on the watch before receipt is confirmed.</string>
+    <string name="home_end_button">End the night and collect the data</string>
+
+    <string name="home_history_title">History</string>
+    <string name="home_history_button">Open the list</string>
+
+    <!--
+      Guard rail 2: the result is hidden by default on waking, and showing it leaves a timestamped
+      trace that goes into the export.
+
+      One button, no confirmation modal, no notice to accept. The justification is measured: over
+      roughly 8,000 responses from patients receiving their laboratory results before medical
+      review, 95.7% want to receive them immediately and only 7.5% report greater worry. Wanting
+      your figure on waking is therefore the norm, not the exception; the friction must slow the
+      gesture down, not tax it.
+
+      What stays non-negotiable is the **trace**, and it is silent: reading your figure in the
+      state where you are least able to judge it is a legitimate choice; doing so without that
+      appearing in the document handed to the physician is not.
+    -->
+    <string name="home_result_hidden_line">result not shown</string>
+    <string name="home_result_hidden_body">Pendulum does not put the figure of a single night in front of you at waking. The night was recorded and its quality was checked; that is what this screen says. When you show the figure, the time at which you did is written down and appears in the report for the physician.</string>
+
+    <!-- =====================================================================================
+         Tonight / sealing the context
+         ===================================================================================== -->
+
+    <string name="tonight_recording">RECORDING</string>
+    <string name="tonight_start_instruction">Press START on the watch.</string>
+
+    <!--
+      The second start path. It doubles the physical gesture, it does not replace it:
+      `tonight_start_instruction` stays displayed above it.
+
+      The reason lies in the measurement itself. At bedtime the watch is already at the ankle and
+      under the duvet; leaning over to wake it produces exactly the leg movement the night is about
+      to record, in the first minutes where the whole point is to find out whether the sleeper is
+      still.
+    -->
+    <string name="tonight_start_on_watch">Start recording on the watch</string>
+    <string name="tonight_stop_instruction">Stopping is done on the watch, or automatically as soon as it is on its charger.</string>
+
+    <string name="tonight_row_watch">Watch</string>
+    <string name="tonight_row_strap">Strap</string>
+    <string name="tonight_row_sleep">Sleep</string>
+
+    <!--
+      The three rows of the card during recording. Same grammar as the three above: a name on the
+      left, a value on the right, never a sentence.
+
+      The value is a separate string and not a concatenation in the code, because the separator and
+      the order of the two members belong to the language: `%1$d  ·  %2$s Hz` may need to be
+      reversed, and a Kotlin concatenation does not allow that.
+    -->
+    <string name="tonight_row_since">Since %1$s</string>
+    <string name="tonight_row_samples">Samples</string>
+    <string name="tonight_row_samples_value">%1$d  ·  %2$s Hz</string>
+    <string name="tonight_row_battery">Watch battery</string>
+    <!-- `%%`: a literal percentage, because this string also carries substitutions. -->
+    <string name="tonight_row_battery_value">%1$d%%  ·  %2$d gaps</string>
+
+    <!-- formatted="false": three literal percentages, no substitution. -->
+    <string name="tonight_low_battery" formatted="false">98% recommended — one night draws 40 to 70%.</string>
+
+    <!--
+      The evening context is the only real gate in the product: the watch refuses to start until it
+      is sealed. The text has to say why, otherwise the gate reads as administrative burden.
+    -->
+    <string name="tonight_seal_title">Context for the night</string>
+    <string name="tonight_seal_body">Evening dose, leg, strap, alcohol, coffee after 16:00, alone in bed. This information is recorded before the night and cannot be changed afterwards: entered after the fact, it would be swayed by the result.</string>
+
+    <!--
+      The evening form. The fields are exactly the columns of `NightContextEntity`. Each label says
+      what the data serves to decide, because a health form filled in without knowing why is filled
+      in badly.
+    -->
+    <string name="tonight_section_wearing">How the watch is worn</string>
+    <string name="tonight_section_evening">The evening</string>
+    <string name="tonight_section_dose">Medication</string>
+
+    <string name="tonight_field_strap">Strap and hole</string>
+    <string name="tonight_field_strap_help">The same strap at the same hole every night. Play in the strap changes the recorded amplitude by a factor of 2 to 3, which makes two nights incomparable without anything else showing it.</string>
+    <string name="tonight_field_strap_missing">Strap and hole required</string>
+
+    <string name="tonight_field_alone">Alone in bed</string>
+    <string name="tonight_field_alone_help">A bed partner transmits their own movements through the mattress.</string>
+    <string name="tonight_field_coffee">Coffee after 16:00</string>
+    <string name="tonight_field_exercise">Unusual exercise today</string>
+    <string name="tonight_field_alcohol">Alcohol, units</string>
+
+    <string name="tonight_field_dose">Dose taken this evening</string>
+    <string name="tonight_field_dose_help">Free text, kept as typed. A structured field would need the list of molecules, their units and their equivalences; a structured field that is half right is worth less than a line a physician reads for themselves.</string>
+    <string name="tonight_field_notes">Anything else worth noting</string>
+
+    <string name="tonight_cancel">Not now</string>
+    <string name="tonight_read_again">Read it again</string>
+
+    <string name="tonight_seal_button">Seal the context for tonight</string>
+    <string name="tonight_seal_missing">Context not sealed — the watch cannot start recording.</string>
+    <string name="tonight_seal_confirmation">Once sealed, this context can no longer be changed. Check the leg and the strap hole.</string>
+
+    <!--
+      The two outcomes of sealing that are not a success, and that the screen treated as the
+      success: it closed in all three cases.
+
+      The first is the most costly because it is **silent and contradictory**. The database has the
+      context, so home shows the context as sealed; the `DataItem` did not leave, so the watch goes
+      on displaying "fill in the evening form". The two devices contradict each other and neither
+      of them is wrong. Without this screen, you spend ten minutes looking for why START stays
+      blocked, at the hour you want to go to bed.
+
+      The body says what to do and does not ask for the form to be filled in again. It used to say
+      that the Data Layer would resume on its own at reconnection, and that was false in this
+      precise case: the Data Layer only transmits what has **entered the store**, and here the
+      `putDataItem` failed, so nothing entered it. It is `ContextPublicationWorker` that puts the
+      item back, in the background, with exponential backoff, until the evening has passed. The
+      text says so without naming the mechanism, and it gives the gesture that remains useful —
+      open Pendulum on the watch, which queries the store at that moment.
+    -->
+    <string name="tonight_seal_unpublished_title">Sealed here, not received by the watch</string>
+    <string name="tonight_seal_unpublished_body">The context is recorded on this phone and can no longer be changed: that part is done. The watch has not been told, so it will keep refusing to start. This phone sends the message again on its own, in the background, and keeps trying until the evening is over — nothing to fill in a second time. When you go to bed, open Pendulum on the watch with the phone next to it: that is when the watch looks for the message again.</string>
+
+    <!--
+      The second: `OnConflictStrategy.ABORT` threw, an evening is sealed only once. The text says
+      that the entry just made was **not** recorded — that is the only thing that matters here, and
+      a screen that closes without saying so leaves the impression that it replaced the previous
+      one, which is exactly what the guard rail forbids.
+    -->
+    <string name="tonight_seal_already_title">Already sealed for tonight</string>
+    <string name="tonight_seal_already_body">A context was sealed for this evening, and it cannot be replaced — that is what sealing means. What you have just typed was not recorded and does not enter the database. Go back: the home screen shows the context in force for tonight.</string>
+
+    <!-- The reason on the greyed-out button after either outcome. One evening, one context. -->
+    <string name="tonight_seal_locked">This evening\'s context is already in the database — it cannot be sealed twice.</string>
+
+    <!-- =====================================================================================
+         Waking: the five states
+         ===================================================================================== -->
+
+    <!-- %1$s: the readable date of the night. -->
+    <string name="waking_pending_title">Night of %1$s recorded on the watch</string>
+    <!-- %1$s: megabytes to transfer. %2$d: minutes to allow for. -->
+    <string name="waking_pending_body">%1$s MB to transfer. The transfer starts when the watch is on its charger and within Bluetooth range. Allow %2$d minutes.</string>
+    <string name="waking_pending_action">Transfer now</string>
+
+    <!-- %1$s received out of %2$s in total, in megabytes. -->
+    <string name="waking_transfer_title">Transferring — %1$s MB of %2$s MB</string>
+    <string name="waking_transfer_chunk">chunk %1$d/%2$d</string>
+    <string name="waking_transfer_body">You can close the app.</string>
+
+    <string name="waking_analysis_title">Analysis of the night of %1$s</string>
+    <string name="waking_analysis_remaining">About %1$d seconds.</string>
+
+    <!--
+      State 4: the **normal case** on waking, and the text has to say so.
+
+      Synchronisation from the wrist watch to Health Connect obeys the manufacturer's battery
+      policy, with no guaranteed delay — often several hours. If the interface presents the missing
+      hypnogram as an anomaly, the user believes in a fault **every morning**, and an application
+      that looks broken every morning ends up uninstalled. Hence: no red, no alert icon, the word
+      "provisional" and an explanation of the delay.
+    -->
+    <string name="waking_provisional_title">Night of %1$s — provisional result</string>
+    <string name="waking_provisional_body">The movements have been detected. The sleep stages from your wrist watch have not reached Health Connect yet: synchronisation often happens several hours after waking.\n\nIn the meantime, Pendulum uses its own immobility mask. The figure will be recomputed automatically, with nothing to do on your part.</string>
+    <!-- %1$s: last attempt. %2$s: next one. -->
+    <string name="waking_provisional_attempts">Last attempt: %1$s · next: %2$s</string>
+    <!--
+      The first attempt has not happened yet. Writing "last attempt: —" would read as a failure
+      where there is only a wait beginning.
+    -->
+    <string name="waking_provisional_first_attempt">First attempt at %1$s</string>
+    <!--
+      Giving up, **dated**, and shown as soon as the state is entered.
+
+      This is what replaces the indeterminate progress indicator. Material 3 calibrates its
+      *loading indicator* for waits of under five seconds; a circle spinning for six hours says
+      "fault", whatever the text next to it. A dated deadline says the same thing — the application
+      is still working — without the promise of an imminent result it cannot keep.
+    -->
+    <string name="waking_provisional_give_up_at">If nothing has arrived by %1$s, Pendulum stops looking and the night keeps its “accelerometer mask” flag.</string>
+    <string name="waking_provisional_action">Try again now</string>
+    <string name="waking_provisional_given_up">Pendulum stopped looking for the hypnogram after 36 h. The night remains eligible and keeps the “accelerometer mask” flag for good.</string>
+
+    <!-- %1$d recorded, %2$d eligible, %3$d excluded. -->
+    <string name="waking_counter">%1$d nights recorded · %2$d eligible · %3$d excluded (see Nights)</string>
+
+    <!-- =====================================================================================
+         Trend
+         ===================================================================================== -->
+
+    <!--
+      The refusal-to-aggregate block — its two reasons, their counters, their lists — is **not**
+      here. It stayed whole in `Texts.Trend`, and that is a choice rather than an oversight: in
+      `TrendScreen.RefusalCard`, each label is the result of a ternary `if (rhythm) … else …` one
+      branch of which is pinned by a test outside this module (`androidTest/GuardRailsTest.kt`
+      looks for the refusal title on screen, `ui/DisplayRulesTest.kt` reads the body of the rhythm
+      refusal). Migrating one branch out of two would make the same expression read a resource and
+      a constant — and nobody would guess the rule.
+    -->
+
+    <!--
+      The hourly count in second rank. It stays because it is the language of sleep physicians and
+      the published thresholds rest on it, but it is no longer the quantity being followed.
+
+      %1$d: the value. %2$d and %3$d: the bounds. %4$d: the number of nights. The percent sign is
+      doubled because the string goes through `String.format`.
+    -->
+    <string name="trend_count_second_rank">Hourly count: %1$d/h · 95%% CI %2$d–%3$d · %4$d nights</string>
+    <string name="trend_count_note">The hourly count appears here and in the report for the physician, because that is what a sleep specialist reads. It is not the quantity Pendulum follows from one night to the next: it varies twelve times as much.</string>
+
+    <!--
+      Periodicity is never shown bare between 0 and 1. An interval in seconds can be pictured, a
+      dimensionless index means nothing to anyone — neither to the user, nor to the physician who
+      receives the sheet. The two qualifiers themselves are produced by `Aggregate` and stayed in
+      `Texts.Trend`.
+    -->
+    <string name="trend_periodicity_note">Periodicity measures the proportion of movements that occur at regular intervals. It is described here in plain words rather than by its index: an index between 0 and 1 compares to nothing you can picture.</string>
+
+    <!-- %1$s: the spread. %2$s: its unit. -->
+    <string name="trend_dispersion">Your nights vary by ±%1$s %2$s around their median.</string>
+
+    <!-- Active settings shown on the screen. -->
+    <string name="trend_counting_rule">Counting rule</string>
+    <string name="trend_sleep_mask">Sleep mask</string>
+    <string name="trend_movements_awake">Movements while awake</string>
+    <string name="trend_periodicity">Periodicity</string>
+    <string name="trend_missed_rate">Estimated missed rate</string>
+    <!--
+      The note on the missed rate. It says where the figure comes from — a mixture model on the
+      harmonics, so an estimate and not a count — and what a jump from one night to the next
+      signals: two nights that do not compare, never a result that would have moved.
+    -->
+    <string name="trend_missed_rate_note">Estimated by the mixture model on the harmonics. A rate that jumps from one night to the next signals nights that are not comparable.</string>
+
+    <string name="trend_rules_snackbar">WASM 2016 requires at least 10 s between movements; AASM v3 accepts 5 s. The figures are not comparable between the two rules.</string>
+
+    <string name="trend_compare">Compare two periods</string>
+    <string name="trend_compare_subtitle">Before / after a change of treatment</string>
+    <string name="trend_questionnaire">Screening questionnaire</string>
+    <string name="trend_report">Prepare a report for the physician</string>
+
+    <!--
+      Two parameter hashes in the database = an unfinished rescore. The trend then refuses to mix,
+      and says so, instead of showing a truncated curve without warning.
+    -->
+    <string name="trend_mixed_hashes">Some nights in this period were computed with different parameters. The recomputation of every night is not finished; the trend does not mix two sets of parameters.</string>
+
+    <!-- %1$s: the name of the active parameter profile. -->
+    <string name="trend_custom_params">Custom parameters active (profile “%1$s”). These values are not comparable to the reference values.</string>
+
+    <!-- =====================================================================================
+         Comparison of two periods
+         ===================================================================================== -->
+
+    <string name="compare_unavailable_title">Comparison unavailable</string>
+    <!-- %1$s: the name of the period. %2$d: its eligible nights. -->
+    <string name="compare_unavailable_body">%1$s: %2$d eligible nights. At least 5 are needed in each period.\nWith fewer nights, the measured difference would be dominated by the ordinary variability from one night to the next, and not by a real effect.</string>
+
+    <!--
+      What the screen says as long as there is no date picker, which is the only state it has ever
+      been reached in.
+
+      `MainActivity` fed `MIN_NIGHTS_COMPARISON` into the **count** slot of
+      `compare_unavailable_body`, so the screen rendered "Period A: 5 eligible nights. At least 5
+      are needed in each period." — it named the requirement, stated it was met, and refused all
+      the same. The count was not a count: it was the threshold, printed where a measurement
+      belongs.
+
+      That is the very defect the comment in `MainActivity` says this screen exists to avoid. Two
+      fabricated period labels had already been removed from it, on the grounds that an invented
+      context reads exactly as well as a real one; an invented night count is the same fault one
+      slot further along.
+
+      The text therefore says what is true — the two periods are not choosable yet — and it names
+      no figure at all. `Aggregate.compare` is written and tested; what is missing is the picker.
+    -->
+    <string name="compare_no_periods">There is no way to choose the two periods yet. The comparison itself is written and tested; what it is waiting for is the screen that sets the before and the after. Until that exists, Pendulum would have to invent the two periods, and an invented period reads on screen exactly like a measured one.</string>
+
+    <!-- %1$d: order of magnitude of the nights that would be needed per period. -->
+    <string name="compare_nights_needed">To settle it, about %1$d nights per period would be needed.</string>
+    <string name="compare_out_of_reach">With variability this large, an effect of this size is not measurable by this method.</string>
+
+    <!-- Even when the difference is distinguishable, the application claims no cause. -->
+    <string name="compare_no_cause">This difference exceeds the usual night-to-night variability. Pendulum cannot say what caused it: a change of treatment, of sleep, of alcohol, of iron, of bedding or of watch position would produce the same effect on screen.</string>
+
+    <string name="compare_difference">Difference</string>
+
+    <!--
+      The estimate line for a period: `21 s  (95% CI 18 – 24)  9 nights`.
+
+      It is **a single string** and not three pieces assembled in the code: the order of the
+      members belongs to the language as much as the words do, and a Kotlin concatenation freezes
+      both. %1$s the formatted median, %2$s its unit, %3$s and %4$s the bounds, %5$d the nights.
+      `%%`: the percent sign of "95% CI" is literal.
+    -->
+    <string name="compare_estimate_line">%1$s %2$s  (95%% CI %3$s – %4$s)  %5$d nights</string>
+
+    <!-- =====================================================================================
+         Night list and night detail
+         ===================================================================================== -->
+
+    <string name="nights_filter_all">All</string>
+    <string name="nights_filter_eligible">Eligible</string>
+    <string name="nights_filter_excluded">Excluded</string>
+
+    <string name="nights_state_eligible">eligible</string>
+    <string name="nights_state_provisional">provisional</string>
+    <string name="nights_state_excluded">excluded</string>
+
+    <string name="nights_single_value_long">A single night supports no conclusion. This figure exists to check the measurement, not to read anything into it. See the trend.</string>
+    <string name="nights_see_trend">See the trend</string>
+
+    <!--
+      There is no "exclude this night" button. That is guard rail 4, and the absence matters as
+      much as what is present: an exclusion decided after seeing the figure is a complete
+      self-deception mechanism on its own.
+    -->
+    <string name="nights_no_exclude_button">Nights are excluded by criteria set before the computation: same leg, same strap, alone in bed, stable calibration, and at least 4 h of analysable data. Pendulum offers no way to exclude a night manually — removing a night after seeing its figure would skew the trend.</string>
+
+    <!-- %1$s: the readable date of the night. -->
+    <string name="night_detail_title">Night of %1$s</string>
+    <string name="night_detail_events">Events detected</string>
+    <string name="night_detail_movements">Movements detected</string>
+    <string name="night_detail_of_which_sleep">of which in sleep (PLMS)</string>
+    <string name="night_detail_of_which_awake">of which awake (PLMW)</string>
+    <string name="night_detail_excluded_posture">excluded — posture</string>
+    <string name="night_detail_excluded_duration">excluded — duration outside 0.5–10 s</string>
+    <string name="night_detail_series">Series (≥ 4 movements)</string>
+    <string name="night_detail_median_ioi">Median onset-to-onset interval</string>
+    <string name="night_detail_fundamental_rhythm">Estimated fundamental rhythm</string>
+
+    <!-- The note when there is a rhythm: where it comes from, and what to be wary of in it. -->
+    <string name="night_detail_rhythm_deconvolution_note">Estimated by deconvolution of the harmonics: a sensor on a single leg sees a doubled interval when movements alternate left/right.</string>
+    <!--
+      The note that goes with the refusal to fit, on the night detail, one night at a time. A dash
+      would say "not computed yet"; here the computation took place and concluded in a refusal,
+      which is not the same information.
+    -->
+    <string name="night_detail_rhythm_not_fitted_note">The intervals of this night did not identify a period. Pendulum reports nothing rather than a figure fitted on too little — the movement count below stands on its own.</string>
+
+    <string name="night_detail_quality">Quality of the night</string>
+    <string name="night_detail_rule_applied">Rule applied</string>
+    <!-- The note under each quality check: the value it compares against. %1$s: the threshold. -->
+    <!--
+         The three states of a quality row, in words.
+
+         They are **not** displayed: the table shows `✓`, `✗` or `—`, and the sign is enough for
+         the eye. They serve as the `contentDescription` of the value, because a screen reader says
+         nothing of a sign — or says its Unicode name, which helps no more. The state was the only
+         information this table exists to give, and the only one a blind user did not get.
+
+         "not measured" and not "unknown": the distinction carries the reason. The largest gap is
+         not undecipherable, it simply was never transmitted by the watch.
+    -->
+    <string name="night_detail_state_pass">threshold met</string>
+    <string name="night_detail_state_fail">threshold not met</string>
+    <string name="night_detail_state_unknown">not measured</string>
+
+    <string name="night_detail_threshold">threshold %1$s</string>
+
+    <!--
+      The caption of the device state band, underneath it.
+
+      It says in words what the shape already says to the eye — gutter, blocks, absence of a curve:
+      these lanes describe the recorder, not the sleeper. The sentence exists because shape alone
+      does not protect a hurried reader, and because nothing tells someone who has not seen the
+      band that none of these lanes has a causal link with the movements plotted above.
+    -->
+    <string name="night_detail_metrology_note">Device state, on the same time axis. These lanes describe the recorder, not the sleeper: they say when the sampling was coarse, when the sensor hit its range limit, and whether the watch lasted the night. None of them caused the movements above.</string>
+
+    <string name="night_detail_advanced_params">Advanced parameters</string>
+    <string name="night_detail_recompute_all">Apply to every night</string>
+    <!--
+      There is no "recompute this night" button. A per-night setting lets you pick the threshold
+      that gives the expected figure, night by night: the chart then measures the setting, not the
+      sleeper.
+    -->
+    <string name="night_detail_no_per_night_setting">A parameter is not set night by night. Changing it recomputes every night from the raw signal, so that the trend stays comparable with itself.</string>
+
+    <!--
+      The two outputs of a night, and they do not serve the same reader.
+
+      The report is a document: it is read, it is printed, it is laid on a desk. The bundle is the
+      raw signal with its sealed context: it is not read, it is re-imported — that is what allows a
+      night to be replayed after a parameter change, or on another phone. Naming them separately
+      avoids taking ninety megabytes of accelerometry to the physician.
+
+      The corresponding **file names** are not here: a file name is not interface text and is not
+      translated. They stayed in `Texts.Nights.Detail`.
+    -->
+    <string name="night_detail_export">Export this night</string>
+    <string name="night_detail_export_report">Report for the physician</string>
+    <string name="night_detail_export_report_note">One night, in text. A few kilobytes.</string>
+    <string name="night_detail_export_bundle">Raw bundle</string>
+    <string name="night_detail_export_bundle_note">The raw signal, the sealed context and the hypnogram, so that this night can be recomputed later or on another phone. Tens of megabytes.</string>
+
+    <!-- =====================================================================================
+         Questionnaire
+         ===================================================================================== -->
+
+    <string name="quiz_title">Screening questionnaire</string>
+    <string name="quiz_single_question">When you try to relax in the evening or to sleep, do you sometimes feel an irresistible urge to move your legs, or unpleasant sensations in your legs, that are relieved when you move?</string>
+    <string name="quiz_yes">Yes</string>
+    <string name="quiz_no">No</string>
+
+    <!--
+      "Rules out" was a clinical conclusion, in a product that promises to measure without
+      interpreting. Three defects fitted into two sentences. The verb first: ruling out a diagnosis
+      is a medical act, and a single question does not authorise it — at best it makes the syndrome
+      less likely. The destination next: the "detailed questionnaire" does not exist, there is
+      neither screen nor route, so the text promised an imaginary way out to whoever doubted their
+      answer. The placement last, corrected in `ScreeningQuizScreen`: this sentence **replaced** the
+      notice instead of being added to it, so that the only path where the notice disappeared was
+      the reassuring path. The person who needed it most did not get it.
+    -->
+    <string name="quiz_answer_no">A negative answer makes restless legs syndrome less likely, but it does not rule it out: the diagnosis is clinical, and it rests on five criteria that only a physician can check.</string>
+    <string name="quiz_header">This questionnaire is about what you feel while awake. It is independent of the measurement made by the watch: the two go together, neither replaces the other.</string>
+
+    <string name="quiz_outcome_consistent">Answers consistent with restless legs syndrome</string>
+    <string name="quiz_outcome_not_consistent">Answers not consistent with restless legs syndrome</string>
+    <string name="quiz_outcome_incomplete">Questionnaire incomplete</string>
+    <string name="quiz_outcome_body">This questionnaire is a screening tool. It makes no diagnosis: the five diagnostic criteria must be checked by a physician, in particular to rule out the conditions that mimic RLS (cramps, neuropathy, positional discomfort, drug-induced akathisia).</string>
+    <string name="quiz_outcome_export">Your answers are included in the exportable report.</string>
+    <string name="quiz_review">Review my answers</string>
+
+    <!-- =====================================================================================
+         Settings
+         ===================================================================================== -->
+
+    <string name="settings_measurement">Measurement</string>
+    <string name="settings_preferred_source">Preferred sleep source</string>
+    <string name="settings_param_profile">Parameter profile</string>
+    <string name="settings_wearing_reference">Wearing reference</string>
+
+    <string name="settings_devices">Devices</string>
+    <string name="settings_watch">Watch</string>
+
+    <string name="settings_data">Data</string>
+    <string name="settings_space_used">Space used</string>
+
+    <!--
+      Re-importing a night bundle. It lives under "Data" and not under export, because it is the
+      same operation seen from the other side: a bundle written by the export comes back here, with
+      its raw bytes, its sealed context and the hypnogram it kept.
+    -->
+    <string name="settings_import">Import a night bundle</string>
+    <string name="settings_import_note">A bundle written by Pendulum, from this phone or another one.</string>
+
+    <string name="settings_erase">Erase all data</string>
+    <string name="settings_erase_confirmation">Type ERASE to confirm.</string>
+
+    <!--
+      What erasure destroys, named piece by piece.
+
+      Wording of the "all your data" kind lets everyone imagine what they like, and the operation
+      is irreversible: the nights cannot be rebuilt, neither from the watch (it archives nothing)
+      nor from Health Connect (which holds only the hypnogram). The list is therefore explicit, and
+      the word to type is what separates reading from acting.
+    -->
+    <string name="settings_erase_body">This erases, on this phone and for good:\n\n• the raw accelerometer signal of every night, the largest part of the space used;\n• every night, its results, its charts and its quality checks;\n• every sealed evening context — leg, strap, medication, alcohol, notes;\n• every questionnaire answer;\n• the sleep stages read from Health Connect and kept alongside each night.\n\nNothing rebuilds them. The watch keeps no archive, and Health Connect holds only the sleep stages, never the movements. Export first if you want to keep a copy.</string>
+    <!--
+      The word to type. It is here and not hard-coded in the screen: the day the interface is
+      translated, it is the translation of this word that will have to be typed, and
+      `settings_erase_confirmation` must quote exactly the same string.
+    -->
+    <string name="settings_erase_word">ERASE</string>
+    <string name="settings_erase_field">Confirmation</string>
+    <string name="settings_erase_button">Erase everything</string>
+    <string name="settings_erase_done">Everything has been erased.</string>
+
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+
+    <string name="settings_about">About</string>
+    <string name="settings_app_version">Application version</string>
+    <string name="settings_algo_version">Algorithm version</string>
+    <string name="settings_read_notice_again">Read the notice again</string>
+
+    <string name="settings_accel_mask_forbidden">The accelerometer mask alone cannot carry the main result: the denominator would be computed from the same signal as the numerator. It is still computed and shown as a second arm, never as the result.</string>
+
+    <!-- =====================================================================================
+         Export
+         ===================================================================================== -->
+
+    <string name="export_title">Report for the physician</string>
+
+    <!--
+      The two section titles of the screen. They look like international words, and that is exactly
+      why they had stayed hard-coded: "Format" is translated all the same, and "Content" becomes
+      "Contenu".
+    -->
+    <string name="export_section_format">Format</string>
+    <string name="export_section_content">Content</string>
+
+    <!--
+      What the document will cover. %1$s: the period as it is already formatted.
+      %1$d: the eligible nights — the same count as `trend_interval_and_n`, without its interval.
+    -->
+    <string name="export_period">Period: %1$s</string>
+    <string name="export_eligible_nights">%1$d eligible nights</string>
+
+    <!--
+      The format actually written, announced as it is.
+
+      This card offered a "PDF report (1 to 2 pages)" and a "CSV data — three zipped files";
+      neither existed, and the two checkboxes changed nothing. What exists is a structured text
+      document, which a phone prints and a surgery opens without any particular software.
+      Announcing the format that is really written is worth more than offering a choice between
+      two formats of which none is produced.
+    -->
+    <string name="export_format_note">One Markdown text file. It prints from the phone, opens in any text editor, and carries its own limits so that it can be read away from this application.</string>
+
+    <string name="export_include_questionnaire">Include the questionnaire</string>
+    <string name="export_include_excluded">Include the excluded nights, with their reason</string>
+    <string name="export_include_excluded_note">On by default: hiding failed nights from a physician is misleading.</string>
+
+    <!--
+      The label said "Share", and there is nothing to share: the application declares neither
+      `INTERNET` nor a `FileProvider`, so no `ACTION_SEND`. What the button does is write a file
+      where the user points it, gesture by gesture. The sharing that follows belongs to the file
+      manager, and saying so avoids promising a sending surface this manifest refuses.
+    -->
+    <string name="export_save">Save the report</string>
+    <string name="export_no_network">The file is written where you choose it, and nowhere else. Pendulum declares no network access permission.</string>
+
+    <!-- %1$s: the name of the file written. The name itself is built outside resources. -->
+    <string name="export_written">Written: %1$s</string>
+
+    <!--
+      The write failure, which had no way of saying itself.
+
+      The write was wrapped in a `runCatching` whose exception was dropped, and the file name was
+      then displayed whatever happened: "Written: pendulum-report-2026-03-15.md" could therefore be
+      written while nothing had been. This is the document meant for the physician, the one taken
+      to a consultation without being opened again.
+
+      The text names no cause because the application knows no reliable one: a revoked SAF `Uri`, a
+      card removed, a third-party provider refusing the stream all raise the same exception. What
+      it says is what is verifiable — nothing was written — and the gesture that works for certain,
+      choosing another location.
+    -->
+    <string name="export_failed">Nothing was written. The chosen location refused the file. Try again and pick another folder, on this phone rather than in a cloud folder.</string>
+    <!-- %1$d: the minimum number of eligible nights. -->
+    <string name="export_unavailable">Export unavailable — %1$d nights minimum</string>
+
+    <!-- =====================================================================================
+         P1 gate — the hardware feasibility report
+         =====================================================================================
+
+         The register is that of the rest of the product: a measured value, its threshold, and
+         nothing that qualifies the whole in a single word. The screen neither congratulates nor
+         alarms — it says how many consecutive nights held the three criteria, and lets the
+         decision that follows rest on that figure.
+
+         The threshold labels (`at least 99.0%`, `above 20% at 8 h`...) are produced by
+         `ui/model/P1Gate.kt` and stayed in `Texts.P1`.
+    -->
+
+    <string name="p1_title">P1 — hardware feasibility</string>
+    <string name="p1_subtitle">Sensor coverage, battery, sampling rate</string>
+    <string name="p1_intro">P1 is the blocking gate of the project: no line of algorithm is meant to be written until a watch has held three consecutive nights within the three criteria below. Coverage is counted on the differences between sensor timestamps, never on the time samples reached the phone — with FIFO batching, an arrival-time rule fires on every single night and measures nothing.</string>
+
+    <string name="p1_nights">Nights</string>
+    <string name="p1_campaign">Campaign</string>
+
+    <string name="p1_meets">meets P1</string>
+    <string name="p1_outside">outside P1</string>
+    <string name="p1_undecidable">not decidable</string>
+
+    <!--
+      %1$d consecutive nights reached, %2$d required.
+
+      "%1$d of %2$d" reads in English as a fraction, and this one is not bounded by its
+      denominator: nine consecutive compliant nights against a gate of three rendered "9 of 3".
+      A run that exceeds what is asked of it is the good outcome, and the label made it look like
+      an arithmetic fault — the same shape of defect as an onboarding counting "Step 6 of 5".
+
+      The requirement therefore moves out of the fraction and into a parenthesis, where it stays
+      readable whichever side of the gate the run falls.
+    -->
+    <string name="p1_run">Longest run of consecutive nights inside the three criteria: %1$d (%2$d required)</string>
+    <!-- %1$s: first night of the run. %2$s: last. -->
+    <string name="p1_run_range">%1$s → %2$s</string>
+    <!-- %1$d compliant out of %2$d examined. -->
+    <string name="p1_counts">%1$d of %2$d nights inside P1</string>
+
+    <string name="p1_gate_passed">Gate passed.</string>
+    <string name="p1_gate_not_passed">Gate not passed.</string>
+
+    <string name="p1_no_night">No night recorded yet. The gate stays closed: it is answered by measurements, not by the absence of them.</string>
+
+    <!--
+      The sentence that says what the file is for. It is here and not only in the documentation,
+      because a report circulates without its context — and this one carries the hardware choice.
+    -->
+    <string name="p1_why">This report decides whether the project carries on with a Wear OS watch or moves to a dedicated logger such as an Axivity AX3. That decision should rest on a file, not on a memory.</string>
+
+    <!--
+      What the phone cannot show is said, not passed over in silence. A missing row suggests the
+      check does not exist; an explained dash says it is not transmitted.
+    -->
+    <string name="p1_not_transmitted">One figure is still missing and is shown as a dash: the largest single gap is measured on the watch, but only the total reaches the phone.</string>
+
+    <!--
+      What the battery figure assumes, written next to it.
+
+      An extrapolated percentage looks like a measured percentage. The sentence therefore states
+      the three assumptions `BatterySlope` carries in its KDoc — a line fitted to the counter in
+      microampere-hours, points recorded while charging removed, full capacity estimated from the
+      night itself — and the fact that below half an hour of discharge the row returns a dash
+      rather than a line drawn on too little.
+    -->
+    <string name="p1_battery_extrapolation">When the night carries device telemetry, the battery criterion is answered by fitting a line to the coulomb counter in microampere-hours, not by reading the last percentage: a percentage does not move over a short night. Points recorded while the watch was on its charger are removed, and full capacity is estimated from the night itself. Below half an hour of continuous discharge the line is refused and the criterion reads “not decidable” — a slope over three points is not a slope. Nights recorded before telemetry existed still answer with the level at the end of the night alone.</string>
+
+    <string name="p1_export">Export as CSV</string>
+
+    <!-- =====================================================================================
+         Errors — neutral title, one sentence of cause, one sentence of action
+         =====================================================================================
+
+         None of these messages uses the word "error" when nothing is broken. A night without a
+         hypnogram, a short night, a watch left on the table are **situations**. They are shown in
+         amber. Red is reserved for what is really broken: transfer, permission, file integrity,
+         storage.
+
+         Only the `E-EXP-01` family is here: all the others are assembled by
+         `ui/model/Situations.kt` and `ui/model/WakingMachine.kt`, which have no `Context`.
+    -->
+
+    <string name="error_exp_01_title">Export unavailable — 3 nights minimum</string>
+    <string name="error_exp_01_cause">The selected period holds fewer than three eligible nights.</string>
+    <string name="error_exp_01_action">A report built on fewer than three nights would mislead the physician who reads it. Widen the period or record one more night.</string>
+
+    <!-- =====================================================================================
+         Charts
+         =====================================================================================
+
+         The lane names of the device state band are drawn by a `DrawScope` extension, outside any
+         composable scope, and stayed in `Texts.Charts`.
+    -->
+
+    <string name="chart_values">Values</string>
+    <string name="chart_values_note">The same content as a table.</string>
+
+    <!-- =====================================================================================
+         Second batch: what the model layer assembles
+         =====================================================================================
+
+         The strings below are not resolved by a screen but by pure functions of `ui/model/`,
+         `ui/home/HomeModel.kt`, `ui/ViewModels.kt` and `data/PendulumRepository.kt`. They have no
+         `Context`: they build a `UiText.Res(R.string.…, args)` that the Compose layer resolves at
+         the last moment, which keeps them pure and testable on the JVM.
+    -->
+
+    <!-- === first launch: searching states, never rendered to this day ==================== -->
+
+    <!--
+      The intermediate pairing state. `PairingPage` has only three states — no watch, application
+      missing, watch ready — because the card switches on its own from a
+      `CapabilityClient.addListener`. These two strings stay because `08-screens.md` describes the
+      searching state; no screen displays them yet.
+    -->
+    <string name="onboarding_pairing_searching">Looking for the watch…</string>
+    <string name="onboarding_pairing_searching_subtitle">Open Pendulum on your watch. Both devices must be paired in the Watch app.</string>
+
+    <!--
+      The sensor verification line, as it will be written the day the watch publishes a `DataItem`
+      describing its sensor. It is a **check**: if the watch reports anything other than 50 Hz, or
+      a shorter FIFO than expected, the whole error budget of the campaign changes. No caller to
+      this day — the screen shows `onboarding_pairing_sensor_check_missing`.
+
+      %1$d Hz requested, %2$s FIFO events, %3$s for the wake-up sensor.
+    -->
+    <string name="onboarding_pairing_sensor_check">Accelerometer: %1$d Hz requested · FIFO %2$s events · wake-up sensor: %3$s</string>
+    <string name="onboarding_pairing_sensor_wakeup_yes">yes</string>
+    <string name="onboarding_pairing_sensor_wakeup_no">no</string>
+
+    <!-- **No caller**: the help card does not offer this shortcut yet. -->
+    <string name="onboarding_sleep_open_hc">Open Health Connect</string>
+
+    <!-- === home: what `HomeMachine` assembles ============================================ -->
+
+    <!-- The tab label, read by the `enum Destination`. -->
+    <string name="home_title">Home</string>
+
+    <!-- Reason on the disabled button when the watch is already recording. -->
+    <string name="home_prepare_busy">The watch is recording — nothing to prepare</string>
+
+    <string name="home_end_no_session">No recording open</string>
+    <!-- %1$s: the time the session was opened. -->
+    <string name="home_end_open_since">Recording open since %1$s</string>
+    <string name="home_end_recording_since">The watch has been recording since %1$s</string>
+    <!-- %1$s: the readable date of the night. -->
+    <string name="home_end_analysed">Night of %1$s analysed</string>
+
+    <string name="home_history_empty">No night recorded yet</string>
+    <!-- %1$d nights recorded, %2$d eligible. -->
+    <string name="home_history_count">%1$d nights · %2$d eligible</string>
+
+    <!--
+      The reveal button. `androidTest/GuardRailsTest.kt` looks for it on screen: it is the
+      instrumented test that attests the figure stays hidden until it has been pressed.
+    -->
+    <string name="home_result_button">Show the result</string>
+    <!--
+      %1$s: the readable date of the night.
+
+      It read "· quality acceptable", and **nobody had established that**. The line is emitted by
+      `HomeMachine` and by the night detail from the sole fact that a night is analysed and not yet
+      revealed; neither of the two callers consults a single quality check. On the night detail the
+      sentence therefore sat a screen's length above "Gaps in total 227 s ✗ threshold 120 s" and
+      "Estimated missed movements 29.3% ✗ threshold 20.0%" — the title asserted what the table
+      below denied, on the one product whose argument is that it does not claim what it has not
+      measured.
+
+      "checked" and not "acceptable": that a check ran is exactly what the two callers know, and it
+      is what `home_result_hidden_body` already says on the very next line — "the night was
+      recorded and its quality was checked". The verdict is left to the table, which carries it row
+      by row with the threshold each one is compared against.
+    -->
+    <string name="home_result_recorded">Night of %1$s recorded · quality checked</string>
+    <!-- **No caller**: the timestamp of the reveal only comes out in the export. -->
+    <string name="home_result_shown_at">Result shown on %1$s</string>
+
+    <!-- === tonight ====================================================================== -->
+
+    <!-- **No caller**: the evening screen takes its title from `tonight_seal_title`. -->
+    <string name="tonight_title">TONIGHT</string>
+
+    <!-- The two outcomes of the start command, emitted after the Data Layer call. -->
+    <string name="tonight_start_requested">Request sent. The watch starts, or asks you to tap.</string>
+    <string name="tonight_start_unreachable">Watch not reachable. Press START on it directly — nothing was started.</string>
+
+    <!--
+      The two legs. They are translated from `"LEFT"` / `"RIGHT"` coming from the database: there
+      is no default value, because a one-sided sensor sees a doubled interval when movements
+      alternate, so a guessed leg would falsify the comparability criterion with nothing signalling
+      it. An unknown value stays unknown.
+    -->
+    <string name="tonight_leg_left">Left leg</string>
+    <string name="tonight_leg_right">Right leg</string>
+
+    <!--
+      The reason on the greyed-out sealing button, at home.
+
+      It said "Context sealed — the watch can start recording." and the phone knows nothing of the
+      sort. What it knows is what the database carries: the context is sealed **here**. Whether the
+      watch received it depends on a publication that may have failed, and whose result is
+      persisted nowhere — see `EveningContextSealer.publish`. Asserting that the watch is unblocked
+      from a fact that does not prove it is the phone half of the contradiction the evening screen
+      repairs: home announced the departure while the watch was still demanding the form.
+
+      The wording therefore states the fact, and leaves the instruction "Press START on the watch"
+      — displayed just above in the same card — to carry the rest. If the watch refuses, it is the
+      watch that says so, and the feedback under the start button says so too.
+    -->
+    <string name="tonight_seal_done">Context sealed on this phone.</string>
+
+    <!-- === waking ======================================================================= -->
+
+    <!-- **No caller**: `notify/Notifications.kt` composes its own label. -->
+    <string name="waking_notification">Pendulum — Night of %1$s analysed. %2$d nights available.</string>
+
+    <!--
+      The three analysis steps. They are carried by the `enum AnalysisStep`, which associates each
+      with its fraction of progress: an `enum` constructor has no `Context`, so it carries the
+      resource identifier and not the string.
+    -->
+    <string name="waking_analysis_step_assembly">assembling the signal</string>
+    <string name="waking_analysis_step_detection">detecting movements</string>
+    <string name="waking_analysis_step_crossref">cross-referencing with sleep</string>
+
+    <!-- **No caller**: the recomputation is silent, it does not announce itself. -->
+    <string name="waking_provisional_recomputed">Night of %1$s recomputed with the hypnogram.</string>
+
+    <!-- **No caller**: the failure title comes from the situation itself. -->
+    <string name="waking_failure_title">Night of %1$s — analysis not possible</string>
+
+    <!--
+      **No caller**, and this is a deliberate removal of the button that carried it.
+
+      It was the `secondaryButton` of `E-ANA-01` and of `E-NIGHT-07`. The second button of an
+      `ErrorCard` called a default `{}`, and no screen gave it anything more useful: this module has
+      neither technical log, nor table, nor file to write it into — the "Technical log" row of
+      settings had already been removed for that reason. A greyed-out button at least says why it
+      is greyed out; a button that does not even fail teaches that the application does not
+      respond.
+    -->
+    <string name="waking_failure_technical_detail">See the technical detail</string>
+
+    <!-- === trend ======================================================================== -->
+
+    <!-- The tab label, read by the `enum Destination`. -->
+    <string name="trend_title">Trend</string>
+
+    <!--
+      The refusal-to-aggregate block, in its two reasons.
+
+      The second has nothing to do with the first. Counting it together with the missing nights
+      would announce "2 nights out of 3" to someone who has nine, which sends them looking for a
+      measurement fault where there is none.
+    -->
+    <string name="trend_nights_counter">%1$d nights out of %2$d</string>
+    <string name="trend_refusal_title">Pendulum computes no result before three nights.</string>
+    <string name="trend_refusal_body">The number of movements varies considerably from one night to the next, including in people whose disorder is confirmed: the threshold of 15 movements per hour is passed on about one night in three. A result shown now would mislead you, one way or the other.</string>
+    <string name="trend_refusal_action">Record one more night.</string>
+    <string name="trend_refusal_list">Nights recorded</string>
+
+    <!-- `2 nights with an identified rhythm out of 3`. Never the plain count of nights. -->
+    <string name="trend_rhythm_counter">%1$d nights with an identified rhythm out of %2$d</string>
+    <string name="trend_rhythm_refusal_title">Pendulum has no rhythm to report yet.</string>
+    <!--
+      The text that presents the refusal for what it is: a property of the product, not a fault.
+      The figure quoted is measured — `RhythmMeasurementTest`, 2 fits accepted out of 20 nominal
+      nights — and it is written because a refusal without an order of magnitude reads as an
+      isolated incident. `ui/DisplayRulesTest.kt` checks that it quotes its measurement and that it
+      uses neither "error", nor "failed", nor "broken".
+    -->
+    <string name="trend_rhythm_refusal_body">Your nights were recorded and analysed. What is missing is the rhythm itself: the model that reads the interval between movements refuses to publish a period when the intervals it received do not identify one, and it refuses far more often than it accepts — on simulated nights, 2 fits out of 20 are accepted.\n\nThat refusal is the safeguard doing its job, not a fault of the watch or of your night. A period fitted on too few intervals would carry a number and no meaning, and it would sit on this screen looking exactly like a measured one.</string>
+    <string name="trend_rhythm_refusal_action">Keep recording. Each night is kept, and the rhythm appears once enough of them carry an interval train the model can identify.</string>
+    <string name="trend_rhythm_refusal_list">Nights recorded — each one keeps its own detail</string>
+
+    <!--
+      The quantity being followed, and the hourly count in second rank.
+      `androidTest/GuardRailsTest.kt` looks for both labels on screen to check that order.
+    -->
+    <string name="trend_rhythm_label">Fundamental rhythm between movements, median across nights</string>
+    <string name="trend_count_label">Ankle periodic movement index, estimated, unvalidated</string>
+
+    <!-- The units, carried by the `enum Aggregate.Quantity`. -->
+    <string name="trend_unit_seconds">s</string>
+    <string name="trend_unit_per_hour">/h</string>
+    <!-- A value and its unit, in that order. %1$s the value, %2$s the unit. -->
+    <string name="trend_value_with_unit">%1$s %2$s</string>
+
+    <!--
+      Canonical line: the value, its interval and its n, in the same sentence (P2).
+
+      %4$s is **the noun the n is counted in**, and it is a substitution rather than the two words
+      "eligible nights" written into the sentence. The line is drawn by one shared component for
+      both quantities, and the two quantities do not count the same nights: the hourly count
+      aggregates every eligible night, the rhythm aggregates only the nights whose fit was accepted
+      — `PendulumRepository.observeTrend` filters on exactly that, and says so.
+
+      Written as a literal, the sentence therefore announced "4 eligible nights" on a screen whose
+      counter said "9 nights recorded · 7 eligible · 1 excluded" four cards below, and whose export
+      said "7 eligible nights". Nothing on screen let the two figures be reconciled, and the wrong
+      one was the headline quantity.
+
+      It is the defect `ui/DisplayRulesTest.kt` already forbids on the refusal card — "nine
+      eligible nights, two identified rhythms, and a screen announcing 2 nights out of 3" — left
+      standing one card further down. `trend_rhythm_counter` carries the same rule in its comment:
+      never the plain count of nights.
+    -->
+    <string name="trend_interval_and_n">95%% CI: %1$s – %2$s   ·   %3$d %4$s</string>
+    <!--
+      The same line when the interval **is not a 95% one**, and we refuse to label it as such.
+      `ui/ThresholdsTest.kt` checks that the canonical form "95% CI" appears only above six nights.
+    -->
+    <string name="trend_interval_uncalibrated">Interval %1$s – %2$s   ·   %3$d %4$s   ·   not a calibrated 95%% interval</string>
+
+    <!--
+      The two nouns the `n` of an aggregate can be counted in, one per `Aggregate.Quantity`.
+
+      They are separate entries and not a boolean interpolated in the code: a language may need to
+      agree the noun with the number that precedes it, and a Kotlin `if` freezes that.
+    -->
+    <string name="trend_nights_noun_eligible">eligible nights</string>
+    <string name="trend_nights_noun_fitted_rhythm">nights with an identified rhythm</string>
+    <string name="trend_interval_uncalibrated_note" formatted="false">Below six nights this interval is not a 95% interval, and Pendulum does not label it as one. Simulated on 10,000 draws, it holds the true value 75% of the time on three nights and 88% on four, where the label promises 95%.\n\nThe cause is arithmetic rather than a fault. The interval is built by resampling the nights you recorded, so it can never reach past your lowest and your highest night; with three nights, those two bounds fall on either side of the true value only three times in four. No variant of the method escapes that, so Pendulum names the interval for what it is instead of widening it by an invented amount.</string>
+
+    <!--
+      The two periodicity qualifiers. They are returned by `Aggregate.qualifyPeriodicity`, a pure
+      function whose output `ui/DisplayRulesTest.kt` compares against these identifiers.
+    -->
+    <string name="trend_periodicity_high">high periodicity</string>
+    <string name="trend_periodicity_low">low periodicity</string>
+
+    <!-- The five position sentences, returned by `Aggregate.Position.text()`. %1$d: the nights. -->
+    <string name="trend_position_provisional">Provisional result over %1$d nights. No category is offered before five nights.</string>
+
+    <!--
+      **The most dangerous sentence in the product, and why it carries two warnings.**
+
+      It was bare: "below the threshold", nothing else. Two things were missing, and both leaned
+      towards reassurance.
+
+      The first is that this branch is the **near-certain outcome for everyone**. The threshold
+      chain recovers only about 6% of the true index — the project measures and tests this: it is
+      the `INDEX_RATIO` constant of `:algo`, locked on the nominal night. So someone really at 40/h
+      is displayed at around 2.4/h. The report meant for the physician already said so; the screen
+      said it nowhere. The only place the sentence was written was the one the user does not read.
+
+      The second is the asymmetry: the above-threshold sentence referred to a physician, this one
+      did not. The product was therefore more cautious when it alerted than when it reassured —
+      exactly the defect `Aggregate.nightsRequired` had already corrected on the **number of
+      nights** and that had been left in the **text**. The main risk of a tool like this one is not
+      the false alarm, it is the low figure that discourages someone from seeking advice.
+    -->
+    <string name="trend_below_threshold">Below the threshold of 15/h used in clinical practice, including at the upper bound of the interval. A low figure here cannot be read as \"few movements\": this chain recovers only a small fraction of the movements a sleep laboratory would score, so a figure below the threshold is its expected behaviour, including when movements are numerous. If you have symptoms during the day, that is the reason to see a sleep physician, whatever this figure says.</string>
+    <string name="trend_above_threshold">Above the threshold of 15/h used in clinical practice, including at the lower bound of the interval. To be discussed with a sleep physician.</string>
+    <string name="trend_spans_threshold">The interval spans the threshold of 15/h: with these nights, Pendulum cannot say whether you are above or below it. Recording more nights will narrow the interval.</string>
+
+    <!--
+      The fundamental rhythm has **no** equivalent position sentence, and we do not manufacture
+      one. The published threshold on periodicity (~ 0.5, Ferri 2016) is on another scale, with
+      other evidence behind it, and it does not transpose mechanically. Saying that we do not know
+      is more honest than inventing a fifth sentence. `androidTest/GuardRailsTest.kt` looks for
+      this sentence on screen.
+    -->
+    <string name="trend_rhythm_no_threshold">There is no published threshold that applies to the rhythm measured at the ankle. Pendulum shows the measured interval and its spread, without placing it against a reference value.</string>
+
+    <!--
+      The "provisional result" banner, and the number of nights that would be needed. That number
+      **depends on the position of the interval**, which is the only place in the product where a
+      rule adds severity rather than removing it: night-to-night reliability collapses below the
+      threshold, so until now the application was more confident when it reassured than when it
+      alerted.
+
+      %1$d nights obtained out of %2$d asked for.
+    -->
+    <string name="trend_provisional_banner">Provisional result — %1$d of %2$d nights. The interval below will stay wide until you have more of them.</string>
+
+    <!--
+      The three reasons for the number of nights asked for. `ui/ThresholdsTest.kt` checks that the
+      low-regime one quotes "26 nights" and names the compromise.
+    -->
+    <string name="trend_nights_required_high">Three nights are enough here. Above 15/h, the index agrees with itself from one night to the next at an intraclass correlation of 0.90 from three nights (Aritake-Okada 2014, ankle actigraph against polysomnography, 41 participants).</string>
+    <string name="trend_nights_required_low">Fourteen nights are asked for here, and that figure is a compromise Pendulum does not hide. Below 15/h the same study measures far weaker night-to-night agreement: 26 nights would be needed to reach the intraclass correlation of 0.90 that three nights give above the threshold. Twenty-six is what the measurement says. Fourteen is what this application asks for, and nothing published supports that number — asking for 26 would make the screen unusable, asking for 3 would make it confident exactly where it has the least reason to be.</string>
+    <string name="trend_nights_required_straddling">Seven nights are asked for here. The interval spans 15/h, so it has to narrow before it can fall on one side or the other.</string>
+
+    <!-- **No caller**: the period selector does not exist yet. -->
+    <string name="trend_period_7">Last 7 nights</string>
+    <string name="trend_period_14">Last 14 nights</string>
+    <string name="trend_period_30">Last 30 nights</string>
+    <string name="trend_period_all">All</string>
+    <string name="trend_period_custom">Custom period…</string>
+
+    <!--
+      The headers of the trend values sheet, in column order.
+    -->
+    <string name="trend_table_date">Date</string>
+    <string name="trend_table_rhythm">Rhythm</string>
+    <string name="trend_table_state">State</string>
+
+    <!--
+      The three values of the "State" column. They were rendered from the name of the Kotlin
+      constant lower-cased, which painted `masque_accelero` and `ecartee` — two French words in an
+      English interface, and three strings out of reach of a `values-fr/`.
+
+      "accelerometer mask" rather than the raw name: the column says which mask the night was
+      counted on, which is the difference between a night with a hypnogram and a night without.
+    -->
+    <string name="trend_table_state_eligible">eligible</string>
+    <string name="trend_table_state_accel_mask">accelerometer mask</string>
+    <string name="trend_table_state_excluded">excluded</string>
+
+    <!-- === comparison =================================================================== -->
+
+    <!-- **No caller**: the screen takes its title from the navigation bar. -->
+    <string name="compare_title">Compare two periods</string>
+    <string name="compare_period_a">Period A</string>
+    <string name="compare_period_b">Period B</string>
+    <!-- **No caller**: the before/after pivot has no selector. -->
+    <string name="compare_pivot">Before / after a change of treatment</string>
+
+    <!--
+      First line, always, before any figure (P3). The order of composition is the message: a
+      hurried reader reads the first line and stops, so it is the first line that must carry the
+      caveat, not a note at the bottom. The four strings are returned by `Aggregate.Comparison`.
+    -->
+    <string name="compare_inconclusive">Inconclusive</string>
+    <string name="compare_distinguishable">Difference larger than the night-to-night variability</string>
+    <string name="compare_zero_in_interval">The interval of the difference contains zero: with these data, a real change cannot be told apart from ordinary fluctuation between nights.</string>
+    <string name="compare_below_mdc">The difference is smaller than the smallest change this method can detect on your nights. It is not distinguishable from measurement noise.</string>
+
+    <!-- === night list and night detail =================================================== -->
+
+    <!-- **No caller**: the list takes its title from the navigation bar. -->
+    <string name="nights_title">Nights</string>
+
+    <!--
+      The mention that accompanies the figure of a single night. `androidTest/GuardRailsTest.kt`
+      looks for it on screen: it is that test which attests that the figure of one night is never
+      presented as a result.
+    -->
+    <string name="nights_single_value">single-night value</string>
+
+    <!-- Exclusion reasons: translation of the `ComparabilityRule` identifiers. -->
+    <string name="nights_reason_no_context">context for the evening not sealed</string>
+    <string name="nights_reason_leg_changed">leg other than the reference night</string>
+    <string name="nights_reason_strap_changed">different strap or different strap hole</string>
+    <string name="nights_reason_not_alone">not alone in bed</string>
+    <string name="nights_reason_cal_gain_unknown">gain calibration unknown</string>
+    <string name="nights_reason_cal_gain_out_of_tolerance">gain calibration out of tolerance</string>
+    <string name="nights_reason_too_short">under 4 h analysable</string>
+    <string name="nights_reason_dst_night">clock change during the night</string>
+    <string name="nights_reason_default">not comparable</string>
+
+    <!--
+      The quality chips of a night. Short by necessity — at most three fit on one list row — and
+      **factual**: each carries the measured value, not a judgement. "gap 47 s" can be checked;
+      "poor quality signal" cannot.
+
+      They are not errors. A night with three chips is still a usable night; the chips say under
+      what conditions its figure was obtained, which is exactly what is needed to decide whether
+      two nights compare.
+    -->
+    <string name="nights_flag_accel_mask">accel mask</string>
+    <string name="nights_flag_truncated">truncated</string>
+    <!--
+      %1$d: seconds of gap **in total**. %2$d: how many gaps make it up.
+
+      It read "gap %1$ds ×%2$d", so it rendered "gap 227s ×52" — and `×` is a multiplication sign:
+      it says 227 s each, fifty-two times, which is three and a quarter hours of a seven-hour
+      night, on a night the same product scores at 99.2 % signal coverage. The two cannot both be
+      true, and the reader has no way of knowing which half to disbelieve.
+
+      The night detail names the same quantity "Gaps in total"; the chip now says the same thing in
+      the same order of reading, and the count comes first because it is the smaller, plainer
+      number. Nothing multiplies any more.
+    -->
+    <string name="nights_flag_gap">%2$d gaps · %1$d s total</string>
+    <string name="nights_flag_battery">battery %1$d%%</string>
+    <!--
+      The missed rate comes from the harmonic deconvolution, which measures it instead of assuming
+      it. It is displayed because it is the comparability criterion between two nights: two nights
+      whose missed rates differ greatly are not quite measuring the same thing.
+    -->
+    <string name="nights_flag_missed">missed %1$d%%</string>
+
+    <!--
+      What is shown in place of the rhythm when the fit was refused — that is, most of the time. A
+      dash would say "not computed yet"; here the computation took place and concluded in a
+      refusal, which is not the same information. `ui/MappingTest.kt` compares the output of
+      `Mapping.readableRhythm` against this identifier.
+    -->
+    <string name="night_detail_rhythm_not_fitted">no identified rhythm</string>
+    <!-- `21 s`: a formatted rhythm. %1$d seconds, rounded. -->
+    <string name="night_detail_rhythm_seconds">%1$d s</string>
+
+    <!-- **No caller**: the values sheet carries its own headers. -->
+    <string name="night_detail_all_events">All events</string>
+
+    <!--
+      The headers of the night values sheet, in column order.
+
+      `#` has its own entry even though it is a symbol: the ordinal-number symbol changes from
+      language to language — `n°` in French, `Nr.` in German — and leaving it in the code would
+      make it the only untranslatable item in the row. `Ampl.` is an abbreviation: it fits in a
+      narrow column, and a language that abbreviates differently must be able to say so.
+
+      The cell content stays in the code: those are numbers followed by `s` and `×`, symbols of
+      unit and of operation that are not translated.
+    -->
+    <string name="night_detail_table_index">#</string>
+    <string name="night_detail_table_start">Start</string>
+    <string name="night_detail_table_duration">Duration</string>
+    <string name="night_detail_table_amplitude">Ampl.</string>
+
+    <!--
+      The quality check labels. `ui/P1GateTest.kt` finds the rows of the P1 report by their label,
+      and therefore by these identifiers.
+    -->
+    <string name="night_detail_coverage">Signal coverage</string>
+    <string name="night_detail_largest_gap">Largest gap</string>
+    <string name="night_detail_total_gaps">Gaps in total</string>
+    <string name="night_detail_frequency">Measured frequency</string>
+    <string name="night_detail_battery_end">Battery at end of night</string>
+    <string name="night_detail_worn">Worn (off-body)</string>
+    <string name="night_detail_total_sleep">Total sleep</string>
+    <string name="night_detail_sleep_source">Sleep source</string>
+    <!--
+      The missed rate estimated by the harmonic deconvolution. It is **measured** and not assumed:
+      a missed movement merges two 21 s intervals into one of 42 s, and the mixture model that
+      separates these harmonics returns the rate along the way.
+    -->
+    <string name="night_detail_missed_rate">Estimated missed movements</string>
+
+    <!-- **No caller**: the global recomputation does not open a dialog yet. -->
+    <string name="night_detail_recompute_confirmation">Every night will be recomputed with these parameters. The previous results are kept in the log. Nights computed with different parameters are not comparable with one another.</string>
+
+    <!--
+      "Why this figure" — and the only "why" that is legitimate here.
+
+      ### Generative, never attributive
+
+      This block shows **the computation path**: what was measured, what was kept, what it was
+      divided by. It does not rank factors by importance and never asserts that a signal gap or a
+      dose "explains" the value.
+
+      This is not caution for show. Contribution-attribution methods — Shapley and its derivatives
+      — do not distinguish correlation from causation, and over-attribute as soon as the variables
+      are correlated with one another, which is exactly the case here: sleep duration, movement
+      count and missed rate move together. A ranking of factors displayed under a health figure
+      reads as a cause, and that is the failure mode identified as critical in this field.
+
+      Hence the last line, `night_why_disclaimer`, which does all the work of this block: *this
+      table shows how the figure is obtained, it does not indicate what caused these movements*. It
+      is not optional: it is the default value of a field of the `Block` type.
+
+      `ui/ThresholdsTest.kt` compares the order of the rows against these identifiers.
+    -->
+    <string name="night_why_title">Why %1$s</string>
+    <!--
+      The title of the same block when the night carries no index: without analysable sleep there
+      is no denominator, hence no rate — and "Why 0 /h" would announce a night without a single
+      movement, which is a measurement and not an absence of measurement. The rows of the block
+      stay displayed, with a dash where the quantity does not exist: they say where the computation
+      stopped, which a removed block would not say.
+    -->
+    <string name="night_why_title_no_index">Why this night carries no index</string>
+    <string name="night_why_analysable_sleep">Analysable sleep</string>
+    <string name="night_why_movements_counted">Movements counted</string>
+    <string name="night_why_rule">Counting rule</string>
+    <string name="night_why_mask">Sleep mask</string>
+    <string name="night_why_denominator">Denominator</string>
+    <string name="night_why_missed_rate">Estimated missed rate</string>
+    <string name="night_why_resp_bracket">Respiratory bracket</string>
+    <!-- %1$s: the recorded duration, formatted. -->
+    <string name="night_why_of_recorded">of %1$s recorded</string>
+    <string name="night_why_mask_hypnogram">full hypnogram</string>
+    <string name="night_why_mask_accel">accelerometer immobility</string>
+    <!-- %1$s: the label of the source. %2$s: the type of mask. -->
+    <string name="night_why_mask_value">%1$s, %2$s</string>
+    <string name="night_why_denominator_independent">independent of the numerator</string>
+    <string name="night_why_denominator_circular">same sensor as the numerator</string>
+    <!-- `-2.1 /h at worst`: the lower bound if every suspect movement were removed. -->
+    <string name="night_why_worst_bound">%1$s%2$s at worst</string>
+    <string name="night_why_resp_bracket_note">Pendulum does not measure breathing. This line is the value the index would take if every movement that could belong to a respiratory event were removed. The true figure lies between the two.</string>
+
+    <!--
+      Three quantities, three conditions of measurement. They are not compared with one another,
+      they carry no share, and the block does not rank them: they are steps of the computation
+      path, not contributing factors.
+    -->
+    <string name="night_why_clipping">Sensor range limit</string>
+    <string name="night_why_timing">Sample timing</string>
+    <string name="night_why_freezes">Write freezes</string>
+    <!-- The value when there is nothing to report. A dash would say "not measured". -->
+    <string name="night_why_none">none</string>
+
+    <!-- `1,204 samples over 7 minutes`. %1$s samples, %2$d minutes. -->
+    <string name="night_why_clipping_value">%1$s samples over %2$d minutes</string>
+    <string name="night_why_clipping_note">Samples that reached the physical range of the sensor — 4 g or 8 g depending on the watch, not the 16 g the file format can hold. Above that rail the envelope is artificially flat at the top: it looks like a plateau, and it understates the amplitude. Amplitude is what the detection threshold reads, so a movement kept or dropped over these minutes was decided on the clipping, not on the signal.</string>
+
+    <!-- `±1.4 ms typical · worst gap 41 ms`. %1$s the dispersion, %2$s the maximum. -->
+    <string name="night_why_timing_value">±%1$s typical  ·  worst gap %2$s</string>
+    <string name="night_why_timing_note">The file format writes no timestamp per sample: it interpolates between the two ends of each block. What that costs is set by the dispersion of the intervals, not by their mean — a mean of exactly 50 Hz obtained by alternating 10 ms and 30 ms dates every sample to within 10 ms. The worst gap is the bound on that error.</string>
+
+    <!-- `4 longer than one sampling period · worst 38 ms`. %1$d freezes, %2$s the longest. -->
+    <string name="night_why_freezes_value">%1$d longer than one sampling period  ·  worst %2$s</string>
+    <string name="night_why_freezes_note">Moments when writing to disk froze the processor for longer than the time between two samples, which is long enough for a sensor interrupt to have been missed. The worst freeze is what explains a missed interrupt at a precise instant; the total only gives the budget.</string>
+
+    <string name="night_why_disclaimer">This table shows how the figure is obtained. It does not indicate what caused these movements.</string>
+
+    <!-- === questionnaire ================================================================ -->
+
+    <string name="quiz_not_filled">not filled in</string>
+    <!-- **No caller**: the six-month reminder is not wired. %1$d months. -->
+    <string name="quiz_filled_months_ago">filled in %1$d months ago — due again</string>
+
+    <!-- === settings ===================================================================== -->
+
+    <!-- The tab label, read by the `enum Destination`. -->
+    <string name="settings_title">Settings</string>
+
+    <!--
+      The two counting rules. `ui/ThresholdsTest.kt` compares the applied rule against this
+      identifier.
+    -->
+    <string name="settings_rule_aasm">AASM v3 (5–90 s)</string>
+    <!-- **No caller**: switching the rule has no control. -->
+    <string name="settings_rule_wasm">WASM 2016 (10–90 s)</string>
+    <!-- The rule and the algorithm version that applied it. %1$s the rule, %2$s the version. -->
+    <string name="settings_rule_with_version">%1$s · %2$s</string>
+
+    <string name="settings_accel_mask_only">Accelerometer mask alone</string>
+
+    <!--
+      No source has been identified yet — to be distinguished from "no source": either we have not
+      looked, or the read returned nothing, which is not the same thing as knowing there is none.
+    -->
+    <string name="settings_source_unknown">sleep source not identified</string>
+
+    <string name="settings_auto_stop">Automatic stop</string>
+
+    <!--
+      The **value** of the "Automatic stop" row, which repeated its own title word for word: the
+      row read "Automatic stop: Automatic stop" and taught nothing.
+
+      It states the three conditions `StopConditions.evaluate` puts first and that the user can
+      recognise from their bed — putting the watch on its charger, getting up, or a night that
+      runs long. The other three (battery below 5%, disk full, cut-off time) are guard rails:
+      listing them here would make a sentence nobody reads, and each already says itself when it
+      stops the night, through `stopReasonText` on the watch.
+
+      "on the charger" and not "when charging": the watch asks for sixty seconds of sustained
+      charge, because a magnetic charger produces brief false contacts.
+    -->
+    <string name="settings_auto_stop_value">on the charger, on waking, or after 10 h</string>
+    <!-- **No caller**: manual synchronisation has no button in the settings. -->
+    <string name="settings_sync_now">Synchronise now</string>
+
+    <!--
+      The name of the sleep source when it comes from Health Connect. It is both a row label and a
+      **value**: the source of a night and the threshold of a check. `ui/MappingTest.kt` and
+      `ui/P1GateTest.kt` compare it as it stands.
+    -->
+    <string name="settings_health_connect">Health Connect</string>
+    <!-- **No caller**: the shortcut to Health Connect is not in the settings. -->
+    <string name="settings_manage_hc">Manage in Health Connect</string>
+
+    <!-- The two re-import outcomes. %1$s: the date of the imported night. -->
+    <string name="settings_imported">Night of %1$s imported.</string>
+    <string name="settings_import_refused">This file is not a Pendulum night bundle.</string>
+
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_light">Light</string>
+
+    <!-- === export ======================================================================= -->
+
+    <!-- **No caller**: the two sections of the report are titled by `ReportExporter`. -->
+    <string name="export_method">Method</string>
+    <string name="export_limits">Limits</string>
+
+    <!-- === P1 gate: the thresholds, assembled by `ui/model/P1Gate.kt` ==================== -->
+
+    <!-- `at least 99.0%` — the threshold, written next to the value and never elsewhere. -->
+    <string name="p1_at_least">at least %1$s</string>
+    <!--
+      `above 20% at 8 h` — and not "at least". Coverage reads "at or above", battery reads
+      "above": `01-overview.md` §5 distinguishes the two, so does the code, and the label shown
+      next to the value must say which of the two applies. %1$d percent, %2$d hours.
+    -->
+    <string name="p1_battery_threshold">above %1$d%% at %2$d h</string>
+    <!--
+      The value of the battery criterion when it comes from the slope of the coulomb counter and
+      not from the last percentage. It carries the three things together — the extrapolated level,
+      the average consumption, and **over how many points** the line was fitted — because an
+      extrapolated figure without its support reads as a measured figure. Thirty points and four
+      hundred points give the same sentence if it is not written down.
+
+      %1$s the level, %2$d hours, %3$s per hour, %4$d points.
+    -->
+    <string name="p1_battery_extrapolated">%1$s at %2$d h, extrapolated  ·  %3$s per hour over %4$d points</string>
+    <!-- %1$d nominal Hz, %2$s of tolerance. -->
+    <string name="p1_frequency_threshold">%1$d Hz ± %2$s</string>
+
+    <!-- === errors assembled by `Situations` and `WakingMachine` ========================== -->
+
+    <string name="error_night_01_title">no sleep stages</string>
+    <string name="error_night_01_cause">No sleep session covering this night was found in Health Connect, even 36 h after waking. Your wrist watch may not have recorded it, or not synchronised it.</string>
+    <string name="error_night_01_action">Pendulum used its own immobility mask. The result is kept and counts towards the trend, but it is marked “accelerometer mask”: sleep time is then estimated, not measured.</string>
+
+    <string name="error_night_02_title">excluded, night too short</string>
+    <string name="error_night_02_cause">Computing the number of movements per hour requires at least 4 h of sleep: over a shorter span, a handful of clustered movements is enough to inflate the figure out of all proportion.</string>
+    <string name="error_night_02_action">This night stays open to view in detail, but it does not enter the trend. No action needed.</string>
+
+    <string name="error_night_03_title">recording interrupted</string>
+    <string name="error_night_03_cause">The watch stopped for want of battery before the end of the night.</string>
+    <string name="error_night_03_action" formatted="false">As movements tend to cluster in the second half of the night, the figure is probably underestimated. Charge the watch to 100% before bedtime.</string>
+
+    <string name="error_night_04_title">signal interrupted</string>
+    <string name="error_night_04_cause">The sensor stopped sending data for several minutes. This happens when the system suspends the watch more deeply than expected.</string>
+    <!--
+      The sentence said "force continuous mode in Settings › Measurement", and that setting exists
+      nowhere: no preference on the phone side, no command to the watch, no read on the watch side.
+      It therefore sent people looking for a screen that could not be found, and the button that
+      doubled it called a `{}` on the night detail. What replaces it is what the measurement allows
+      us to say — where the movements that fall in the gaps go, and who decides the suspension.
+    -->
+    <string name="error_night_04_action">Movements that fall inside the gaps are not counted, so the figure for this night is probably underestimated. Pendulum has no setting for this: it is the watch that decides when it suspends the sensor.</string>
+
+    <!--
+      **No caller**: there is no continuous mode to force. The string stays in place for the day
+      the watch carries one; wiring it back before then would restore a button that does nothing.
+    -->
+    <string name="error_night_04_button">Force continuous mode</string>
+
+    <!-- **No caller**: the night on the bedside table is not detected yet. -->
+    <string name="error_night_05_title">the watch does not appear to have been worn</string>
+    <string name="error_night_05_cause">The off-body sensor reports “not worn” over most of the night, and the signal stayed flat, with a noise floor far under that of your other nights.</string>
+    <string name="error_night_05_action">This night is excluded. A recording made on a bedside table produces a figure close to zero that would distort your trend. Check that the watch is firmly tightened at the ankle before starting.</string>
+    <string name="error_night_05_button">Keep it anyway as a control</string>
+    <string name="error_night_05_note">A night on the table is exactly the negative control the validation protocol calls for: if kept, it is labelled “negative control” and stays out of the trend.</string>
+
+    <!-- **No caller**: the abnormal-amplitude check is not wired. -->
+    <string name="error_night_06_title">abnormally high amplitudes</string>
+    <string name="error_night_06_cause">The noise floor is several times that of your other nights. A loose strap or a different tightening point produces exactly this signature.</string>
+    <string name="error_night_06_action">The night is excluded. The detection threshold adapts to noise, but not to a change of mechanics. Go back to the usual setting.</string>
+
+    <string name="error_night_07_title">incomplete transfer</string>
+    <string name="error_night_07_cause">Some of the files were not received. The missing files are still on the watch: they are deleted only once receipt is confirmed.</string>
+    <string name="error_night_07_action">Bring the phone closer to the watch and start it again.</string>
+    <string name="error_night_07_button">Resume the transfer</string>
+
+    <!-- **No caller**: the watch/phone clock drift is not reported up yet. -->
+    <string name="error_night_08_title">offset between the watch and the phone</string>
+    <string name="error_night_08_cause">The timestamps from the watch drift against the phone. Cross-referencing with the hypnogram would be offset by the same amount, which would move movements from one sleep stage to another.</string>
+    <string name="error_night_08_action">Movements are counted as usual; the breakdown by stage is hidden for this night. Restart the watch to resynchronise its clock.</string>
+
+    <!-- **No caller**: the pairing step carries its own texts. -->
+    <string name="error_pair_01_title">Watch not found</string>
+    <string name="error_pair_01_cause">No Wear OS device running Pendulum answered within 30 seconds.</string>
+    <string name="error_pair_01_action">Check that the watch is paired in the Watch app, that Bluetooth is on, and that Pendulum is installed on the watch.</string>
+    <string name="error_pair_01_button">Search again</string>
+
+    <string name="error_hc_01_title">No sleep source found</string>
+    <string name="error_hc_01_cause">Health Connect holds no sleep session over the last 7 days. No app writes your nights to it, or the permission is denied.</string>
+    <string name="error_hc_01_action">You can carry on: Pendulum will estimate sleep from the immobility measured at the ankle. The result will be less precise and every night concerned will be marked.</string>
+    <string name="error_hc_01_button">Open Health Connect</string>
+
+    <string name="error_hc_02_title">Sleep access revoked</string>
+    <string name="error_hc_02_cause">The permission to read sleep has been withdrawn from Pendulum.</string>
+<!--
+      What to do when the permission dialog no longer appears.
+
+      Health Connect follows the runtime permission rule: after two refusals, the system stops
+      showing the dialog and returns without displaying anything. Going on offering "Restore the
+      permission" would be a button that does nothing — the defect this product has already
+      corrected elsewhere by removing four mute buttons.
+
+      It also says what the absence costs, because that is the real information: without sleep, the
+      denominator comes from the same signal as the numerator, and the application then refuses to
+      let that figure carry the result.
+    -->
+    <string name="error_hc_02_action_manual">Android no longer shows the permission dialog for Pendulum. Open Health Connect and allow sleep reading there. Without it, no night can carry a result: the sleep time used as the denominator would come from the same signal as the movements counted.</string>
+
+    <!-- The button that goes with the manual route: it opens the screen, it does not ask again. -->
+    <string name="error_hc_02_button_manual">Open Health Connect</string>
+
+    <string name="error_hc_02_action">The nights already analysed are kept; new ones will use the accelerometer mask.</string>
+    <string name="error_hc_02_button">Restore the permission</string>
+
+    <string name="error_hc_03_title">Two sleep sources for this night</string>
+    <string name="error_hc_03_cause">Two applications report different durations. Pendulum cannot combine them without risking counting the same minutes twice.</string>
+    <!--
+      "The preferred source was used" did not say which one, and the button that followed — "Change
+      the preferred source" — opened the Health Connect settings, where Pendulum's preference
+      cannot be changed. The sentence now says where the source that was kept can be read: that is
+      verifiable in two gestures, and it is all the application can offer as long as the choice is
+      only made again in the first-launch onboarding.
+    -->
+    <string name="error_hc_03_action">The preferred source was used; its name is on the Settings screen, under Measurement. Pendulum never merges two sources and never picks between them on its own.</string>
+
+    <!--
+      **No caller**: the source is only chosen at step 4 of first-launch onboarding, which does not
+      reopen. The string is waiting for the selection screen that will make it true.
+    -->
+    <string name="error_hc_03_button">Change the preferred source</string>
+
+    <string name="error_ana_01_title">Analysis not possible</string>
+    <string name="error_ana_01_cause">The signal for the night could not be reconstructed: some files failed their integrity check.</string>
+    <!--
+      The sentence ended with "export the technical log". That log does not exist: the "Technical
+      log" row of the settings was removed for want of a table, a file and a function, and it is
+      the same void that removed the "See the technical detail" button. What replaces it leads to
+      an output that really exists — the raw bundle, at the bottom of the night detail, and that is
+      exactly what is needed to have an unassemblable signal examined.
+    -->
+    <string name="error_ana_01_action">The raw data is kept, so the analysis can be run again. If it fails once more, the raw bundle for this night can be exported from its detail screen.</string>
+    <string name="error_ana_01_button">Run the analysis again</string>
+
+    <!-- **No caller**: the free-space check before analysis is not wired. -->
+    <string name="error_sto_01_title">Not enough space</string>
+    <string name="error_sto_01_cause">One night takes about 300 MB during the analysis.</string>
+    <string name="error_sto_01_action">Purge the old raw signals: the results and the charts are kept, only the raw signal is deleted.</string>
+
+    <!-- === charts ======================================================================= -->
+
+    <!-- **No caller**: neither chart displays its axis labels yet. -->
+    <string name="chart_axis_y_night">amplitude ÷ noise floor (log₂ scale)</string>
+    <string name="chart_axis_y_trend_rhythm">fundamental rhythm (seconds)</string>
+    <string name="chart_axis_y_trend_count">movements per hour of sleep</string>
+
+    <!--
+      The 15/h threshold, **labelled**, and not laid down bare.
+
+      ### Why the label changes something measurable
+
+      On 1,618 adults shown a laboratory result barely outside the normal range, adding a mention
+      of the kind "many physicians are not concerned below this value" drops the request for urgent
+      contact from 55.8% to 34.7% on ALT and from 56.7% to 35.2% on creatinine, p &lt; .001
+      (Zikmund-Fisher et al., JMIR 2018). A bare line at 15 on a chart is exactly the same device
+      as a bare reference bound on a biology report.
+
+      ### And why the second clause exists
+
+      `Aggregate.CLINICAL_THRESHOLD_PER_HOUR` transposes a polysomnography threshold onto an ankle
+      accelerometer, which is not the same measurement. The validation of the PAM-RL — an ankle
+      actigraph, the same setup as Pendulum's — against PSG gives an actigraphic equivalent of
+      16.0/h for the polysomnographic 15/h (Aritake-Okada et al., *Sleep Medicine* 2014, n = 41).
+      One article, one cohort: we **document** the gap, we do not substitute the value.
+
+      `ui/ThresholdsTest.kt` checks word for word that the nuisance reference and the actigraphic
+      gap are there: these are content assertions.
+    -->
+    <string name="chart_threshold_15_legend">15/h — above this, periodic limb movements are usually counted as frequent in polysomnography (ICSD-3). Many physicians are not concerned below it. Measured at the ankle by actigraphy, which is what Pendulum does, the matching threshold is closer to 16/h (Aritake-Okada 2014, ankle actigraph against polysomnography, 41 participants). Pendulum keeps 15/h and states the gap rather than swapping in a figure that rests on one cohort.</string>
+
+    <string name="chart_hypnogram_unavailable">Hypnogram unavailable — accelerometer immobility mask used.</string>
+
+    <!--
+      The six words written in the left margin of the hypnogram: the accelerometer mask lane, then
+      the five stage levels from top to bottom.
+
+      `immobile` is lower case and the stages have an initial capital: the mask lane names a
+      **measured state**, the five others name the levels of a laboratory scale, which are written
+      as in a polysomnography report. `REM`, `N1`, `N2` and `N3` are the AASM abbreviations; each
+      has its own entry because a language may render them differently (French commonly writes "SP"
+      for REM sleep), and an abbreviation left inside a Kotlin enum constructor would be the only
+      word on the screen no translator could reach.
+
+      Like the lane names of the state band, they are resolved by the composable and passed to the
+      drawing, which has no `Context`.
+    -->
+    <string name="chart_lane_immobile">immobile</string>
+    <string name="chart_stage_awake">Awake</string>
+    <string name="chart_stage_rem">REM</string>
+    <string name="chart_stage_n1">N1</string>
+    <string name="chart_stage_n2">N2</string>
+    <string name="chart_stage_n3">N3</string>
+
+    <!--
+      The annotation of the off-scale peak on the night chart: `peak ×48 at 03:12`.
+
+      It appears only when the peak goes past the top of the axis. Saying it in full rather than
+      truncating the curve: a cut-off summit reads as a plateau, and a plateau reads as sensor
+      saturation, which is an entirely different fault. %1$d the ratio to the noise floor, %2$s the
+      local time.
+    -->
+    <string name="chart_night_peak">peak ×%1$d at %2$s</string>
+
+    <!-- **No caller**: the hypnogram does not draw its legend yet. -->
+    <string name="chart_lane_mask">Accelerometer mask</string>
+    <string name="chart_lane_hypnogram">Hypnogram</string>
+    <string name="chart_lane_disagreement">Disagreement</string>
+
+    <!--
+      The lane names of the device state band. Deliberately short and nominal: they fit in the left
+      margin, they carry no unit, and none of them reads as a quantity. That is what distinguishes
+      a nominal scale from a graduated axis.
+
+      They are written by a `DrawScope` extension, which has no `Context`: the composable that
+      calls the drawing resolves them and passes them in.
+    -->
+    <string name="chart_lane_worn">worn</string>
+    <string name="chart_lane_charger">charger</string>
+    <string name="chart_lane_clip">clip</string>
+    <string name="chart_lane_freeze">freeze</string>
+    <string name="chart_lane_battery">battery</string>
+
+    <!-- Three states, and this one is not "worn". See `WearState`. -->
+    <string name="chart_no_offbody_sensor">no off-body sensor on this watch</string>
+
+    <string name="chart_metrology_unavailable">No device telemetry for this night — recorded before the watch sent any.</string>
+
+    <!-- `62% left at the end of the night`. A fact, not an extrapolation. -->
+    <string name="chart_battery_gauge">%1$s left at the end of the night</string>
+    <!--
+      The fact and the projection, side by side, and labelled as such. The first is measured, the
+      second is fitted on the coulomb counter: confusing them would mean reading an extrapolation
+      as a measurement. %1$s at the end of the night, %2$s projected at %3$d hours.
+    -->
+    <string name="chart_battery_gauge_projected">%1$s at the end of the night  ·  %2$s projected at %3$d h</string>
+
+    <!--
+      The summary read by TalkBack for the device state band.
+
+      It ends on the non-causality sentence. That is not a stylistic precaution: the graphical
+      separation — gutter, blocks, absence of a curve — tells the eye that these lanes do not
+      correlate with the movements above, and a reader who does not see the band has only this
+      sentence to learn it from.
+
+      %1$d points, %2$s of median jitter, %3$d clipped samples, %4$d freezes, %5$s for the battery.
+    -->
+    <string name="chart_metrology_description">Device state, %1$d points, one per minute. Median timing dispersion %2$s. %3$d samples at the sensor range limit. %4$d write freezes longer than one sampling period. Battery: %5$s. These lanes describe the recorder, not the sleeper: none of them caused the movements shown above.</string>
+
+    <!-- %1$s the date, %2$d movements, between %3$s and %4$s. -->
+    <string name="chart_night_description">Chart of the night of %1$s, %2$d movements detected between %3$s and %4$s. Values button for the table.</string>
+
+    <!--
+      The summary read by TalkBack, and not a block label.
+
+      A global `contentDescription` of the kind "trend chart over 9 nights" announces the existence
+      of an object and nothing of its content: the screen reader reaches the chart, learns that
+      there is a chart, and moves on. The summary below gives the quantities that make the reading
+      — how many points, over what period, the median, the range — plus the fact that **the points
+      are not joined**, which is a design decision and not a rendering detail.
+
+      The `DataTableSheet` table remains the main path: no summary replaces data. It is the first
+      focusable element after the chart, and that is the right order.
+
+      %1$d points, from %2$s to %3$s, median %4$s, from %5$s to %6$s, unit %7$s.
+    -->
+    <string name="chart_trend_description">Trend, %1$d points, from %2$s to %3$s, median %4$s %7$s, values from %5$s to %6$s %7$s, points not joined. Values button for the table.</string>
+    <!-- The same chart when no point can be plotted. An empty summary would be a lie. -->
+    <string name="chart_trend_description_empty">Trend, no point to plot.</string>
+
+</resources>

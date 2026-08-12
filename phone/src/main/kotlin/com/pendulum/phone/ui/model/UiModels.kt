@@ -1,188 +1,335 @@
 package com.pendulum.phone.ui.model
 
 import androidx.compose.runtime.Immutable
-import com.pendulum.phone.ui.chart.TendanceChartSpec
-import com.pendulum.phone.ui.text.Textes
+import com.pendulum.phone.ui.chart.TrendChartSpec
+import androidx.annotation.StringRes
+import com.pendulum.phone.R
+import com.pendulum.phone.ui.text.UiText
+import com.pendulum.phone.ui.text.text
 
 /**
- * Les modeles que les ecrans consomment.
+ * The models the screens consume.
  *
- * Regle d'architecture tenue partout ici : **un composable d'ecran ne prend que son etat et des
- * lambdas**. Aucun acces Room, aucun acces Health Connect, aucun calcul d'agregat depuis un
- * `@Composable`. Les `Spec` de graphe sont eux aussi construits en amont, ce qui les rend
- * testables sans ecran et permet a l'export PDF de reutiliser exactement les memes objets.
+ * Architectural rule held everywhere here: **a screen composable takes only its state and
+ * lambdas**. No Room access, no Health Connect access, no aggregate computation from a
+ * `@Composable`. The chart `Spec`s are built upstream too, which makes them testable without a
+ * screen and lets the PDF export reuse exactly the same objects.
  */
 
-/** Etat d'une nuit vis-a-vis de la tendance. Toujours double d'une forme, jamais d'une couleur. */
-enum class EtatNuit { ELIGIBLE, PROVISOIRE, ECARTEE }
+/** A night's state with respect to the trend. Always doubled by a shape, never by a colour alone. */
+enum class NightState { ELIGIBLE, PROVISIONAL, EXCLUDED }
 
 /**
- * Un drapeau de qualite. Ce n'est **pas** une erreur : c'est une propriete mesuree de la nuit,
- * affichee pour que l'utilisateur sache dans quelles conditions son chiffre a ete obtenu.
+ * A quality flag. This is **not** an error: it is a measured property of the night, shown so that
+ * the user knows under which conditions their number was obtained.
  */
 @Immutable
-data class Drapeau(val libelle: String)
+data class Flag(val label: UiText)
 
 @Immutable
-data class NuitUi(
+data class NightUi(
     val sessionHex: String,
-    val dateLisible: String,
-    val jourAbrege: String,
-    val debut: String,
-    val fin: String,
-    val sommeilLisible: String,
-    val sourceSommeil: String,
-    val etat: EtatNuit,
-    /** Motif d'exclusion deja traduit. Non nul si et seulement si [etat] vaut ECARTEE. */
-    val motif: String?,
-    /** Rythme fondamental de cette nuit, en secondes. */
-    val rythmeSec: Double,
-    /** Compte horaire de cette nuit. Present, jamais mis en avant (P7). */
-    val comptePlmi: Double,
-    val drapeaux: List<Drapeau>,
+    val readableDate: String,
+    val shortDay: String,
+    val start: String,
+    val end: String,
+    val readableSleep: String,
+    val sleepSource: UiText,
+    val state: NightState,
+    /** Exclusion reason, resolved at display time. Non-null if and only if [state] is EXCLUDED. */
+    val reason: UiText?,
+    /**
+     * This night's fundamental rhythm, in seconds, or `null` when `:algo` refused the fit — see
+     * [Mapping.rhythmSec], which explains why that is the frequent case.
+     */
+    val rhythmSec: Double?,
+    /**
+     * This night's hourly count. Present, never put forward (P7).
+     *
+     * `null` when the night has no analysable sleep: there is then no denominator, hence no rate.
+     * The type carries the rule — no screen can round that absence into "0/h", which would read as
+     * a night without the slightest movement.
+     */
+    val plmiCount: Double?,
+    val flags: List<Flag>,
     val startWallMs: Long,
+    /**
+     * The instant the result was revealed, or `null` if it was never asked for — guard rail 2.
+     *
+     * As long as it is null, [rhythmSec] and [plmiCount] are **not shown**, neither in the list nor
+     * in the detail. They stay in the model because the masking is a display rule and not
+     * encryption: the point is not to make the value inaccessible, it is that it be asked for
+     * explicitly and that the request leave a trace.
+     */
+    val revealedAtMs: Long? = null,
 )
 
 /**
- * Les cinq etats du reveil, un seul a la fois, au plus une action.
+ * The five waking states, one at a time, at most one action.
  *
- * L'etat [Provisoire] est le **cas normal** au reveil et non une panne : les stades de sommeil de
- * la montre de poignet arrivent dans Health Connect quand la politique batterie du fabricant le
- * decide, souvent plusieurs heures apres. Toute la mise en forme de cet etat en decoule — ambre
- * et non rouge, mot « provisoire » et non « echec », explication du delai avant toute action.
+ * The [Provisional] state is the **normal case** at waking and not a failure: the wrist watch's
+ * sleep stages arrive in Health Connect when the manufacturer's battery policy decides, often
+ * several hours later. All the styling of this state follows from that — amber and not red, the
+ * word "provisional" and not "failure", an explanation of the delay before any action.
  */
-sealed interface EtatReveil {
-    data object Rien : EtatReveil
+sealed interface WakingState {
+    data object None : WakingState
 
-    data class EnAttenteTransfert(val date: String, val mo: String, val minutes: Int) : EtatReveil
+    data class AwaitingTransfer(val date: String, val mb: String, val minutes: Int) : WakingState
 
-    data class Transfert(val recuMo: String, val totalMo: String, val chunk: Int, val chunks: Int) : EtatReveil {
-        /** Le pourcentage ne recule jamais : le transfert reprend ou il s'est arrete. */
+    data class Transfer(val receivedMb: String, val totalMb: String, val chunk: Int, val chunks: Int) : WakingState {
+        /** The percentage never goes backwards: the transfer resumes where it stopped. */
         val fraction: Float get() = if (chunks == 0) 0f else (chunk.toFloat() / chunks).coerceIn(0f, 1f)
     }
 
-    data class Analyse(val date: String, val etape: EtapeAnalyse, val secondesRestantes: Int) : EtatReveil
+    data class Analysis(val date: String, val step: AnalysisStep, val secondsRemaining: Int) : WakingState
 
-    data class Provisoire(
+    /**
+     * State 4, and the only one whose **shape** is as constrained as its text.
+     *
+     * @param lastAttempt `null` before the first Health Connect read. Writing a dash would make it
+     *   read as a failure where there is only a wait that is beginning.
+     * @param nextAttempt `null` when the schedule is over — nothing more is planned.
+     * @param givingUpAt the T+36 h deadline, **dated**. It replaces the indeterminate progress
+     *   indicator: a circle spinning for six hours says "broken", a deadline says "this is still
+     *   going, and here is until when".
+     */
+    data class Provisional(
         val date: String,
-        val derniereTentative: String,
-        val prochaineTentative: String,
-    ) : EtatReveil
+        val lastAttempt: String?,
+        val nextAttempt: String?,
+        val givingUpAt: String,
+        val gaveUp: Boolean,
+    ) : WakingState
 
-    data class Echec(val date: String, val erreur: ErreurPendulum) : EtatReveil
-}
-
-/** Trois libelles d'etape, et pas un de plus. Le log technique vit dans Reglages › Journal. */
-enum class EtapeAnalyse(val libelle: String, val fraction: Float) {
-    ASSEMBLAGE(Textes.Reveil.Analyse.ETAPE_ASSEMBLAGE, 0.25f),
-    DETECTION(Textes.Reveil.Analyse.ETAPE_DETECTION, 0.6f),
-    CROISEMENT(Textes.Reveil.Analyse.ETAPE_CROISEMENT, 0.9f),
+    data class Failure(val date: String, val error: PendulumError) : WakingState
 }
 
 /**
- * Un message d'erreur a toujours la meme forme : titre neutre, une phrase de cause, une phrase
- * d'action, un bouton quand une action existe, et un code stable.
+ * Three step labels, and not one more. The technical log lives in Settings > Log.
  *
- * [technique] separe ce qui est reellement casse (transfert, permission, integrite, stockage —
- * affiche en rouge) de ce qui est une **situation** (nuit courte, hypnogramme absent, montre non
- * portee — affiche en ambre). Employer le mot « erreur » quand rien n'est casse apprend a
- * l'utilisateur a ignorer les vraies pannes.
+ * The label is a **resource identifier**: an `enum` constructor has no `Context`, and resolving the
+ * string here would freeze it to the language in force when the class was loaded.
+ */
+enum class AnalysisStep(@StringRes val label: Int, val fraction: Float) {
+    ASSEMBLY(R.string.waking_analysis_step_assembly, 0.25f),
+    DETECTION(R.string.waking_analysis_step_detection, 0.6f),
+    CROSSREF(R.string.waking_analysis_step_crossref, 0.9f),
+}
+
+/**
+ * An error message always has the same shape: a neutral title, one sentence of cause, one sentence
+ * of action, a button when an action exists, and a stable code.
+ *
+ * [technical] separates what is really broken (transfer, permission, integrity, storage — shown in
+ * red) from what is a **situation** (short night, missing hypnogram, watch not worn — shown in
+ * amber). Using the word "error" when nothing is broken teaches the user to ignore real failures.
  */
 @Immutable
-data class ErreurPendulum(
+data class PendulumError(
     val code: String,
-    val titre: String,
-    val cause: String,
-    val action: String,
-    val bouton: String? = null,
-    val boutonSecondaire: String? = null,
-    val technique: Boolean = false,
+    val title: UiText,
+    val cause: UiText,
+    val action: UiText,
+    val button: UiText? = null,
+    val technical: Boolean = false,
 )
 
 /**
- * La carte « Ce soir », visible **entre 20 h et 4 h uniquement**.
+ * The feedback from a one-off action: what has to be said about it, and whether it failed.
  *
- * En dehors de cette plage elle disparait completement, elle ne se grise pas : au reveil, elle
- * n'a plus rien a dire, et P4 limite a trois informations au-dessus de la ligne de flottaison.
+ * It exists because three of this product's actions **go somewhere else and may not arrive** — the
+ * start request to the watch, writing a report into a SAF `Uri`, writing a night bundle. None of
+ * the three changes the state the screen shows: on return, the card has exactly the same shape
+ * whether it worked or not. Without explicit feedback, "the watch is recording" and "the watch
+ * received nothing" are visually identical, and whoever goes to bed believing the first loses
+ * their night.
+ *
+ * [failed] carries the **tint**, never the text: the message already says what happened, and
+ * deriving the colour from the content of the sentence would mean comparing strings. Amber and not
+ * red — a watch out of range or a SAF provider refusing a stream are not Pendulum failures, they
+ * are situations, and red stays reserved for what is broken.
  */
 @Immutable
-data class CeSoirUi(
-    val batteriePct: Int,
-    val espaceLibre: String,
-    val bracelet: String,
-    val jambe: String,
-    val sourceSommeil: String,
-    val sourceActive: Boolean,
-    val contexteScelle: Boolean,
-    val enregistrement: EnregistrementUi? = null,
+data class Feedback(val message: UiText, val failed: Boolean)
+
+/**
+ * What the "Prepare the night" card shows.
+ *
+ * ### It no longer disappears between 4 am and 8 pm
+ *
+ * v1 made it appear between 8 pm and 4 am and disappear the rest of the time. The cost of that
+ * choice was not visible from the mockup: the card being at the top of the screen, its appearance
+ * and disappearance **moved everything below it vertically, twice a day**. And the clock is not a
+ * source of state: someone working nights, or who has just changed time zone, was refused the
+ * screen they needed.
+ *
+ * The card is therefore permanent and it is the persisted state that fills it. [visibleAt] survives
+ * as a **tie-breaker** — when the database cannot settle between "we are preparing the night" and
+ * "the day is under way", the local hour settles it, and that is all it does.
+ *
+ * ### The dashes are deliberate
+ *
+ * [batteryPct] and [freeSpace] are null as long as the watch does not report them: nothing on the
+ * phone side reads those two values yet. A dash says "not wired up yet". A hard-coded "98 %" would
+ * say "wired up", which would be false, and would be believed — it is exactly the kind of number
+ * one then quotes in a defect report.
+ */
+@Immutable
+data class TonightUi(
+    val batteryPct: Int?,
+    val freeSpace: String?,
+    val strap: String,
+    /** The wearing side, known only once the context is sealed. */
+    val leg: UiText?,
+    val sleepSource: UiText,
+    /** `null` as long as the source's activity cannot be verified. */
+    val sourceActive: Boolean?,
+    val contextSealed: Boolean,
+    val recording: RecordingUi? = null,
 ) {
-    /** Avis, pas porte : sous 85 %, la ligne passe en ambre et rien n'est bloque. */
-    val batterieInsuffisante: Boolean get() = batteriePct < 85
+    /** Advice, not a gate: below 85 %, the row turns amber and nothing is blocked. */
+    val batteryInsufficient: Boolean get() = batteryPct != null && batteryPct < 85
 
     companion object {
-        const val HEURE_DEBUT = 20
-        const val HEURE_FIN = 4
+        const val START_HOUR = 20
+        const val END_HOUR = 4
 
-        /** `heureLocale` en 0..23. Vrai entre 20 h et 4 h. */
-        fun visibleA(heureLocale: Int): Boolean = heureLocale >= HEURE_DEBUT || heureLocale < HEURE_FIN
+        /**
+         * `localHour` in 0..23. True between 8 pm and 4 am.
+         *
+         * This is no longer a display condition: it is the tie-breaker of the home state machine
+         * when the database leaves two equally plausible readings. See `ui/home/HomeModel.kt`.
+         */
+        fun visibleAt(localHour: Int): Boolean = localHour >= START_HOUR || localHour < END_HOUR
     }
 }
 
 @Immutable
-data class EnregistrementUi(
-    val depuis: String,
-    val duree: String,
-    val echantillons: Long,
-    val hzMesures: Double,
-    val batteriePct: Int,
-    val trous: Int,
+data class RecordingUi(
+    val since: String,
+    val duration: String,
+    val samples: Long,
+    val measuredHz: Double,
+    val batteryPct: Int,
+    val gaps: Int,
 )
 
 /**
- * L'etat de l'ecran Tendance.
- *
- * [Refus] n'est pas un etat d'erreur : c'est le comportement normal du produit sous trois nuits
- * eligibles. Aucun graphe n'est construit, aucune mediane n'existe, l'export est desactive avec
- * son motif. La difference avec « un graphe vide » est essentielle — un axe vide invite l'oeil a
- * imaginer une courbe.
+ * What is missing in order to aggregate. Two causes unrelated to each other, and confusing them
+ * makes the screen say something false: "2 nights out of 3" to someone who has nine.
  */
-sealed interface TendanceUiState {
-    data object Chargement : TendanceUiState
+enum class RefusalReason {
+    /** Fewer than three eligible nights. The historical refusal, the one that fills by sleeping. */
+    NOT_ENOUGH_NIGHTS,
 
-    data class Refus(
-        val nuitsEligibles: Int,
-        val nuitsRequises: Int,
-        val nuitsEnregistrees: List<NuitUi>,
-        val ceSoir: CeSoirUi?,
-        val reveil: EtatReveil,
-    ) : TendanceUiState
+    /**
+     * The nights are there, but too few carry an accepted rhythm fit.
+     *
+     * **This is the normal case, not the failure**: `RhythmMeasurementTest` measures 2 accepted
+     * fits out of 20 nominal nights. The refusal comes from the product itself, which prefers to
+     * report nothing rather than report a period that the intervals do not identify.
+     */
+    RHYTHM_NOT_FITTED,
+}
 
-    data class Pret(
-        /** Le rythme fondamental : la grandeur suivie. */
-        val rythme: Aggregat.Resultat,
-        /** Le compte horaire, au second rang. Present pour le medecin, pas pour le suivi. */
-        val compte: Aggregat.Resultat,
-        val position: Aggregat.Position,
-        val periodiciteQualifiee: String?,
-        val tauxManques: Double,
-        val graphe: TendanceChartSpec,
-        val nuitsEnregistrees: Int,
-        val nuitsEligibles: Int,
-        val nuitsEcartees: Int,
-        val regle: String,
-        val masque: String,
-        val plmw: Double,
-        val ceSoir: CeSoirUi?,
-        val reveil: EtatReveil,
-        val profilPersonnalise: String?,
-        val hashsMelanges: Boolean,
-        val questionnaireEtat: String,
+/**
+ * The state of the Trend screen.
+ *
+ * [Refusal] is not an error state: it is the product's normal behaviour as long as it has nothing
+ * to aggregate. No chart is built, no median exists, the export is disabled with its reason. The
+ * difference with "an empty chart" is essential — an empty axis invites the eye to imagine a curve.
+ */
+sealed interface TrendUiState {
+    data object Loading : TrendUiState
+
+    data class Refusal(
+        val eligibleNights: Int,
+        /** How many of those nights carry an accepted rhythm fit. See [RefusalReason]. */
+        val fittedRhythmNights: Int,
+        val requiredNights: Int,
+        val recordedNights: List<NightUi>,
+        val waking: WakingState,
+        /**
+         * The sleep source situation is shown **as well** below three nights, and that is the
+         * moment when it is most useful: a Health Connect permission that was never granted gets
+         * repaired before six nights have been accumulated scored on the accelerometric mask alone.
+         */
+        val sleepSituation: PendulumError? = null,
+        /**
+         * The night the status strip is talking about, when there is one.
+         *
+         * It is here because the strip's action — "Transfer now", "Try again now", "Resume the
+         * transfer", "Run the analysis again" — applies to **one specific night**, and none of the
+         * five [WakingState]s carries its identifier: they carry a readable date, made for the eye
+         * and not for a query. Without this field, the strip's button had nothing to call, which is
+         * exactly what it was doing.
+         */
+        val wakingSession: String? = null,
+    ) : TrendUiState {
+
+        /**
+         * The reason is **derived** from the two counts rather than carried by one more field:
+         * enough eligible nights and not enough fits leaves only one possible reading, and a field
+         * the caller would fill could be filled wrongly.
+         */
+        val reason: RefusalReason
+            get() = if (eligibleNights >= requiredNights) {
+                RefusalReason.RHYTHM_NOT_FITTED
+            } else {
+                RefusalReason.NOT_ENOUGH_NIGHTS
+            }
+
+        /** The count that is missing — the one the counter and the bar must show. */
+        val acquiredNights: Int
+            get() = if (reason == RefusalReason.RHYTHM_NOT_FITTED) fittedRhythmNights else eligibleNights
+    }
+
+    data class Ready(
+        /** The fundamental rhythm: the quantity being tracked. */
+        val rhythm: Aggregate.Result,
+        /** The hourly count, in second place. Present for the doctor, not for the tracking. */
+        val count: Aggregate.Result,
+        val position: Aggregate.Position,
+        val qualifiedPeriodicity: UiText?,
+        /** `null` when it could not be measured. See [plmw]. */
+        val missRate: Double?,
+        val chart: TrendChartSpec,
+        val recordedNights: Int,
+        val eligibleNights: Int,
+        val excludedNights: Int,
+        val rule: UiText,
+        val mask: UiText,
+        /** `null` if none of the nights kept carries this rate: a dash, never a zero. */
+        val plmw: Double?,
+        val waking: WakingState,
+        val customProfile: String?,
+        val mixedHashes: Boolean,
+        val questionnaireState: UiText,
         val exportPossible: Boolean,
-    ) : TendanceUiState {
-        /** Bandeau « resultat provisoire » entre 3 et 4 nuits. */
-        val bandeauProvisoire: String?
-            get() = if (rythme.nuits < Aggregat.MIN_NUITS_CATEGORIE) {
-                Textes.Tendance.BANDEAU_PROVISOIRE.format(rythme.nuits)
+        val sleepSituation: PendulumError? = null,
+        /** The night the status strip is talking about. See [Refusal.wakingSession]. */
+        val wakingSession: String? = null,
+    ) : TrendUiState {
+
+        /**
+         * The number of nights beyond which the result stops being announced as provisional.
+         *
+         * It **depends on the position of the interval** and not on a constant: see
+         * [Aggregate.requiredNights]. Three nights are enough above the threshold, where night to
+         * night reliability is measured at 0.90; many more are needed below, where it collapses —
+         * and that is precisely the regime in which the screen reassures.
+         */
+        val requiredNights: Int get() = Aggregate.requiredNights(count.ciLow, count.ciHigh)
+
+        /** The reason for the number above, spelled out. A bare figure cannot be argued with. */
+        val requiredNightsReason: UiText
+            get() = Aggregate.requiredNightsReason(count.ciLow, count.ciHigh)
+
+        /** The "provisional result" banner, as long as [requiredNights] is not reached. */
+        val provisionalBanner: UiText?
+            get() = if (rhythm.nights < requiredNights) {
+                text(R.string.trend_provisional_banner, rhythm.nights, requiredNights)
             } else {
                 null
             }

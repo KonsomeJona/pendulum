@@ -1,1 +1,1 @@
-A screening aid for restless legs: measures leg movements in sleep.
+Tracks leg movements in sleep, from a watch at the ankle.

@@ -14,8 +14,11 @@ fastlane/metadata/android/<locale>/
   images/wearScreenshots/
 ```
 
-Locales: `en-US`, `fr-FR`. The French is written, not translated — the interface is French, and a
-machine-translated listing above a hand-written interface reads exactly like what it is.
+Locales: `en-US`, `fr-FR`. The French is written, not translated. That was originally justified by
+the interface being in French; **the interface is in English now**, and the reason has changed
+rather than disappeared: a machine-translated listing reads exactly like what it is, and a listing
+about a sleep disorder is the last place to sound automated. The French listing therefore stays
+hand-written, and it should say plainly that the application itself is in English.
 
 ## Publishing is not automated, on purpose
 
@@ -28,7 +31,7 @@ questions and answer them.
 
 **This one probably should not be on Play at all in its current form.** Sideloading is outside the
 scope of the EU Medical Device Regulation, which applies to placing a device on the market. A store
-listing is placing it on the market. An application that produces a screening-oriented figure about a
+listing is placing it on the market. An application that produces a figure about a sleep disorder about a
 sleep disorder plausibly falls under Annex VIII rule 11 as a class IIa device, and a disclaimer does
 not change that — the regulator judges the claimed purpose, not the small print. The metadata here is
 prepared because the work of writing it is real and worth keeping; using it is a separate decision,
@@ -44,7 +47,7 @@ fastlane supply --aab pendulum-phone-<version>.aab --track internal
 
 - Both titles are under 30 characters, both short descriptions under 80. Checked, not assumed —
   the first drafts were over.
-- Every listing states, in its first lines, what the application is (a screening aid that produces a
+- Every listing states, in its first lines, what the application is (a measurement tool that produces a
   real measurement) and what it is not (a medical device, an official health application, a
   diagnosis). Both halves are near the top, not at the bottom: Play truncates the full description in
   the list view, and a qualification below the fold is one nobody reads.

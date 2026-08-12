@@ -4,8 +4,101 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pendulum — restless legs, measured at the ankle</title>
-<meta name="description" content="Pendulum measures periodic limb movements in sleep from a smartwatch worn at the ankle, and tracks the rhythm between them rather than their number. A screening aid, not a diagnosis and not a medical device.">
+<meta name="description" content="Open-source app that tracks leg movements during sleep from a Wear OS watch worn at the ankle. Measures the rhythm of periodic limb movements (PLMS) linked to restless legs syndrome. Not a medical device.">
+  <link rel="canonical" href="https://konsomejona.github.io/pendulum/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://konsomejona.github.io/pendulum/">
+  <meta property="og:title" content="Pendulum — track leg movements in sleep, measured at the ankle">
+  <meta property="og:description" content="Open-source Android and Wear OS app that measures the rhythm of periodic leg movements during sleep. Not a medical device.">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <!--
+    Donnees structurees. `SoftwareApplication` avec la categorie sante-et-forme, et surtout **pas**
+    `MedicalWebPage` : ce type declarerait au moteur qu'on delivre un contenu medical, ce qui
+    soumettrait la page a des criteres d'autorite qu'un projet personnel ne peut pas tenir, et
+    fournirait a un regulateur la preuve qu'on se positionne dans la sphere medicale.
+    `FAQPage` cible les questions telles qu'elles se tapent.
+  -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Pendulum",
+    "applicationCategory": "HealthAndFitnessApplication",
+    "operatingSystem": "Android, Wear OS",
+    "description": "Tracks leg movements during sleep from a smartwatch worn at the ankle, and measures the rhythm between them. Not a medical device and not a diagnosis.",
+    "url": "https://konsomejona.github.io/pendulum/",
+    "codeRepository": "https://github.com/KonsomeJona/pendulum",
+    "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
+  }
+  </script>
 <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Why do my legs jerk or twitch while I sleep?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Involuntary leg movements during sleep are common, and when they recur at regular intervals — typically every 20 to 40 seconds, in runs — sleep physicians call them periodic limb movements. Most people who have them do not know: they happen during sleep, and a bed partner is usually the only witness. Pendulum measures whether yours follow that rhythm and how regular it is. What the rhythm means for you is a question for a physician."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Is there an app that tracks leg movements in sleep?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "This one does, and it needs a smartwatch worn at the ankle rather than the wrist — that is where the movement is. It records raw acceleration all night at 50 Hz, then counts the movements and measures the interval between them. It is free, open source, and the whole processing chain is published so you can check what it does."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can a smartwatch measure restless legs syndrome?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "It can measure the leg movements associated with it, which is not the same thing. Restless legs syndrome is diagnosed clinically, from what you feel while awake — an urge to move, worse at rest, worse in the evening, relieved by movement. The night-time movements are a supporting sign, not the diagnosis. So a watch can give a physician a measurement they would otherwise have to take on trust, and it cannot replace the consultation."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "My partner says I kick in my sleep. How can I know how often?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "That is exactly the observation this was built around, and the honest answer is that one night tells you very little: in people whose disorder is confirmed, the count crosses the usual clinical threshold on only about a third of individual nights. Pendulum therefore refuses to show any trend before three eligible nights, and reports every figure with the uncertainty around it."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What is the difference between restless legs syndrome and PLMD?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Restless legs syndrome is about sensations while you are awake. Periodic limb movement disorder is about movements while you are asleep, and it is diagnosed when those movements disturb sleep and nothing else explains them. The two overlap — most people with restless legs also have the night-time movements — but they are separate diagnoses. Pendulum measures movement, so it only ever sees one half of that picture."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does it need a subscription, an account, or an internet connection?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "None of the three. The application declares no network permission at all, which means the operating system will not let it open a connection even if it tried — a property you can verify on the installed package rather than trust. There is no account, no analytics and no advertising. Your data leaves the device only through an export you trigger yourself."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Which watch do I need?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "A Wear OS watch, worn at the ankle. It is the only class of consumer device whose raw accelerometer a third-party app can read all night — Fitbit, Oura, Whoop and Garmin expose processed vendor metrics instead. You also need a second source of sleep timing that writes to Health Connect, because one sensor cannot honestly measure both the movements and the sleep they happen in."
+        }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
 
@@ -19,6 +112,7 @@
       <a href="#night">A night</a>
       <a href="#chain">The chain</a>
       <a href="#screens">The application</a>
+      <a href="#faq">Questions</a>
       <a href="#limits">Limits</a>
       <a class="topnav-repo" href="https://github.com/KonsomeJona/pendulum">Repository</a>
     </nav>
@@ -30,8 +124,9 @@
 <!-- ─────────────────────────────  HERO  ───────────────────────────── -->
 <section class="hero">
   <div class="wrap">
-    <p class="eyebrow">Restless legs, measured at the ankle</p>
-    <h1 class="hero-h1">The amplitude decays.<br><span class="hero-em">The period holds.</span></h1>
+    <p class="eyebrow">Open source &middot; Android and Wear OS</p>
+    <h1 class="hero-h1">Track leg movements in sleep.<br><span class="hero-em">Restless legs, measured at the ankle.</span></h1>
+    <p class="hero-tag">The amplitude decays. The period holds.</p>
     <p class="hero-lede">
       Pendulum records raw acceleration from a Wear OS watch worn at the ankle and reports whether
       your legs move periodically while you sleep — and how regular that rhythm is. It tracks the
@@ -71,7 +166,7 @@
 
     <p class="status">
       <span class="pill">Pre-alpha</span>
-      <span class="status-txt">All four modules build; 195 unit tests on the two pure-JVM modules.
+      <span class="status-txt">All five modules build; 227 unit tests on the two pure-JVM modules.
       No accelerometer has yet been worn at an ankle by this software.</span>
     </p>
   </div>
@@ -126,8 +221,16 @@
       <div class="reason">
         <p class="reason-tag">Stability</p>
         <p>Night-to-night variability of the hourly count is <strong>43.2 % ± 37.1</strong>; of the
-        mean log inter-movement interval, <strong>3.6 % ± 3.7</strong>. Twelve times less.
-        <span class="cite">Skeba et al., <em>Sleep Med</em> 2016, PMID 26847989</span></p>
+        mean log inter-movement interval, <strong>3.6 % ± 3.7</strong>. Significantly more stable
+        (p &lt; 0.001). Note the spreads: ±37.1 is of the same order as the value it accompanies.
+        <span class="cite">Skeba et al., <em>Sleep Med</em> 2016, PMID 26847989 — measured on
+        untreated RLS patients, by polysomnography</span></p>
+        <p class="reason-caveat"><strong>What this figure is not.</strong> Those 3.6 % are what
+        polysomnography achieves. This application does not: its own estimator carries about
+        <strong>11.3 %</strong>, and it declines to publish a rhythm on 18 simulated nights out of
+        20 rather than publish a fit it does not trust. The stability above is the reason for
+        following the interval rather than the count; it is not a performance this software has
+        demonstrated.</p>
         <div class="varbars">
           <div class="varbar">
             <span class="varbar-lab">Hourly count</span>
@@ -561,18 +664,94 @@
   </div>
 </section>
 
+
+<!--
+  Les questions sont ecrites telles qu'elles se tapent, pas dans le vocabulaire clinique : quelqu'un
+  qui ignore le terme « mouvements periodiques des membres » cherche « pourquoi mes jambes bougent
+  la nuit ». Chaque reponse dit ce que l'outil mesure, et s'arrete la ou commence l'interpretation.
+-->
+<section class="band band-faq" id="faq">
+  <div class="wrap">
+    <p class="band-label mono">Common questions</p>
+    <h2 class="band-h2">If you got here from a search</h2>
+
+    <div class="faq">
+      <details>
+        <summary>Why do my legs jerk or twitch while I sleep?</summary>
+        <p>Involuntary leg movements during sleep are common, and when they recur at regular
+        intervals — typically every 20 to 40 seconds, in runs — sleep physicians call them periodic
+        limb movements. Most people who have them do not know: they happen during sleep, and a bed
+        partner is usually the only witness. Pendulum measures whether yours follow that rhythm and
+        how regular it is. What the rhythm means for you is a question for a physician.</p>
+      </details>
+
+      <details>
+        <summary>Is there an app that tracks leg movements in sleep?</summary>
+        <p>This one does, and it needs a smartwatch worn at the <em>ankle</em> rather than the wrist —
+        that is where the movement is. It records raw acceleration all night at 50 Hz, then counts
+        the movements and measures the interval between them. It is free, open source, and the whole
+        processing chain is published so you can check what it does.</p>
+      </details>
+
+      <details>
+        <summary>Can a smartwatch measure restless legs syndrome?</summary>
+        <p>It can measure the leg movements associated with it, which is not the same thing.
+        Restless legs syndrome is diagnosed clinically, from what you feel while awake — an urge to
+        move, worse at rest, worse in the evening, relieved by movement. The night-time movements
+        are a supporting sign, not the diagnosis. So a watch can give a physician a measurement they
+        would otherwise have to take on trust, and it cannot replace the consultation.</p>
+      </details>
+
+      <details>
+        <summary>My partner says I kick in my sleep. How can I know how often?</summary>
+        <p>That is exactly the observation this was built around, and the honest answer is that one
+        night tells you very little: in people whose disorder is confirmed, the count crosses the
+        usual clinical threshold on only about a third of individual nights. Pendulum therefore
+        refuses to show any trend before three eligible nights, and reports every figure with the
+        uncertainty around it.</p>
+      </details>
+
+      <details>
+        <summary>What is the difference between restless legs syndrome and PLMD?</summary>
+        <p>Restless legs syndrome is about sensations while you are awake. Periodic limb movement
+        disorder is about movements while you are asleep, and it is diagnosed when those movements
+        disturb sleep and nothing else explains them. The two overlap — most people with restless
+        legs also have the night-time movements — but they are separate diagnoses. Pendulum measures
+        movement, so it only ever sees one half of that picture.</p>
+      </details>
+
+      <details>
+        <summary>Does it need a subscription, an account, or an internet connection?</summary>
+        <p>None of the three. The application declares no network permission at all, which means the
+        operating system will not let it open a connection even if it tried — a property you can
+        verify on the installed package rather than trust. There is no account, no analytics and no
+        advertising. Your data leaves the device only through an export you trigger yourself.</p>
+      </details>
+
+      <details>
+        <summary>Which watch do I need?</summary>
+        <p>A Wear OS watch, worn at the ankle. It is the only class of consumer device whose raw
+        accelerometer a third-party app can read all night — Fitbit, Oura, Whoop and Garmin expose
+        processed vendor metrics instead. You also need a second source of sleep timing that writes
+        to Health Connect, because one sensor cannot honestly measure both the movements and the
+        sleep they happen in.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
 </main>
 
 <footer class="foot">
   <div class="wrap foot-in">
     <p class="foot-main">
-      <strong>Pendulum</strong> is a screening aid, not a medical device and not a diagnosis. It has
+      <strong>Pendulum</strong> is a measurement tool, not a medical device and not a diagnosis. It has
       not been reviewed or approved by any health authority and is not affiliated with any medical
       body. Take the result to a physician; do not take a treatment decision from it.
     </p>
     <p class="foot-meta">
       Source under the GNU Affero General Public License v3.0 · documentation under CC BY-NC-SA 4.0 ·
-      the authoritative working documents are the French ones under <span class="mono">docs/fr/</span>.
+      the authoritative working documents are those under <span class="mono">docs/workings/</span>.
     </p>
   </div>
 </footer>

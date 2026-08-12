@@ -1,23 +1,26 @@
 package com.pendulum.wear.transfer
 
+import android.content.Intent
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 import com.pendulum.format.wire.Ack
 import com.pendulum.format.wire.WirePaths
+import com.pendulum.wear.record.RecordingService
 import com.pendulum.wear.record.SessionStore
 
 /**
- * Reception des accuses du telephone. Demarre par GMS a la livraison, meme si l'application
- * n'a jamais ete ouverte — c'est la raison pour laquelle l'accuse est un `DataItem` et non un
- * message : un message envoye pendant que la montre est hors de portee serait perdu, et la
- * montre garderait ses fichiers pour toujours.
+ * Reception of the acknowledgements from the phone. Started by GMS on delivery, even if the
+ * application has never been opened — which is why the acknowledgement is a `DataItem` and not a
+ * message: a message sent while the watch is out of range would be lost, and the watch would keep
+ * its files forever.
  *
- * Relire deux fois le meme accuse donne le meme resultat que le relire une fois : les fichiers
- * deja effaces le restent, les items deja supprimes aussi. L'idempotence est acquise sans
- * compteur, parce que l'accuse est un **etat**, pas un evenement.
+ * Reading the same acknowledgement twice gives the same result as reading it once: files already
+ * erased stay erased, items already deleted too. Idempotence comes for free, without a counter,
+ * because the acknowledgement is a **state**, not an event.
  */
 class AckObserver : WearableListenerService() {
 
@@ -31,27 +34,66 @@ class AckObserver : WearableListenerService() {
                 val ack = Ack.decode(data)
                 val dir = SessionStore(this).sessionDir(ack.sessionHex)
                 val deleted = DataLayerTransfer.applyAck(this, ack, dir)
-                Log.i(TAG, "accuse ${ack.sessionHex} : $deleted fichiers liberes")
-                // De la place vient de se liberer dans le magasin : la suite du retard peut
-                // partir tout de suite plutot qu'a la prochaine rotation de chunk.
+                Log.i(TAG, "ack ${ack.sessionHex}: $deleted files freed")
+                // Room has just been freed in the store: the rest of the backlog can leave right
+                // away rather than at the next chunk rotation.
                 SyncWorker.enqueue(this)
             } catch (e: Exception) {
-                Log.e(TAG, "accuse illisible sur $path", e)
+                Log.e(TAG, "unreadable ack on $path", e)
             }
         }
     }
 
     /**
-     * `/pendulum/sweep-request` — le telephone demande un rattrapage complet.
+     * The two requests the phone can address to the watch.
      *
-     * Le balayage par `ChannelClient` n'est pas implemente : `SweepFraming` n'existe pas encore
-     * dans `:format`, et le rattrapage par `DataItem` couvre deja le cas reel (le plafond de
-     * 24 items se vide au rythme des accuses). La demande est donc honoree par une salve
-     * ordinaire — meme resultat, quelques minutes de plus, zero code specifique a maintenir.
+     * ### `/pendulum/sweep-request` — full catch-up
+     *
+     * The sweep over `ChannelClient` is not implemented: `SweepFraming` does not exist yet in
+     * `:format`, and the catch-up by `DataItem` already covers the real case (the ceiling of
+     * 24 items empties at the pace of the acknowledgements). The request is therefore honoured by
+     * an ordinary burst — same result, a few minutes more, no specific code to maintain.
+     *
+     * ### `/pendulum/start-request` — start recording
+     *
+     * A deliberate departure from `docs/06-interface.md` §2.2, which reserves starting for a
+     * physical gesture on the watch. The guard rail itself stays whole: [RecordingService]
+     * re-checks `Preflight.check` before `startSession(resume = false)`, so a request without a
+     * sealed context is refused here whatever its origin.
      */
     override fun onMessageReceived(event: MessageEvent) {
-        if (event.path.startsWith(WirePaths.SWEEP_REQUEST)) {
-            SyncWorker.enqueue(this)
+        when {
+            event.path.startsWith(WirePaths.SWEEP_REQUEST) -> SyncWorker.enqueue(this)
+            event.path.startsWith(WirePaths.START_REQUEST) -> startOrNotify()
+        }
+    }
+
+    /**
+     * Start from the background, or ask the user to do it.
+     *
+     * This service is started by Google Play Services, therefore **from the background**, and
+     * Android 12 forbids starting a foreground service from there outside of exemptions. The
+     * attempt is made anyway because it goes through in the cases where an exemption applies; when
+     * it is refused, the fallback is not a makeshift to be hidden: a notification on the watch
+     * gives exactly the "one tap" gesture that was sought, and it is the only path the system
+     * guarantees.
+     *
+     * `ForegroundServiceStartNotAllowedException` only exists from Android 12 onwards; the `catch`
+     * therefore covers `Exception` rather than its exact type, which would not be resolvable at
+     * compile time against a lower `minSdk`. Here `minSdk` is 33, but catching broadly costs one
+     * line and also covers a refusal for another reason — a service already dead, a process being
+     * torn down — that nothing would tell apart at run time.
+     */
+    private fun startOrNotify() {
+        try {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, RecordingService::class.java).setAction(RecordingService.ACTION_START),
+            )
+            Log.i(TAG, "start requested by the phone")
+        } catch (e: Exception) {
+            Log.w(TAG, "start from the background refused, falling back to a notification", e)
+            WatchNotifications.readyToStart(this)
         }
     }
 
