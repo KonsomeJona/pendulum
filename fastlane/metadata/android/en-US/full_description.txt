@@ -1,6 +1,6 @@
 Pendulum tells you whether your legs move periodically while you sleep, and how regular that rhythm is, using a smartwatch worn at the ankle.
 
-A MEASUREMENT, NOT AN INTERPRETATION. Pendulum gives you a real measurement — the accelerometer readings are real, the processing follows published scoring rules, and the numbers mean something. Over several nights it can give you a well-founded reason to book an appointment, or a well-founded reason not to worry.
+A MEASUREMENT, NOT AN INTERPRETATION. Pendulum gives you a real measurement, with its weaknesses measured rather than hidden. The accelerometer readings are real; the published duration and series rules are applied to them, with detection thresholds of the project's own choosing. On synthetic nights only about 6% of the true index survives the chain. A high figure over several nights is a reason to book an appointment; a low figure is not a reason not to worry.
 
 What it is not: a medical device, an official health application, or a diagnosis. It has not been reviewed or approved by any health authority and has never been validated against a sleep study. Take the result to a physician; do not take a treatment decision from it, and do not let a reassuring number stop you from seeing someone if you have symptoms.
 
