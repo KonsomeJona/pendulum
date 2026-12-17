@@ -182,4 +182,54 @@ class SeriesBuilderTest {
         assertThat(result.series).isEmpty()
         assertThat(result.truncatedSeriesDropped).isEqualTo(1)
     }
+
+    // -------------------------------------------------------------------------------------
+    // Exact bounds of the interval window (S9). Onsets on the 50 Hz grid, so every interval
+    // below is an exact number of samples: 5.0 s = 250, 4.98 s = 249, 90.02 s = 4501.
+    // -------------------------------------------------------------------------------------
+
+    private fun everyInterval(imiSec: Double, count: Int = 4) =
+        (0 until count).map { clmAt(100.0 + it * imiSec) }
+
+    @Test
+    @DisplayName("AASM: an interval of exactly 5 s counts; 4.98 s is too short")
+    fun aasmLowerBoundIsInclusive() {
+        val atBound = aasm(everyInterval(5.0))
+        assertThat(atBound).hasSize(1)
+        assertThat(atBound.single().imiSec.toList()).containsExactly(5f, 5f, 5f)
+
+        // One sample short: under SKIP_LATER every other movement is skipped (4.98 s from the
+        // reference) and the next one is kept (9.96 s): two movements, not a series.
+        assertThat(aasm(everyInterval(4.98))).isEmpty()
+    }
+
+    @Test
+    @DisplayName("WASM: an interval of exactly 10 s counts; 9.98 s breaks the series")
+    fun wasmLowerBoundIsInclusive() {
+        val atBound = wasm(everyInterval(10.0))
+        assertThat(atBound).hasSize(1)
+        assertThat(atBound.single().imiSec.toList()).containsExactly(10f, 10f, 10f)
+
+        assertThat(wasm(everyInterval(9.98))).isEmpty()
+    }
+
+    @Test
+    @DisplayName("AASM and WASM: an interval of exactly 90 s counts; 90.02 s breaks the series")
+    fun upperBoundIsInclusive() {
+        for (series in listOf(aasm(everyInterval(90.0)), wasm(everyInterval(90.0)))) {
+            assertThat(series).hasSize(1)
+            assertThat(series.single().imiSec.toList()).containsExactly(90f, 90f, 90f)
+        }
+        assertThat(aasm(everyInterval(90.02))).isEmpty()
+        assertThat(wasm(everyInterval(90.02))).isEmpty()
+    }
+
+    @Test
+    @DisplayName("four movements make a series, three do not")
+    fun fourIsTheMinimum() {
+        for (build in listOf(::aasm, ::wasm)) {
+            assertThat(build(everyInterval(20.0, count = 4))).hasSize(1)
+            assertThat(build(everyInterval(20.0, count = 3))).isEmpty()
+        }
+    }
 }
