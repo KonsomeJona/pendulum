@@ -374,10 +374,10 @@ algorithm.
 
 ## Contributing
 
-Contributions are welcome and require signing a Contributor Licence Agreement — see
-[`CONTRIBUTING.md`](CONTRIBUTING.md). Without it the project could not offer commercial licences at
-all, since that requires holding the rights to the whole work. Security reports go through
-[`SECURITY.md`](SECURITY.md).
+Contributions are welcome, under the licence of the files they touch (AGPL-3.0 for the code,
+CC BY-NC-SA 4.0 for `docs/`) and with a DCO sign-off (`git commit -s`) — see
+[`CONTRIBUTING.md`](CONTRIBUTING.md). No Contributor Licence Agreement is required. Security reports
+go through [`SECURITY.md`](SECURITY.md).
 
 ## Prior art
 

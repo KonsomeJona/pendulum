@@ -1,26 +1,32 @@
 # Contributing to Pendulum
 
 Contributions are welcome. Before you spend time on a change, please read this — in particular the
-section on the Contributor Licence Agreement, which is unusual enough that you should know about it
-before, not after, opening a pull request.
+section on licensing and sign-off, which says under what terms your contribution enters the project.
 
-## Contributor Licence Agreement
+## Licensing of contributions, and sign-off
 
-Pendulum is dual-licensed: AGPL-3.0 for everyone, and a separate commercial licence for anyone who wants
-to use it without the AGPL's obligations. Offering that second licence requires holding the rights
-to the entire work. If a contribution arrives under the AGPL alone, that part of the code can no
-longer be included in a commercially licensed build — and the dual-licensing model breaks for the
-whole project.
+There is no Contributor Licence Agreement to sign. Contributions are accepted under the licence of the
+files they touch — the same terms you received them under ("inbound = outbound"):
 
-So contributions require a CLA. You **keep your copyright**; you grant the maintainer a perpetual,
-worldwide, irrevocable licence to sublicense your contribution under other terms, including
-proprietary ones. This is the same arrangement used by Qt, Grafana, and most dual-licensed projects.
+- code, build files and everything outside `docs/`: **AGPL-3.0**, see [`LICENSE`](LICENSE);
+- documents in `docs/`: **CC BY-NC-SA 4.0**, see [`LICENSE-docs`](LICENSE-docs).
 
-A bot will ask you to accept it on your first pull request.
+You keep your copyright. Each commit must carry a `Signed-off-by:` line, which certifies the
+[Developer Certificate of Origin](https://developercertificate.org/): that you wrote the change, or
+otherwise have the right to submit it under the licence above. Git adds the line for you:
 
-If you would rather not sign, that is entirely reasonable — open an issue describing the change and
-it can be reimplemented independently. Bug reports, measurements, and reviews need no agreement at
-all, and are just as valuable.
+```bash
+git commit -s
+```
+
+Forgot it? `git commit --amend -s` for the last commit, or `git rebase --signoff <base>` for a series.
+
+One consequence worth stating, because the README offers a separate commercial licence: that offer
+can only cover the code whose rights the maintainer holds. A contribution received under the AGPL
+stays under the AGPL, and including it in a commercially licensed build would need its author's
+separate permission. Nothing is asked of you here on that account.
+
+Bug reports, measurements, and reviews need no sign-off at all, and are just as valuable.
 
 ## What is most useful
 
