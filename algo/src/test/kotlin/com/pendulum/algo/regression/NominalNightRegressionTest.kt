@@ -134,6 +134,44 @@ class NominalNightRegressionTest {
     }
 
     /**
+     * **T6a — the same nominal night on the chain the application runs: F1 >= 0.90 above its own
+     * `Theta_on`, and the share of the true index it publishes held at 0.47 +/- 0.10.**
+     *
+     * T6 feeds the detector the generator's ritual gain, which the application no longer has: it
+     * derives its gain from the night's gross body movements ([analyseSelfCalibrated] replays that
+     * sequence). On the same 20 nights the application's threshold sits at 27.0 mg instead of 53.7
+     * mg, and its index keeps a median 0.47 of the true one (from 0.19 to 0.71 across the nights)
+     * where the harness keeps 0.05 (`docs/07-validation.md` §4.6, measured 2026-12-18). The second
+     * figure is the one the public texts now cite, so it is held here as T22 holds the harness's:
+     * a band, not a target, wide enough for the draw and narrow enough for a shift to show.
+     *
+     * The F1 is scored against the events above **the application's own** `Theta_on`, as T6 does
+     * with the harness's: the two F1 are not on the same subset of movements and are not to be
+     * compared with each other.
+     */
+    @Test
+    @DisplayName("T6a — nominal night, application chain: F1 >= 0.90 above its Theta_on, share of the true index 0.47 ± 0.10")
+    fun t6a_nominalNightOnTheApplicationChain() {
+        val f1 = ArrayList<Double>()
+        val share = ArrayList<Double>()
+        for (seed in SEEDS) {
+            val night = nominalNight(seed)
+            val a = analyseSelfCalibrated(night)
+            val visible = aboveEnvelope(night.truth.accelLegMovements, a.thresholdOnG)
+            f1.add(Scoring.match(a.retained, visible).f1)
+            val full = a.truthResult(SeriesRule.AASM_V3).plmi
+            share.add(if (full > 0.0) a.result(SeriesRule.AASM_V3).plmi / full else Double.NaN)
+        }
+        println(
+            "T6a — median F1 above own Theta_on %.3f ; share of the true index %.2f [%.2f ; %.2f]".format(
+                medianOf(f1), medianOf(share), worstMin(share), worstMax(share),
+            ),
+        )
+        assertThat(medianOf(f1)).`as`("median F1 vs accelTruth above the application's Theta_on").isGreaterThanOrEqualTo(0.90)
+        assertThat(medianOf(share)).`as`("median share of the true aPLM-i the application publishes").isBetween(0.37, 0.57)
+    }
+
+    /**
      * **T7 — negative night, true `aPLM-i` of the order of 2/h: estimate <= 5/h.**
      *
      * Intent: this is the screening test. A detector that produces 12/h on a healthy subject

@@ -257,10 +257,10 @@ specified in [`workings/ALGO-v2.md`](workings/ALGO-v2.md) §5.5.
 
 ## 4. Current status, stated plainly
 
-**168 tests in the `algo` module (count of 2026-12-18). 162 run and all 162 pass**; the other six are
-long-running measurements kept `@Disabled` and run by hand (three parametric sweeps, and the three
-measurements of §4.6). Those 162 cover **8 of the 18 numbered
-rows of §3** — T1 to T7 and T22 — plus `RhythmMeasurementTest` and the module's unit tests; the
+**176 tests in the `algo` module (count of 2026-12-18, second lot). 168 run and all 168 pass**; the
+other eight are long-running measurements kept `@Disabled` and run by hand (three parametric sweeps,
+and the five measurements of §4.6). Those 168 cover **8 of the 18 numbered
+rows of §3** — T1 to T7 and T22 — plus T6a (§4.6), `RhythmMeasurementTest` and the module's unit tests; the
 ten other rows are specifications and are marked as such in that table. **T6 no longer fails — because its denominator was changed, deliberately and with the
 measurement in hand.** §4.1 is the whole account: what was measured, what it overturned, what was
 decided, and what is now known to be wrong elsewhere in this repository as a result.
@@ -269,7 +269,10 @@ The short version, because the long one is easy to lose: on the events above its
 the detector reaches F1 = 0.908 and meets every T6 criterion. Below that threshold sits **70 % of the
 mechanically visible truth**, and once the AASM four-in-a-row series rule is applied, only **6 %** of
 the true index survives. T6 now scores the first sentence; **T22 publishes the second**, and the second
-is the one that matters clinically. Restricting T6's denominator without T22 beside it would have been
+is the one that matters clinically. Both figures describe the test harness, which feeds the detector
+the generator's ritual gain; the chain the application runs calibrates itself on the night and keeps
+**47 %** of the true index on the same nominal nights (19 to 71 %), 14 % when the leg movements are
+strong, with a rhythm on 9 nights out of 20 instead of 2 (§4.6, T6a). Restricting T6's denominator without T22 beside it would have been
 a moved goalpost; the pair is what makes it a measurement.
 
 **§4.3 is the harder half, and it is newer.** The hourly index is not the metric this project intends
@@ -850,17 +853,37 @@ Every test above feeds the detector the generator's **ritual** gain, which produ
 Production derives its gain from the night: a provisional detection without the calibration term, the
 median peak of the events it flags `GROSS_BODY`, then a second detection with that gain
 (`NightAnalyzer.analyze`). `SelfCalibrationBenchTest` replays that sequence in the Kotlin chain
-(`analyseSelfCalibrated`, `@Disabled`, `-Palgo.runDisabled`), 20 seeds per row, medians. The "strong
-legs" night is the nominal night with leg movements four times larger (median peak 0.32 g, median
-envelope near 150 mg): a stress scenario for finding S1, whose frequency in real nights is not known.
+(`analyseSelfCalibrated`, `@Disabled`, `-Palgo.runDisabled`), 20 seeds per row, medians; every rule
+below is selectable from the repository (`ClmConfig.grossBodyGainFactor`,
+`Calibration.fromGrossBodyMovements(minTurnDeg)`), one test method per rule. Five nights:
 
-| Scenario, chain | Gain (ritual) | `Θ_on` | GBM bar | Se all | Pr all | F1 all | F1 ≥ `Θ_on` | true legs ≥ `Θ_on` rejected `GROSS_BODY` | PLMI measured | PLMI truth | Rhythm valid |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| nominal, self-calibrated | 225 mg (447) | 27.0 mg | 135 mg | 0.659 | 0.971 | 0.781 | 0.906 | 0.065 | 13.1 | 27.2 | 9/20 |
-| strong legs, self-calibrated | 207 mg (447) | 24.8 mg | 124 mg | 0.285 | 0.726 | 0.406 | 0.407 | **0.606** | **4.0** | 27.9 | 7/20 |
-| negative, self-calibrated | 275 mg (447) | 33.0 mg | 165 mg | 0.483 | 0.890 | 0.640 | 0.808 | 0.069 | 0.3 | 2.4 | 0/20 |
-| nominal, ritual gain (the suite's harness) | 447 mg | 53.7 mg | 268 mg | 0.276 | 0.917 | 0.424 | 0.908 | 0.027 | 1.3 | 27.2 | 2/20 |
-| strong legs, ritual gain | 447 mg | 53.7 mg | 268 mg | 0.675 | 0.965 | 0.795 | 0.812 | 0.219 | 14.7 | 27.9 | 11/20 |
+- **nominal** and **negative**: T6's and T7's nights;
+- **strong legs**: the nominal night with leg movements four times larger (median peak 0.32 g, median
+  envelope near 150 mg), a stress scenario for finding S1 whose frequency in real nights is not known;
+- **few turns**: the nominal night with 0 to 3 posture changes instead of 15 to 40;
+- **negative, worst case**: the negative night with 80 to 120 short gross body movements (2–5 s) of
+  200 to 400 mg on the envelope, the range where leg movements and gross body movements overlap.
+
+Columns. `Θ_on` is **each chain's own** median onset threshold, and "Pr / F1 ≥ `Θ_on`" are scored on
+the true leg movements above that threshold — a different subset from one row to the next (27 mg on
+the nominal night under the application's chain, 53.7 mg under the ritual gain). "F1 ≥ 53.7 mg" scores
+every row on the same fixed subset. "Index / truth" is the median of the per-night ratios between the
+index measured and the true index on the accelerometric scale, with its range over the 20 nights.
+
+**The rule in place (2026-12-17): bar `40 × Θ_on / k_on`, gain from every gross body movement**
+
+| Night, chain | Gain (ritual) | `Θ_on` | GBM bar | Se all | Pr all | F1 all | Pr ≥ `Θ_on` | F1 ≥ `Θ_on` | F1 ≥ 53.7 mg | legs ≥ `Θ_on` rejected `GROSS_BODY` | PLMI measured | PLMI truth | Index / truth [range] | Rhythm valid |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| nominal, application | 225 mg (447) | 27.0 mg | 135 mg | 0.659 | 0.971 | 0.781 | 0.965 | 0.906 | 0.522 | 0.065 | 13.1 | 27.2 | 0.47 [0.19–0.71] | 9/20 |
+| strong legs, application | 207 mg (447) | 24.8 mg | 124 mg | 0.285 | 0.726 | 0.406 | 0.726 | 0.407 | 0.374 | **0.606** | **4.0** | 27.9 | **0.14** [0.03–0.28] | 7/20 |
+| negative, application | 275 mg (447) | 33.0 mg | 165 mg | 0.483 | 0.890 | 0.640 | 0.890 | 0.808 | 0.471 | 0.069 | 0.3 | 2.4 | 0.18 [0.00–0.57] | 0/20 |
+| few turns, application | 304 mg (447) | 36.5 mg | 183 mg | 0.473 | 0.963 | 0.636 | 0.961 | 0.916 | 0.675 | 0.038 | 7.1 | 27.2 | 0.26 [0.07–0.62] | 8/20 |
+| negative worst case, application | 208 mg (447) | 24.9 mg | 125 mg | 0.561 | 0.941 | 0.681 | 0.931 | 0.780 | 0.368 | 0.109 | 0.6 | 2.4 | 0.30 [0.00–0.83] | 0/20 |
+| nominal, ritual gain (the suite's harness) | 447 mg | 53.7 mg | 268 mg | 0.276 | 0.917 | 0.424 | 0.903 | 0.908 | 0.908 | 0.027 | 1.3 | 27.2 | 0.05 [0.02–0.13] | 2/20 |
+| strong legs, ritual gain | 447 mg | 53.7 mg | 268 mg | 0.675 | 0.965 | 0.795 | 0.960 | 0.812 | 0.812 | 0.219 | 14.7 | 27.9 | 0.56 [0.39–0.64] | 11/20 |
+
+The nominal, strong-legs, negative and harness rows reproduce to the digit those measured the same
+morning before the bench was extended: the default path of the detector is unchanged.
 
 Two readings, both measured.
 
@@ -871,68 +894,135 @@ onset threshold. The index falls to 4.0/h for a true 27.9/h. The audit's Python 
 65 % for a median of 120 mg.
 
 **The suite's harness is not the application.** On the nominal night the self-calibrated gain is half
-the ritual one, the threshold sits at 27 mg instead of 53.7 mg, and the measured index is 13.1/h — 48 %
-of the true index — against 1.3/h (5 %) under the ritual gain. The T22 figures (§4.1: 0.70 below
-threshold, 0.06 of the index surviving) describe the harness. They are not what the application
-produces on the same synthetic nights, and nothing in this measurement says which of the two is
-closer to a real night.
+the ritual one, the threshold sits at 27 mg instead of 53.7 mg, and the application's index keeps a
+median 47 % of the true index (19 to 71 % across nights) against 5 % under the ritual gain; it
+returns a rhythm on 9 nights out of 20 against 2. The T22 figures (§4.1: 0.70 below threshold, 0.06
+of the index surviving) describe the harness. They are not what the application produces on the same
+synthetic nights, and nothing in this measurement says which of the two is closer to a real night.
+**T6a** (`NominalNightRegressionTest`) now holds the application's figures: F1 ≥ 0.90 above its own
+`Θ_on`, share of the true index 0.47 ± 0.10.
 
-#### Two corrections were measured; neither is applied
+#### Two corrections were measured against stated conditions; neither is applied
 
-| Rule | Scenario | Gain | GBM bar | F1 all | F1 ≥ `Θ_on` | legs rejected `GROSS_BODY` | PLMI (truth) | Rhythm valid |
-|---|---|---|---|---|---|---|---|---|
-| gain from turns only (net tilt > 20°), bar 0.6 × gain | nominal | 146 mg | 100 mg | 0.820 | 0.881 | 0.099 | 16.1 (27.2) | 7/20 |
-| same | strong legs | 159 mg | 100 mg | 0.312 | 0.313 | **0.704** | 3.5 (27.9) | 4/20 |
-| same | negative | 146 mg | 100 mg | 0.718 | 0.765 | 0.116 | 0.7 (2.4) | 0/20 |
-| gain from turns only, bar 1.6 × gain | nominal | 146 mg | 233 mg | 0.859 | 0.921 | 0.037 | 19.0 (27.2) | 8/20 |
-| same | strong legs | 159 mg | 254 mg | 0.721 | 0.721 | **0.248** | 21.2 (27.9) | 14/20 |
-| same | negative | 146 mg | 233 mg | 0.724 | 0.769 | 0.057 | 1.3 (2.4) | 0/20 |
-| same, ritual gain (the suite's harness) | nominal | 447 mg | 716 mg | 0.411 | **0.850** | 0.023 | 1.5 (27.2) | 3/20 |
+Decided before the measurement (2026-12-18): a correction is applied only if, on all five nights, the
+index stays within 1.2 × the true index, and precision on the worst-case negative night stays at or
+above 0.75.
 
-The first rule breaks the loop and nothing else: the synthetic turns are weaker than the leg movements
-of this scenario (gain 159 mg), so the bar drops to its 100 mg floor and the loss gets worse, 70.4 %.
-The second rule (1.6 = the 600 mg that `docs/03-algorithm.md` §8.3 places at 40 × ~15 mg, divided by
-Sicbaldi's 377 mg asleep) improves every self-calibrated row except one valid rhythm fewer on the
-nominal night, and precision on the negative night falls from 0.890 to 0.821 (index 1.3/h against
-0.3/h, true 2.4/h). It is not applied, for two measured reasons:
+**Bar `1.6 × gain` alone** (gain from every gross body movement, as now):
 
-- **T6 fails under it**: on the ritual-gain harness the bar rises to 716 mg, the generator's short
-  gross body movements (2–10 s, 210–1 750 mg envelope, less than 14° of reorientation) pass under it as
-  leg movements, and precision above `Θ_on` falls from 0.917 to 0.821 — F1 0.850 against a bound of 0.90.
-  The full `algo` suite under that rule: 170 tests, 2 failures — T6, and the assertion written for the
-  change, which bounded the rejected share at 10 % (next point).
-- **It does not meet its own target**: 24.8 % of the strong leg movements are still rejected, and a
-  breakdown of the 1 234 rejections over the 20 nights gives 1 011 by amplitude, 140 longer than 10 s,
-  35 by tilt, 48 by the refractory period. The bound written before the measurement was 10 %.
+| Night, chain | Gain | `Θ_on` | GBM bar | Se all | Pr all | F1 all | Pr ≥ `Θ_on` | F1 ≥ `Θ_on` | F1 ≥ 53.7 mg | legs rejected | PLMI (truth) | Index / truth [range] | Rhythm valid |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| nominal | 225 mg | 27.0 mg | 360 mg | 0.675 | 0.943 | 0.780 | 0.935 | 0.906 | 0.536 | 0.031 | 14.4 (27.2) | 0.54 [0.25–0.77] | 9/20 |
+| strong legs | 207 mg | 24.8 mg | 331 mg | 0.773 | 0.848 | 0.803 | 0.845 | 0.803 | 0.789 | 0.152 | 24.5 (27.9) | 0.88 [0.69–1.01] | 15/20 |
+| negative | 275 mg | 33.0 mg | 440 mg | 0.529 | 0.638 | 0.564 | 0.625 | 0.684 | 0.366 | 0.048 | 0.3 (2.4) | 0.23 [0.00–0.57] | 0/20 |
+| few turns | 304 mg | 36.5 mg | 487 mg | 0.477 | 0.908 | 0.630 | 0.886 | 0.894 | 0.646 | 0.020 | 8.1 (27.2) | 0.29 [0.09–0.71] | 10/20 |
+| negative worst case | 208 mg | 24.9 mg | 332 mg | 0.622 | **0.177** | 0.271 | 0.176 | 0.287 | 0.124 | 0.039 | 1.8 (2.4) | 0.81 [0.29–1.13] | 0/20 |
+| nominal, ritual gain | 447 mg | 53.7 mg | 716 mg | 0.280 | 0.821 | 0.411 | 0.801 | **0.850** | 0.850 | 0.023 | 1.5 (27.2) | 0.05 [0.02–0.13] | 3/20 |
 
-The underlying reason is that, in this generator, gross body movements and strong leg movements
-overlap in amplitude and in duration below 10 s: no amplitude bar separates them, it only chooses which
-error to make. Choosing between rejected leg movements (an index too low) and gross body movements
-counted as leg movements (an index too high) is a product decision, and it is left open; the rule of
-2026-12-17 stays in place until it is taken.
+**Bar `1.6 × gain`, gain from turns only** (net tilt > 20°):
 
-#### S2 — off-body now requires the signal to look like the sensor's own noise
+| Night, chain | Gain | `Θ_on` | GBM bar | Se all | Pr all | F1 all | Pr ≥ `Θ_on` | F1 ≥ `Θ_on` | F1 ≥ 53.7 mg | legs rejected | PLMI (truth) | Index / truth [range] | Rhythm valid |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| nominal | 146 mg | 20.0 mg | 233 mg | 0.774 | 0.969 | 0.859 | 0.964 | 0.921 | 0.488 | 0.037 | 19.0 (27.2) | 0.70 [0.59–0.80] | 8/20 |
+| strong legs | 159 mg | 20.0 mg | 254 mg | 0.660 | 0.782 | 0.721 | 0.782 | 0.721 | 0.704 | 0.248 | 21.2 (27.9) | 0.75 [0.53–0.99] | 14/20 |
+| negative | 146 mg | 20.0 mg | 233 mg | 0.649 | 0.821 | 0.724 | 0.799 | 0.769 | 0.358 | 0.057 | 1.3 (2.4) | 0.48 [0.00–0.92] | 0/20 |
+| few turns | 441 mg | 52.9 mg | 705 mg | 0.270 | 0.812 | 0.404 | 0.796 | 0.850 | 0.700 | 0.017 | 1.2 (27.2) | **0.05** [0.00–0.70] | 2/20 |
+| negative worst case | 150 mg | 20.0 mg | 240 mg | 0.671 | **0.276** | 0.409 | 0.276 | 0.419 | 0.186 | 0.063 | 1.7 (2.4) | 0.71 [0.00–**1.24**] | 0/20 |
+| nominal, ritual gain | 447 mg | 53.7 mg | 716 mg | 0.280 | 0.821 | 0.411 | 0.801 | **0.850** | 0.850 | 0.023 | 1.5 (27.2) | 0.05 [0.02–0.13] | 3/20 |
+
+Both corrections recover most of what the strong-legs night lost (index 0.88 and 0.75 of truth
+against 0.14), and both fail the worst-case negative night: the short 200–400 mg gross body movements
+pass under a bar raised to 330 or 240 mg and are counted as leg movements, precision falls to 0.18 and
+0.28 (0.94 under the rule in place). The index of that night stays below the truth in median only
+because those false movements rarely line up into series of four; on one night out of twenty the turns
+rule already reaches 1.24 × the truth. The turns rule has a second failure of its own: on a night with
+almost no turns its gain comes from a few large events (441 mg) and the index collapses to 5 % of
+truth. The harness's T6 fails under both (F1 0.850). On the strong-legs night under the turns rule,
+the 1 234 rejections over the 20 nights break down into 1 011 by amplitude, 140 longer than 10 s,
+35 by tilt and 48 by the refractory period (`strongLegRejectionReasons`).
+
+The underlying reason has not changed: in this generator, gross body movements and strong leg
+movements overlap in amplitude and in duration below 10 s, and no amplitude bar separates them; it only
+chooses which error to make. The rule of 2026-12-17 stays in place. Its known cost — strong leg
+movements rejected, the index at 14 % of truth on the strong-legs night — is the cost of not counting
+gross body movements as leg movements; another feature than amplitude (spectrum, axis, duration
+structure) would be needed to do both.
+
+**Where the factor 1.6 comes from, read at the source.** 1.6 = the 600 mg that `03-algorithm.md` §8.3
+places at 40 × ~15 mg, divided by 377 mg. The 377 ± 63 mg is the "Magnitude (mg)" row of Table 1 of
+Sicbaldi, Di Florio, Palmerini, Ferri, Chiari & Silvani, *Sci Rep* 2025;16:296 (PMID 41318791,
+PMC12770513), read on 2026-12-18. It is **not** the amplitude of turns, and **not** an ankle figure:
+it is the mean magnitude of all movements detected during actigraphy-defined sleep, in 12 young
+healthy adults wearing five AX6 sensors (both wrists, both ankles, lower back); the magnitude of one
+movement is the largest difference between the upper and lower envelopes of the 0.1–10 Hz signal
+vector magnitude, **summed over the segments** when a movement involves several; "results are reported
+as mean ± standard error of the mean". Postural changes are reported separately, as a rate (3.2/h
+during actigraphic sleep). The 377 mg is therefore neither on the scale of this detector's coarse
+envelope nor a turn amplitude, and the 1.6 that it anchors has no better standing than the 0.6 it would
+replace. The same misreading — "typical movement magnitude at the ankle during sleep" — sits in
+`02-science.md`, left for the next pass over that file; the KDoc of `Calibration.fromGrossBodyMovements`
+is corrected.
+
+#### S2 — off-body: the orientation of a case at rest does not drift
 
 The old criterion — standard deviation below 5 mg on all three axes over 60 s windows, for 10 minutes
 — is a tilt drift of 0.29°. The generator's quiet sleep escaped it only through a postural drift of
-0.8° RMS that no measurement supports. The criterion now adds a second condition: on each axis, the
-deviation over 60 s must not exceed 1.25 times the median deviation over 1 s sub-windows (pure noise
-gives a ratio of 1; a slow drift adds variance over 60 s that 1 s does not see). `Timeline.isStill`
-gives the reasoning behind both constants; neither is a published value. Measured on 20 nominal nights
-of 8 h with 12 minutes on the table, by `TimelineBuilder` alone:
+0.8° RMS that no measurement supports. A first correction (morning of 2026-12-18) added a ratio: the
+deviation over 60 s had to stay within 1.25 × the median deviation over 1 s. The independent review
+of that correction showed it had been validated only on the generator's ideal table (constant gravity
+plus white noise, the very hypothesis of the ratio), that a single 20 mg knock per minute or a 1 mg
+sway of the support was enough for a table never to be found, and that a leg drifting with a time
+constant of 600 s instead of the generator's 120 s was taken for a table (findings R2, R3).
 
-| Scenario | Table minutes found, before → after | Worn minutes classified off-body, median [max], before → after | Nights affected, before → after |
+The criterion now in place (`Timeline.stillMedians`), on each axis and each 60 s window:
+
+1. the deviation, once the 2 % of samples farthest from the median are set aside (1.2 s per minute),
+   stays below 5 mg — a knock or a notification buzz is set aside, a series of leg movements is not;
+2. the medians of the three 20 s thirds agree to within one quantisation step of the format
+   (1/2048 g = 0.49 mg, 0.028° of tilt), and so do the medians of two consecutive still windows.
+
+A median barely moves under a brief transient, and 20 s average out a 0.2–0.3 Hz sway; what a leg has
+and a case at rest has not is a slow change of orientation. None of the constants is published; the
+reasoning is in the KDoc. The generator gained a **realistic table** (`DistractorSpec.withRealisticTable`):
+one 20 mg knock of 0.3 s per minute, a 1 mg RMS sway at 0.2–0.3 Hz, a phone notification (two 0.4 s
+buzzes of 20 mg RMS) every four minutes, and a case that cools by 2 mg over about five minutes. Every
+one of these amplitudes is a hypothesis.
+
+The hardware flag `FLAG_OFF_BODY` is no longer read at all (finding R1): the watch's off-body sensor
+is built for the wrist, `04-architecture.md` already says it most likely reads "not worn" all night at
+the ankle, and the recording side never acts on it. Before the change, a night whose every block
+carried the flag had no analysable time (`OffBodyRegressionTest`, R1).
+
+Measured on 20 nights of 8 h with 12 minutes off-body, by `TimelineBuilder` alone
+(`SelfCalibrationBenchTest.offBodyAgainstTruth`); "before" is the ratio criterion of the morning
+(commit 6e12289), "after" the criterion above:
+
+| Scenario | Table minutes found, median [min], before → after | Worn minutes classified off-body, median [max], before → after | Nights affected, before → after |
 |---|---|---|---|
-| nominal (drift 0.8°) | 11.0 → 11.0 | 0.0 [0.0] → 0.0 [0.0] | 0/20 → 0/20 |
-| quiet sleeper, drift 0.3°, no respiration | 11.0 → 11.0 | **14.5 [55.7] → 0.0 [0.0]** | 15/20 → 0/20 |
-| quiet sleeper, drift 0.15°, no respiration | 11.0 → 11.0 | 14.5 [55.7] → 0.0 [12.0] | 15/20 → 1/20 |
-| quiet sleeper, drift 0.05°, no respiration | 11.0 → 11.0 | 14.5 [55.7] → **10.5 [45.7]** | 15/20 → 13/20 |
+| nominal (drift 0.8°, τ 120 s), ideal table | 11.0 [0.0] → 11.0 [0.0] | 0.0 [0.0] → 0.0 [0.0] | 0/20 → 0/20 |
+| nominal, **realistic table** | **0.0 [0.0] → 11.0 [0.0]** | 0.0 [0.0] → 0.0 [0.0] | 0/20 → 0/20 |
+| quiet sleeper, 0.3°, τ 120 s, no respiration | 11.0 → 11.0 | 0.0 [0.0] → 0.0 [0.0] | 0/20 → 0/20 |
+| same, 0.15° | 11.0 → 11.0 | 0.0 [12.0] → 0.0 [0.0] | 1/20 → 0/20 |
+| same, 0.1° | 11.0 → 11.0 | 0.0 [43.0] → 0.0 [0.0] | 5/20 → 0/20 |
+| same, 0.05° | 11.0 → 11.0 | 10.5 [45.7] → 0.0 [11.0] | 13/20 → 2/20 |
+| quiet sleeper, 0.3°, **τ 600 s** | 11.0 → 11.0 | 0.0 [13.0] → 0.0 [0.0] | 2/20 → 0/20 |
+| same, 0.1°, τ 600 s | 11.0 → 11.0 | 10.0 [45.7] → 0.0 [11.0] | 12/20 → 2/20 |
+| quiet sleeper, 0.3°, τ 600 s, realistic table | **0.0 → 11.0** | 0.0 [13.0] → 0.0 [0.0] | 2/20 → 0/20 |
+| same, 0.1°, τ 600 s, realistic table | **0.0 → 11.0** | 10.0 [45.7] → 0.0 [11.0] | 12/20 → 2/20 |
 
-The table is found exactly as before. The confusion moves from 0.29° to about 0.05° of drift and does
-not disappear: a leg that holds within a few hundredths of a degree for ten minutes is, to an
-accelerometer, a case on a table. How still a sleeping ankle really holds has not been measured. On one
-nominal seed the table span is not found at all, before as after (worst case 0.0 minutes), which was
-not investigated here. `OffBodyRegressionTest` asserts the 0.3° row.
+(The 5 mg criterion of 2026-12-17, for reference: 14.5 [55.7] worn minutes lost at 0.3°, τ 120 s.)
+
+The realistic table was never found under the ratio criterion and is now found as the ideal one is.
+The confusion has not disappeared: a leg that holds within about 0.05–0.1° RMS can still produce ten
+still minutes in a row, on 2 nights out of 20 at 0.05° (τ 120 s) and at 0.1° (τ 600 s) on the
+generator, and a case whose offset moves faster than about 0.5 mg per minute (a quickly cooling case;
+the thermal coefficient of the MEMS was not measured) is not found while it moves. On one seed the
+table span is not found at all, under every criterion (minimum 0.0), not investigated here.
+How still a sleeping ankle really holds, and what a real bedside table does to a watch, are not
+measured. `OffBodyRegressionTest` asserts the 0.3° rows (τ 120 s, ideal table; τ 600 s, realistic
+table) and the R1 night; `TimelineTest` pins the drift bound from both sides (a slowly drifting leg
+over four hours, which fails at twice the bound; a knocked, swaying, cooling table, which fails at
+half of it).
 
 ---
 
