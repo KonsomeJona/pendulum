@@ -123,6 +123,23 @@ data class TimelineConfig(
     val offBodySdG: Float = 0.005f,
     /** INTERPRETATION — minimum duration of an off-body stretch, modelled on test T8. */
     val offBodyMinSec: Double = 600.0,
+    /**
+     * Sub-window over which the sensor's own noise is measured, for the off-body test. One second:
+     * 50 samples at the target rate, enough for a standard deviation to within ~10 %, and short
+     * enough that a slow postural drift (time scale of minutes) contributes nothing to it. Choice
+     * argued, not published.
+     */
+    val offBodyShortWinSec: Double = 1.0,
+    /**
+     * Largest ratio "deviation over the window / median deviation over 1 s sub-windows" that still
+     * reads as pure sensor noise. For stationary noise the ratio is 1, give or take a few percent
+     * (60 sub-windows of 50 samples); 1.25 leaves that margin many times over, and means a worn leg
+     * passes for a watch on the table only if its slow drift stays below 0.75 times the sensor
+     * noise — about 0.6 to 1.1 mg, 0.03 to 0.06 degree of tilt for the generator's 0.75-1.5 mg of
+     * noise — instead of 5 mg (0.29 degree) before. Choice argued, not published: no real night
+     * measures how still a sleeping ankle holds.
+     */
+    val offBodyNoiseRatio: Double = 1.25,
 )
 
 /**
@@ -404,9 +421,9 @@ object TimelineBuilder {
      * 10 min, constant gravity + noise only"). Two sources are therefore combined:
      *
      *  1. the block's `FLAG_OFF_BODY` flag, when the watch set it itself;
-     *  2. an **absolute immobility** detection: over windows of `offBodyWinSec`, the standard
-     *     deviation of the three axes is below `offBodySdG`, and this lasts at least
-     *     `offBodyMinSec`.
+     *  2. an **absolute immobility** detection: over windows of `offBodyWinSec`, each of the three
+     *     axes is indistinguishable from the sensor's own noise (see [isStill]), and this lasts
+     *     at least `offBodyMinSec`.
      *
      * The threshold is deliberately far lower than that of the immobility mask (§3.6): a sleeping
      * ankle is never totally immobile — breathing, micro-adjustments, tone — whereas a watch left
@@ -432,7 +449,7 @@ object TimelineBuilder {
             var w = seg.fromIdx
             while (w < seg.toIdx) {
                 val hi = min(seg.toIdx, w + win)
-                val still = isStill(signal, w, hi, cfg.offBodySdG)
+                val still = isStill(signal, w, hi, cfg)
                 if (still) {
                     if (runStart < 0) runStart = w
                 } else {
@@ -455,23 +472,69 @@ object TimelineBuilder {
         return mergeSegments(candidates)
     }
 
-    private fun isStill(s: TriAxial, from: Int, to: Int, sdLimit: Float): Boolean {
+    /**
+     * A window is "still" when, on each of the three axes, it is indistinguishable from the
+     * sensor's own noise. Two conditions, both required:
+     *
+     *  1. the standard deviation over the window is below `offBodySdG` (5 mg) — the original
+     *     criterion, kept as an upper bound;
+     *  2. it is no larger than `offBodyNoiseRatio` times the median standard deviation over short
+     *     sub-windows of `offBodyShortWinSec` — the noise of the sensor itself, measured on the
+     *     night rather than assumed.
+     *
+     * Condition 1 alone confused a watch on a table with a leg asleep and holding still: 5 mg is
+     * a tilt drift of 0.29 degree, and the generator's quiet nights only escaped it through a
+     * postural drift of 0.8 degree that no measurement supports (audit finding S2). What separates
+     * the two physically is not the size of the movement but its **spectrum**: a case resting on
+     * a table holds its orientation to the noise of the MEMS, so the variance over 60 s is the
+     * variance over 1 s; a leg, however still, drifts slowly, and that drift adds variance over
+     * 60 s that a 1 s window does not see. Condition 2 reads exactly that difference, and is
+     * insensitive to the noise level of the particular sensor, to the low-pass of its own filter
+     * and to the interpolation of the resampling, which scale both terms alike.
+     *
+     * A window whose deviation is below one quantisation step of the format (1/2048 g) is still
+     * on that axis whatever the ratio: nothing below that step is recorded at all, and a ratio of
+     * two quantisation-limited figures is meaningless.
+     */
+    private fun isStill(s: TriAxial, from: Int, to: Int, cfg: TimelineConfig): Boolean {
         if (to - from < 2) return false
+        val shortWin = Numeric.samples(cfg.offBodyShortWinSec, s.fsHz).coerceAtLeast(2)
         val axes = arrayOf(s.x, s.y, s.z)
         for (a in axes) {
-            var sum = 0.0; var sum2 = 0.0; var cnt = 0
-            for (i in from until to) {
-                val v = a[i]
-                if (v.isNaN()) continue
-                sum += v; sum2 += v.toDouble() * v; cnt++
+            val sd = sdOf(a, from, to)
+            if (sd.isNaN() || sd >= cfg.offBodySdG) return false
+            if (sd < QUANTUM_G) continue
+            val shorts = ArrayList<Double>((to - from) / shortWin + 1)
+            var k = from
+            while (k + shortWin <= to) {
+                val v = sdOf(a, k, k + shortWin)
+                if (!v.isNaN()) shorts.add(v)
+                k += shortWin
             }
-            if (cnt < 2) return false
-            val mean = sum / cnt
-            val varr = max(0.0, sum2 / cnt - mean * mean)
-            if (sqrt(varr) >= sdLimit) return false
+            if (shorts.isEmpty()) return false
+            shorts.sort()
+            val m = shorts.size / 2
+            val noise = if (shorts.size % 2 == 1) shorts[m] else 0.5 * (shorts[m - 1] + shorts[m])
+            if (sd > cfg.offBodyNoiseRatio * noise) return false
         }
         return true
     }
+
+    /** Standard deviation of [a] over `[from, to)`, NaN samples skipped; NaN below two samples. */
+    private fun sdOf(a: FloatArray, from: Int, to: Int): Double {
+        var sum = 0.0; var sum2 = 0.0; var cnt = 0
+        for (i in from until to) {
+            val v = a[i]
+            if (v.isNaN()) continue
+            sum += v; sum2 += v.toDouble() * v; cnt++
+        }
+        if (cnt < 2) return Double.NaN
+        val mean = sum / cnt
+        return sqrt(max(0.0, sum2 / cnt - mean * mean))
+    }
+
+    /** One quantisation step of the format, in g ([BlockFlags.LSB_PER_G]). */
+    private const val QUANTUM_G: Double = 1.0 / BlockFlags.LSB_PER_G
 
     private fun emptyTimeline(cfg: TimelineConfig, fs: FsEstimate, integrity: IntegrityReport) = Timeline(
         signal = TriAxial(cfg.targetFsHz, 0L, FloatArray(0), FloatArray(0), FloatArray(0)),
