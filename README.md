@@ -56,8 +56,9 @@ and has not been tested. If you want to read or change the code, start at
    leg, same strap, every night. The orientation of the case does not matter.
 4. **Overnight** the watch samples its accelerometer and pushes what it has recorded to the phone
    every fifteen minutes, so an interruption costs about twenty minutes rather than the whole night.
-5. **In the morning** you put the watch on its charger. The phone collects the rest, asks Health
-   Connect for last night's sleep period, and scores the night. If the sleep period has not arrived
+5. **In the morning** you put the watch on its charger. (If you have not by 10:00, the watch stops
+   on its own — see [the three ways to lose a night](#the-watch-and-the-three-ways-to-lose-a-night).)
+   The phone collects the rest, asks Health Connect for last night's sleep period, and scores the night. If the sleep period has not arrived
    yet — it often arrives hours later — the result is marked provisional and recomputed on its own.
 
 <img src="docs/images/where-to-wear.svg" width="340" alt="Drawing: a watch worn on the front of the shin above the two ankle bones, with the same watch crossed out over the bones themselves; below, the same watch drawn three times with its button in a different position, showing that the orientation of the case is free.">
@@ -129,11 +130,11 @@ nights are not.
 | <img src="docs/images/screens/walk-07-evening-form.png" width="220" alt="The evening record: left or right leg, a strap and hole field reading hole 4, then switches for alone in bed, coffee after 16:00 and unusual exercise, and an alcohol field"> | <img src="docs/images/screens/walk-08-seal.png" width="220" alt="A confirmation dialog over the form: once sealed, this context can no longer be changed, check the leg and the strap hole, with a seal button and a read it again button"> | <img src="docs/images/screens/walk-09-home-armed.png" width="220" alt="Home after sealing: the strap line reads hole 4 left leg, the sentence press START on the watch, an enabled button to start recording on the watch, and a note saying the context is sealed on this phone"> |
 | **The record.** Which leg, which strap hole, alone in bed, coffee after 16:00, unusual exercise, alcohol, and the evening dose as free text. | **What sealing costs.** The dialog states it before you agree: once sealed, this context cannot be changed. | **Armed.** The phone now says what to do next, and it is on the watch. |
 
-### The watch, and the two ways to lose a night
+### The watch, and the three ways to lose a night
 
 <img src="docs/images/screens/walk-10-watch-blocked.png" width="290" alt="The round watch screen, pure black: Not ready, battery 100 per cent, free space 12.0 GB, then in amber, fill in the evening form on the phone, the watch will not start until it is sealed">
 
-One static screen, no animation, and no result of any kind. Two things routinely cost a night here:
+One static screen, no animation, and no result of any kind. Three things routinely cost a night here:
 
 - **The seal comes first.** The watch will not start until the evening record is sealed on the
   phone. This is a refusal in the code, not a reminder, and the watch says so rather than failing
@@ -141,6 +142,9 @@ One static screen, no animation, and no result of any kind. Two things routinely
 - **The charger stops the recording.** Charging sustained for a minute is read as the end of the
   night, alongside waking and a ten-hour limit. Starting a recording with the watch still on its
   charger therefore ends it about a minute later.
+- **The recording stops at 10:00 in the morning**, local time, once it has run for more than an
+  hour. The time is fixed in this version and cannot be changed from the settings, so a night that
+  starts late or goes on past 10:00 — after a night shift, for instance — is cut there.
 
 ### The morning
 

@@ -91,7 +91,9 @@ and gives a ranked recommendation.
    start recording until this is done**, by design: a night recorded without its context cannot be
    compared to any other night.
 4. Wear the watch at the ankle, strap snug, same leg every night.
-5. In the morning, put the watch on its charger. Transfer happens on its own.
+5. In the morning, put the watch on its charger. Transfer happens on its own. The recording also
+   stops by itself on waking, after ten hours, or at 10:00 local time once it has run for more than
+   an hour; that cut-off time is fixed in this version and cannot be changed.
 
 **Where exactly to put it**, because a few centimetres change what the sensor can see:
 
