@@ -47,6 +47,35 @@ class PrivacyPolicyPageTest {
     }
 
     @Test
+    fun `what crosses the Data Layer is listed as the code sends it`() {
+        // Read from `WirePaths`: the phone also sends the stop time (`SETTINGS`), acknowledgements
+        // (`ACK_PREFIX`, with the phone's clock), resend requests (`SWEEP_REQUEST`) and, with an
+        // erasure, the identifiers of the nights erased (`Erasure.hexes`); the watch also sends the
+        // night's times and time zone (`SessionHeader`) and a live preview (`LivePreview`).
+        for (item in listOf(
+            "the stop time you set", "acknowledgements", "to resend", "identifiers of the nights erased",
+            "time zone", "live preview",
+        )) assertThat(page).contains(item)
+    }
+
+    @Test
+    fun `the page has a security section`() {
+        assertThat(page).contains("<h2>Security</h2>")
+        assertThat(page).contains("other applications cannot read")
+    }
+
+    @Test
+    fun `what survives an erasure includes the erasure record`() {
+        assertThat(page).contains("the time of the last erasure")
+    }
+
+    @Test
+    fun `exports are not attributed to a single screen`() {
+        assertThat(page).doesNotContain("The export screen writes")
+        assertThat(page).contains("The export screens write")
+    }
+
+    @Test
     fun `the list of processed data covers what the code handles`() {
         for (item in listOf(
             "screening questionnaire", "bedtime", "temperature", "off-wrist", "battery",
@@ -96,8 +125,10 @@ class PrivacyPolicyPageTest {
         for (item in listOf(
             "Data safety", "No data collected or shared", "Health apps", "READ_SLEEP",
             "READ_HEALTH_DATA_IN_BACKGROUND", "READ_HEALTH_DATA_HISTORY", "FOREGROUND_SERVICE_HEALTH",
-            "--track wear", "ACCESS_NETWORK_STATE",
+            "--track wear", "ACCESS_NETWORK_STATE", "--package_name me.takohi.pendulum",
+            "pendulum-watch-<version>.aab", "video",
         )) assertThat(fastlane).contains(item)
+        assertThat(fastlane).doesNotContain("pendulum-wear-<version>.aab")
     }
 
     @Test

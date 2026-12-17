@@ -103,7 +103,8 @@
       the watch until it has been, or until you erase your data or uninstall the application.</li>
       <li><strong>Settings and exported files.</strong> Settings such as the strap hole, the preferred
       sleep source, the theme and the progress of the introduction are kept until you uninstall the
-      application; <em>Erase all data</em> does not remove them. Files you exported are copies in a
+      application; <em>Erase all data</em> does not remove them, and keeps the time of the last erasure
+      and the random identifiers of the nights it erased, so that the watch cannot send them back. Files you exported are copies in a
       place you chose; they are not erased by the application, and the application can no longer
       reach them.</li>
     </ul>
@@ -111,8 +112,12 @@
     <h2>Where it goes</h2>
     <ul class="measure">
       <li><strong>Between your watch and your phone.</strong> From the watch: the raw recording, its
-      technical telemetry and the status of the night. To the watch: only the fact that the evening
-      form has been sealed, with its date, and the orders to start or to erase &mdash; not its content.
+      technical telemetry, the status of the night with its start and end times and time zone, a live
+      preview while it records (elapsed time, battery level, gaps), and a request to open the evening
+      form on the phone. To the watch: the fact that the evening form has been sealed, with its date
+      and the time it was sealed &mdash; not its content &mdash;, the stop time you set,
+      acknowledgements of what has been received, and the orders to start, to resend or to erase
+      (with the identifiers of the nights erased).
       This goes through the Wearable Data Layer of Google Play services, which only carries data
       between applications with the same package name and signature. Google&rsquo;s documentation
       describes two routes: over Bluetooth when the devices are connected, and, when Bluetooth is
@@ -120,7 +125,7 @@
       Cloud is end-to-end encrypted&rdquo;
       (<a href="https://developer.android.com/training/wearables/data/overview">Data Layer
       overview</a>). Pendulum itself opens no connection and does not choose the route.</li>
-      <li><strong>Out of the application, only by your action.</strong> The export screen writes a
+      <li><strong>Out of the application, only by your action.</strong> The export screens write a
       report (Markdown or CSV) or a data bundle to a location you pick in the system file picker. From
       there it is your file: what you do with it, and who you give it to, is up to you. The reports
       include the log of when results were revealed.</li>
@@ -129,6 +134,14 @@
       ACCESS_NETWORK_STATE, which the WorkManager library adds; it lets the system read whether a
       network is up, and the applications use it for nothing else.</li>
     </ul>
+
+    <h2>Security</h2>
+    <p class="measure">Data is kept in each application&rsquo;s private storage, which other
+    applications cannot read. Pendulum does not encrypt it at rest beyond the encryption of the
+    device&rsquo;s own storage. Between watch and phone it is encrypted by Google Play services:
+    Bluetooth encryption, or end-to-end encryption through Google&rsquo;s servers. <em>Erase all
+    data</em> also compacts the phone&rsquo;s database, so that deleted records cannot be recovered
+    from its free pages.</p>
 
     <h2>Your choices</h2>
     <ul class="measure">
