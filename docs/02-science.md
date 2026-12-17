@@ -286,9 +286,16 @@ can be perfect at its own job and still recover only 61 % of the EMG events.
 
 Two things follow directly:
 
-1. **The 15/h threshold does not transfer.** It is defined on bilateral EMG. Comparing an
-   accelerometric index to it is a category error, and Pendulum does not draw a line at 15/h in any
-   graph.
+1. **The 15/h threshold does not transfer.** It is defined on bilateral EMG, and an accelerometric
+   index is not on its scale. Pendulum nevertheless shows it, because it is the number a physician
+   will ask about: the trend chart of the hourly count draws a dashed reference line at 15/h, labelled
+   as a polysomnography threshold (`chart_threshold_15_legend`); the trend screen places the interval
+   above, below or across it with a sentence (`trend_above_threshold`, `trend_below_threshold`,
+   `trend_spans_threshold`); and the number of nights asked for depends on that position
+   (`Aggregate.requiredNights`: 3 above, 14 below, 7 across). The sentence for the position below the
+   threshold says outright that a low figure is the chain's expected behaviour even when movements
+   are numerous, and sends the reader to a physician on symptoms whatever the figure. No line is drawn
+   for the rhythm, which has no threshold that applies at the ankle.
 2. **Synthetic ground truth must carry two label sets**, `emgTruth` and `accelTruth`. Detector
    performance is scored against `accelTruth`. Scored against `emgTruth`, the F1 score would be
    capped near 0.76 by sensitivity alone, for reasons that have nothing to do with the algorithm.

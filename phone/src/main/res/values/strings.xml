@@ -1279,8 +1279,8 @@
       The three reasons for the number of nights asked for. `ui/ThresholdsTest.kt` checks that the
       low-regime one quotes "26 nights" and names the compromise.
     -->
-    <string name="trend_nights_required_high">Three nights are enough here. Above 15/h, the index agrees with itself from one night to the next at an intraclass correlation of 0.90 from three nights (Aritake-Okada 2014, ankle actigraph against polysomnography, 41 participants).</string>
-    <string name="trend_nights_required_low">Fourteen nights are asked for here, and that figure is a compromise Pendulum does not hide. Below 15/h the same study measures far weaker night-to-night agreement: 26 nights would be needed to reach the intraclass correlation of 0.90 that three nights give above the threshold. Twenty-six is what the measurement says. Fourteen is what this application asks for, and nothing published supports that number — asking for 26 would make the screen unusable, asking for 3 would make it confident exactly where it has the least reason to be.</string>
+    <string name="trend_nights_required_high">Three nights are asked for here. Above 15/h, a study of a different ankle actigraph, the PAM-RL, found that its index agreed with itself from one night to the next at an intraclass correlation of 0.90 from three nights (Aritake-Okada 2014, against polysomnography, 41 participants). That was measured on that device, not on Pendulum.</string>
+    <string name="trend_nights_required_low">Fourteen nights are asked for here, and that figure is a compromise Pendulum does not hide. Below 15/h the same study, on that other device, measures far weaker night-to-night agreement: 26 nights would be needed to reach the intraclass correlation of 0.90 that three nights give above the threshold. Twenty-six is what the measurement says. Fourteen is what this application asks for, and nothing published supports that number — asking for 26 would make the screen unusable, asking for 3 would make it confident exactly where it has the least reason to be.</string>
     <string name="trend_nights_required_straddling">Seven nights are asked for here. The interval spans 15/h, so it has to narrow before it can fall on one side or the other.</string>
 
     <!-- **No caller**: the period selector does not exist yet. -->
@@ -1756,14 +1756,16 @@
 
       `Aggregate.CLINICAL_THRESHOLD_PER_HOUR` transposes a polysomnography threshold onto an ankle
       accelerometer, which is not the same measurement. The validation of the PAM-RL — an ankle
-      actigraph, the same setup as Pendulum's — against PSG gives an actigraphic equivalent of
-      16.0/h for the polysomnographic 15/h (Aritake-Okada et al., *Sleep Medicine* 2014, n = 41).
-      One article, one cohort: we **document** the gap, we do not substitute the value.
+      actigraph, a placement close to Pendulum's but a different device and a different detection
+      chain — against PSG gives an actigraphic equivalent of 16.0/h for the polysomnographic 15/h
+      (Aritake-Okada et al., *Sleep Medicine* 2014, n = 41). One article, one cohort, another
+      device: we **document** the gap as that device's, we do not substitute the value, and the
+      legend must not present it as Pendulum's own.
 
       `ui/ThresholdsTest.kt` checks word for word that the nuisance reference and the actigraphic
       gap are there: these are content assertions.
     -->
-    <string name="chart_threshold_15_legend">15/h — above this, periodic limb movements are usually counted as frequent in polysomnography (ICSD-3). Many physicians are not concerned below it. Measured at the ankle by actigraphy, which is what Pendulum does, the matching threshold is closer to 16/h (Aritake-Okada 2014, ankle actigraph against polysomnography, 41 participants). Pendulum keeps 15/h and states the gap rather than swapping in a figure that rests on one cohort.</string>
+    <string name="chart_threshold_15_legend">15/h — above this, periodic limb movements are usually counted as frequent in polysomnography (ICSD-3). Many physicians are not concerned below it. That threshold belongs to a sleep-laboratory measurement, not to this one: Pendulum detects only a fraction of the movements a laboratory scores, so its figure sits well below a laboratory index, and a point below the line is not reassuring. For a different ankle actigraph, the PAM-RL, one study found a matching threshold closer to 16/h (Aritake-Okada 2014, against polysomnography, 41 participants); that was measured on that device and has not been established for Pendulum.</string>
 
     <string name="chart_hypnogram_unavailable">Hypnogram unavailable — accelerometer immobility mask used.</string>
 
