@@ -130,6 +130,11 @@ class SessionStore(context: Context) {
         override fun remove(hex: String) {
             File(pendingClosesDir, "$hex.json").delete()
         }
+
+        override fun hexes(): List<String> =
+            pendingClosesDir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
+                ?.map { it.name.removeSuffix(".json") }
+                ?: emptyList()
     }
 
     /** True while a crash close of [hex] is decided and not yet announced: never resume it. */

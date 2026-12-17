@@ -20,6 +20,7 @@ import com.pendulum.format.wire.WirePaths
 import com.pendulum.format.wire.WireProtocol
 import com.pendulum.wear.record.RecordPhase
 import com.pendulum.wear.record.RecordingState
+import com.pendulum.wear.record.SessionCustody
 import com.pendulum.wear.record.SessionMarker
 import com.pendulum.wear.record.SessionStore
 import org.json.JSONObject
@@ -486,6 +487,7 @@ object DataLayerTransfer {
             startOf = { dir -> sidecarStart(File(dir, "sidecar.json")) },
             deleteItems = { hex -> deleteItemsOf(ctx, hex) },
             clearActive = { store.clearActive() },
+            pending = store.pendingCloses,
         )
     }
 
@@ -500,6 +502,11 @@ object DataLayerTransfer {
      * @param startOf reads a session's start from its directory; `null` when it cannot be dated.
      * @param deleteItems deletes every item of one session from the store. May throw; the first
      *   throw ends the store calls, never the file deletions.
+     * @param pending the crash closes decided and not yet announced. A disowned session's goes
+     *   with its files (revue lot 1c, constat 2): left there, its retry announced the erased night
+     *   CLOSED/CRASH and the phone recreated the row — the directory had been deleted without a
+     *   tombstone, so `putSession` had nothing to refuse it on. It goes under `SessionCustody`'s
+     *   lock, the one the crash close decides and re-checks under.
      */
     internal fun disownSessions(
         chunksRoot: File,
@@ -509,18 +516,26 @@ object DataLayerTransfer {
         startOf: (File) -> Long?,
         deleteItems: (String) -> Unit,
         clearActive: () -> Unit,
+        pending: SessionCustody.PendingCloses,
     ): Disowned {
         val disowned = ArrayList<String>()
         var stopRecording = false
         var storeReachable = true
-        chunksRoot.listFiles { f -> f.isDirectory }
-            ?.sortedBy { it.name }
-            ?.forEach { dir ->
-                val hex = dir.name
-                val isActive = active != null && active.sessionHex == hex
-                val started = if (isActive) active.startWallMs else startOf(dir)
-                if (started != null && started >= erasedBeforeMs) return@forEach
+        fun forgetItems(hex: String) {
+            if (!storeReachable) return
+            runCatching { deleteItems(hex) }.onFailure {
+                storeReachable = false
+                Log.w(TAG, "items of $hex not deleted, the phone's deletion covers them", it)
+            }
+        }
+        val dirs = chunksRoot.listFiles { f -> f.isDirectory }?.sortedBy { it.name } ?: emptyList()
+        dirs.forEach { dir ->
+            val hex = dir.name
+            val isActive = active != null && active.sessionHex == hex
+            val started = if (isActive) active.startWallMs else startOf(dir)
+            if (started != null && started >= erasedBeforeMs) return@forEach
 
+            SessionCustody.locked {
                 if (isActive && recording) {
                     dir.listFiles { f -> f.name.endsWith(".pendulum") }?.forEach { it.delete() }
                     File(dir, DISOWNED_MARKER).writeBytes(ByteArray(0))
@@ -529,15 +544,25 @@ object DataLayerTransfer {
                     dir.deleteRecursively()
                     if (isActive) clearActive()
                 }
-                disowned += hex
-
-                if (storeReachable) {
-                    runCatching { deleteItems(hex) }.onFailure {
-                        storeReachable = false
-                        Log.w(TAG, "items of $hex not deleted, the phone's deletion covers them", it)
-                    }
-                }
+                pending.remove(hex)
             }
+            disowned += hex
+            forgetItems(hex)
+        }
+        // A crash close whose directory the catch-up has already released (every chunk
+        // acknowledged) is dated by the marker it keeps.
+        val seen = dirs.map { it.name }.toSet()
+        pending.hexes().filter { it !in seen }.sorted().forEach { hex ->
+            val gone = SessionCustody.locked {
+                val started = pending.read(hex)?.marker?.startWallMs ?: return@locked false
+                if (started >= erasedBeforeMs) return@locked false
+                pending.remove(hex)
+                true
+            }
+            if (!gone) return@forEach
+            disowned += hex
+            forgetItems(hex)
+        }
         return Disowned(disowned, stopRecording)
     }
 

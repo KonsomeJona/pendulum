@@ -77,6 +77,9 @@ object SessionCustody {
         fun read(hex: String): PendingClose?
         fun write(p: PendingClose)
         fun remove(hex: String)
+
+        /** The sessions that have a pending close on disk, readable or not. */
+        fun hexes(): List<String>
     }
 
     data class Resumed(val marker: SessionMarker, val settled: UnfinishedChunks.Settled)
@@ -189,6 +192,17 @@ object SessionCustody {
             return CrashClose.FAILED
         }
         if (toAnnounce == null) return early ?: CrashClose.NOTHING
+        // An erasure from the phone between the decision and here takes the pending close with
+        // it (`DataLayerTransfer.disownSessions`, under the same lock): the night is then not
+        // announced, or the phone would recreate the row it has just erased (revue lot 1c,
+        // constat 2). The window left is this check to `putDataItem`; see the report.
+        val stillPending = try {
+            locked { pending.read(hex) != null }
+        } catch (e: Exception) {
+            Log.w(TAG, "could not re-read the pending close of $hex", e)
+            return CrashClose.FAILED
+        }
+        if (!stillPending) return CrashClose.NOTHING
         return try {
             close(toAnnounce.marker, toAnnounce.totalChunks, toAnnounce.endWallMs)
             pending.remove(hex)

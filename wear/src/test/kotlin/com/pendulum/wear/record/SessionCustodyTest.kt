@@ -35,6 +35,7 @@ class SessionCustodyTest {
         override fun read(hex: String) = map[hex]
         override fun write(p: SessionCustody.PendingClose) { map[p.marker.sessionHex] = p }
         override fun remove(hex: String) { map.remove(hex) }
+        override fun hexes() = map.keys.toList()
     }
 
     private val pending = Pending()

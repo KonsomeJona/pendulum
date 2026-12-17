@@ -1,5 +1,6 @@
 package com.pendulum.wear.transfer
 
+import com.pendulum.wear.record.SessionCustody
 import com.pendulum.wear.record.SessionMarker
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -57,7 +58,17 @@ class DisownTest {
         startOf = { dir -> starts[dir.name] },
         deleteItems = deleteItems,
         clearActive = clearActive,
+        pending = pending,
     )
+
+    /** `pending_crash_closes/`, in memory. */
+    private val pending = object : SessionCustody.PendingCloses {
+        val map = HashMap<String, SessionCustody.PendingClose>()
+        override fun read(hex: String) = map[hex]
+        override fun write(p: SessionCustody.PendingClose) { map[p.marker.sessionHex] = p }
+        override fun remove(hex: String) { map.remove(hex) }
+        override fun hexes() = map.keys.toList()
+    }
 
     @Test
     fun `a session started before the erasure loses its files and its items`() {
@@ -198,5 +209,45 @@ class DisownTest {
         val live = session("ff", 0, 1)
         assertThat(DataLayerTransfer.discardIfDisowned(live)).isFalse()
         assertThat(live.listFiles { f -> f.name.endsWith(".pendulum") }).hasSize(2)
+    }
+
+    @Test
+    fun `an erased night whose crash close is pending is not announced by the retry (revue lot 1c, constat 2)`() {
+        // The crash close was decided (marker cleared, pending close written) and its
+        // announcement failed: the phone was out of range. Then the user erased everything.
+        val crashed = marker("aa", erasedAt - 6 * hour)
+        session("aa", 0, 1, 2)
+        var activeMarker: SessionMarker? = crashed
+        val first = SessionCustody.closeCrashed(
+            "aa", File(root, "aa"), { activeMarker }, serviceRunning = { false }, pending = pending,
+            close = { _, _, _ -> throw IllegalStateException("Data Layer timeout") },
+            clearActive = { activeMarker = null },
+        )
+        assertThat(first).isEqualTo(SessionCustody.CrashClose.FAILED)
+
+        disown(starts = mapOf("aa" to erasedAt - 6 * hour))
+
+        val announced = ArrayList<String>()
+        val retry = SessionCustody.closeCrashed(
+            "aa", File(root, "aa"), { activeMarker }, serviceRunning = { false }, pending = pending,
+            close = { m, _, _ -> announced += m.sessionHex },
+            clearActive = { activeMarker = null },
+        )
+        assertThat(announced).isEmpty()
+        assertThat(retry).isEqualTo(SessionCustody.CrashClose.NOTHING)
+        assertThat(pending.map).isEmpty()
+    }
+
+    @Test
+    fun `a pending crash close is dropped by the erasure even once its directory is gone (revue lot 1c, constat 2)`() {
+        // Every chunk was acknowledged and the catch-up released the directory; only the
+        // announcement is left. The erasure must still reach it, and only it.
+        pending.write(SessionCustody.PendingClose(marker("aa", erasedAt - 6 * hour), 3, erasedAt - hour))
+        pending.write(SessionCustody.PendingClose(marker("bb", erasedAt + hour), 1, erasedAt + 2 * hour))
+
+        val result = disown()
+
+        assertThat(pending.map.keys).containsExactly("bb")
+        assertThat(result.sessions).containsExactly("aa")
     }
 }
