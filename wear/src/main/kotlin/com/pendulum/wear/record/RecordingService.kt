@@ -111,6 +111,14 @@ class RecordingService : Service() {
     private val batterySeries = ArrayList<Int>(600)
     private var stopping = false
 
+    /**
+     * Set first thing in [onDestroy], read by a [startSession] already running on the recording
+     * thread (revue lot 1b, constat 2): `removeCallbacksAndMessages` drops the starts still
+     * queued, not the one under way.
+     */
+    @Volatile
+    private var destroyed = false
+
     // --- lifecycle ---
 
     override fun onCreate() {
@@ -146,6 +154,7 @@ class RecordingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        destroyed = true
         handler.removeCallbacksAndMessages(null)
         // `finalizeSession` releases everything before it stops the service. When the system
         // destroys the service any other way — the `stopSelf` of a refused `promoteToForeground`
@@ -154,9 +163,14 @@ class RecordingService : Service() {
         // never `fsync`ed. Released on the recording thread, which owns the store, as the last
         // message before `quitSafely`. The chunk is not closed: the marker stays, and the resume
         // or the finalisation seals it (`UnfinishedChunks`).
+        //
+        // `isRunning` and the writer are cleared there too, not here (revue lot 1b, constats 2
+        // and 7): here, on the main thread, the sensor is still delivering and a start may still
+        // be running on the recording thread — declared dead now, the writer could see its live
+        // chunk sealed by a crash close, and a start finishing afterwards would set `isRunning`
+        // and the writer again, for good. The recording thread runs `releaseOnDestroy` after
+        // whatever it is doing, and after the sensor has stopped.
         if (!stopping) handler.post(::releaseOnDestroy)
-        isRunning = false
-        SessionCustody.detach()
         recordThread.quitSafely()
         syncExecutor.shutdown()
         super.onDestroy()
@@ -173,6 +187,8 @@ class RecordingService : Service() {
             Log.e(TAG, "fsync on destroy failed", e)
         }
         releaseWakeLock()
+        isRunning = false
+        SessionCustody.detach()
     }
 
     /**
@@ -205,7 +221,7 @@ class RecordingService : Service() {
      *   It is only read by [SourceFactory], which only does anything with it in the debug variant.
      */
     private fun startSession(resume: Boolean, intent: Intent?) {
-        if (isRunning) return
+        if (isRunning || destroyed) return
 
         val existing = sessionStore.readMarker()
         if (resume && existing == null) {
@@ -330,6 +346,16 @@ class RecordingService : Service() {
             ).also { SessionCustody.beginNew(it, sessionStore::begin) }
         }
         marker = current
+
+        if (destroyed) {
+            // `onDestroy` came in while this start was claiming the session: nothing is opened
+            // and no sensor started. The marker stays; the resume or the crash close takes it.
+            Log.i(TAG, "start abandoned: the service was destroyed meanwhile")
+            src.stop()
+            source = null
+            SessionCustody.detach()
+            return
+        }
 
         val cs = ChunkStore(
             sessionDir = sessionStore.sessionDir(current.sessionHex),
