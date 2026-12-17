@@ -327,8 +327,17 @@ class StopConditionsTest {
         assertThat(StopConditions.stopAtMinutes(fromPhone = 735, stored = 480)).isEqualTo(480)
         assertThat(StopConditions.stopAtMinutes(fromPhone = 290, stored = null)).isEqualTo(600)
         assertThat(StopConditions.stopAtMinutes(fromPhone = 455, stored = null)).isEqualTo(600)
-        // The bench's lever stays a plain time of day.
-        assertThat(StopConditions.stopAtMinutes(fromPhone = null, stored = 1439)).isEqualTo(1439)
+        // The stored value is the phone's last one: held to the same bounds (revue lot refonte,
+        // constat 5 — it is no longer the bench's lever).
+        assertThat(StopConditions.stopAtMinutes(fromPhone = null, stored = 1439)).isEqualTo(600)
+    }
+
+    @Test
+    @DisplayName("the bench's own key wins over the phone's setting, and stays a plain time of day (revue lot refonte, constat 5)")
+    fun `the bench key wins`() {
+        assertThat(StopConditions.stopAtMinutes(fromPhone = 450, stored = 450, bench = 1439)).isEqualTo(1439)
+        assertThat(StopConditions.stopAtMinutes(fromPhone = 450, stored = 450, bench = 1440)).isEqualTo(450)
+        assertThat(StopConditions.stopAtMinutes(fromPhone = 450, stored = 450, bench = null)).isEqualTo(450)
     }
 
     @Test

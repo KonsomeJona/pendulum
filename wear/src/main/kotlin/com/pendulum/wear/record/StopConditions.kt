@@ -88,17 +88,19 @@ class StopConditions(
         }
 
         /**
-         * The stop time of a new night, in minutes since local midnight: the phone's setting when
-         * there is a valid one, else the value stored on the watch, else 10:00.
+         * The stop time of a new night, in minutes since local midnight: the bench's key when it
+         * is set, else the phone's setting when there is a valid one, else the last valid value
+         * the watch kept, else 10:00.
          *
-         * The phone's value is held to [StopTime] (05:00–12:00 by quarters of an hour) and a value
-         * outside it is refused, as the phone refuses it. The stored value is only held to a time
-         * of day: it is also the bench's lever (`stop_at_minutes`, `-e minutes 1439`), which must
-         * be able to push the cut-off aside.
+         * The phone's value and the kept one are held to [StopTime] (05:00–12:00 by quarters of an
+         * hour), as the phone holds them. Only the bench's key (`bench_stop_at_minutes`,
+         * `-e minutes 1439`) is a plain time of day: it must be able to push the cut-off aside,
+         * and the phone never writes it (revue lot refonte, constat 5).
          */
-        fun stopAtMinutes(fromPhone: Int?, stored: Int?): Int =
-            fromPhone?.takeIf(StopTime::isValid)
-                ?: stored?.takeIf { it in 0 until 24 * 60 }
+        fun stopAtMinutes(fromPhone: Int?, stored: Int?, bench: Int? = null): Int =
+            bench?.takeIf { it in 0 until 24 * 60 }
+                ?: fromPhone?.takeIf(StopTime::isValid)
+                ?: stored?.takeIf(StopTime::isValid)
                 ?: StopTime.DEFAULT_MINUTES
 
         /**

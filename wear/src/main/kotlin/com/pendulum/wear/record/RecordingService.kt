@@ -66,9 +66,6 @@ class RecordingService : Service() {
         private const val CHANNEL_ID = "pendulum_recording"
         private const val NOTIF_ID = 1
 
-        /** The stop time last received from the phone; also the bench's lever. */
-        private const val PREF_STOP_AT = "stop_at_minutes"
-
         const val RATE_HZ = 50
 
         /** The period of the `fsync`, and the unit the 30 s and 60 s jobs are multiples of. See
@@ -93,6 +90,9 @@ class RecordingService : Service() {
     private lateinit var recordThread: HandlerThread
     private lateinit var handler: Handler
     private val syncExecutor = Executors.newSingleThreadExecutor()
+
+    /** The bounded read of the phone's settings at a start: see [StopTimeSetting]. */
+    private val settingsExecutor = Executors.newSingleThreadExecutor()
 
     private lateinit var sessionStore: SessionStore
     private var marker: SessionMarker? = null
@@ -191,6 +191,7 @@ class RecordingService : Service() {
         handler.post(::releaseOnDestroy)
         recordThread.quitSafely()
         syncExecutor.shutdown()
+        settingsExecutor.shutdown()
         super.onDestroy()
     }
 
@@ -355,9 +356,14 @@ class RecordingService : Service() {
             }
             resumed.marker
         } else {
-            // Read now, and frozen into the night's state: a change on the phone applies from
-            // the next night, and a resume keeps the time the night started with.
-            val stopAtMinutes = stopAtLocalMinutes()
+            // Resolved now, and frozen into the night's state: a change on the phone applies from
+            // the next night the watch starts after receiving it, and a resume keeps the time
+            // the night started with. The read waits two seconds at most (`StopTimeSetting`).
+            val stopAtMinutes = StopTimeSetting.resolve(
+                read = { DataLayerTransfer.readSettings(this)?.stopAtLocalMinutes },
+                store = StopTimeSetting.of(prefs()),
+                executor = settingsExecutor,
+            )
             val fresh = SessionMarker(
                 sessionHex = SessionStore.newSessionHex(),
                 startWallMs = now,
@@ -1028,24 +1034,6 @@ class RecordingService : Service() {
     }
 
     private fun prefs() = getSharedPreferences(Preflight.PREFS, Context.MODE_PRIVATE)
-
-    /**
-     * The stop time for a new night: the phone's setting, read from the replicated store at the
-     * start and kept in the preferences, so that a night started with the phone out of range uses
-     * the last value received. Read here rather than in a listener: a value put before this
-     * application was installed, or reinstalled, never reaches a listener.
-     */
-    private fun stopAtLocalMinutes(): Int {
-        val fromPhone = try {
-            DataLayerTransfer.readSettings(this)?.stopAtLocalMinutes
-        } catch (e: Exception) {
-            Log.w(TAG, "phone settings unreadable, last value kept", e)
-            null
-        }
-        if (fromPhone != null) prefs().edit().putInt(PREF_STOP_AT, fromPhone).commit()
-        val p = prefs()
-        return StopConditions.stopAtMinutes(fromPhone, if (p.contains(PREF_STOP_AT)) p.getInt(PREF_STOP_AT, 0) else null)
-    }
 
 
     private fun formatElapsed(ms: Long): String {
