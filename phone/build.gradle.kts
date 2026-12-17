@@ -18,7 +18,7 @@ android {
         // resolves against `applicationId` and not against `namespace`.
         applicationId = "com.pendulum"
         minSdk = 30
-        targetSdk = 35
+        targetSdk = 36
         // Injected by the publication workflow from the Git tag, development default otherwise.
         // The detail is in the root `build.gradle.kts`, which defines them once for both
         // applications — they must stay identical, the Data Layer exchanging only between

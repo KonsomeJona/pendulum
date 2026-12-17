@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.trend
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -68,7 +69,7 @@ fun ComparePeriodsScreen(
             val (period, nights) = unavailableReason
             BlockingState(
                 title = stringResource(R.string.compare_unavailable_title),
-                body = stringResource(R.string.compare_unavailable_body, period.resolve(), nights),
+                body = pluralStringResource(R.plurals.compare_unavailable_body, nights, period.resolve(), nights),
             )
             return@PendulumScreen
         }
@@ -127,7 +128,7 @@ fun ComparePeriodsScreen(
             // 5. The number of nights needed — an order of magnitude, and the text says so.
             Paragraph(
                 result.nightsNeeded
-                    ?.let { stringResource(R.string.compare_nights_needed, it) }
+                    ?.let { pluralStringResource(R.plurals.compare_nights_needed, it, it) }
                     ?: stringResource(R.string.compare_out_of_reach),
             )
         }
@@ -143,8 +144,9 @@ fun ComparePeriodsScreen(
  * and the code now supplies nothing but the values.
  */
 @Composable
-private fun estimateLine(r: Aggregate.Result): String = stringResource(
-    R.string.compare_estimate_line,
+private fun estimateLine(r: Aggregate.Result): String = pluralStringResource(
+    R.plurals.compare_estimate_line,
+    r.nights,
     formatValue(r.median, r.quantity),
     formatUnit(r.quantity),
     formatValue(r.ciLow, r.quantity),

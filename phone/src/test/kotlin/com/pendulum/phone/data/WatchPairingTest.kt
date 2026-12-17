@@ -2,6 +2,7 @@ package com.pendulum.phone.data
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import java.io.File
 
 /**
  * The three pairing states, on simulated inputs.
@@ -71,5 +72,35 @@ class WatchPairingTest {
         // them would give a phone that detects itself and validates the step with no watch.
         assertThat(WatchPairing.PHONE_CAPABILITY)
             .isNotEqualTo(WatchPairing.WATCH_CAPABILITY)
+    }
+
+    @Test
+    fun `while the app is not on Play, the install button opens the site guide on the phone`() {
+        // `market://details?id=com.pendulum` opened a listing that does not exist on the watch.
+        assertThat(WatchPairing.installRoute()).isEqualTo(
+            WatchPairing.InstallRoute.GuideOnPhone("https://konsomejona.github.io/pendulum/#install"),
+        )
+    }
+
+    @Test
+    fun `the Play route is one switch away and still targets the watch listing`() {
+        assertThat(WatchPairing.installRoute(onPlay = true)).isEqualTo(
+            WatchPairing.InstallRoute.StoreOnWatch("market://details?id=com.pendulum"),
+        )
+    }
+
+    @Test
+    fun `the guide anchor exists on the site`() {
+        // A renamed section would land the person at the top of the page with nothing saying
+        // where to scroll. The site is read from the repository, as it is published.
+        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
+        var site: File? = null
+        while (dir != null && site == null) {
+            site = File(dir, "docs-site/index.html").takeIf { it.isFile }
+            dir = dir.parentFile
+        }
+        assertThat(site).describedAs("docs-site/index.html not found").isNotNull()
+        val anchor = WatchPairing.INSTALL_GUIDE_URL.substringAfter('#')
+        assertThat(site!!.readText()).contains("id=\"$anchor\"")
     }
 }

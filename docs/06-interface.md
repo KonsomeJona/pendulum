@@ -99,9 +99,9 @@ cannot be flicked past. No "Skip".
 4. **Sleep source.** Health Connect permission, then the list of sources actually found over the last
    seven days, with how many nights each covers and whether it provides stages or only a duration.
 5. **Notifications and measurement conditions.** The notification permission, and what it buys: the
-   phone posts one notification, in the evening, when the watch asks for the form to be opened
-   (§2.2), and nothing at waking. Until 2026-12-17 the step's own copy promised one at waking
-   instead, which nothing posts — see §2.3. Then the conditions to keep identical from night to night (same strap at the same hole,
+   phone posts two: in the evening, when the watch asks for the form to be opened (§2.2), and when
+   a night ends, once per night, when the watch's closure arrives (§2.3). Neither carries a
+   result. Then the conditions to keep identical from night to night (same strap at the same hole,
    same leg, same position above the malleolus, same mattress), and a field recording the strap
    hole, which is replayed every evening.
 
@@ -189,17 +189,23 @@ discovered until the morning, when there is nothing left to salvage.
 
 ### 2.3 Waking: five states
 
-**Nothing is posted at waking.** The analysis raises no notification: the five states below are read
-on the screen, when the app is opened, and the phone's one notification is the evening one — the
-watch asking for the form (§2.2). The rule for anything that might one day be posted at waking still
-holds, and it is the reason to be careful about adding one: the result is masked at waking and its
-unveiling is written to the technical log (guard rail 2), so a notification carrying the figure would
-be an unveiling with no trace, that is, the guard rail circumvented by a side channel. A notification
-announcing only that a night has been analysed would pass that test, and an unused string
-(`waking_notification`) describes it — the onboarding step did too until 2026-12-17 — but nothing
-posts it, and a promised
-notification that never comes teaches the user not to open the app at all, which is also the gesture
-that triggers the opportunistic Health Connect read.
+**One notification when a night ends, and no figure in it.** When the watch's closure item reaches the
+phone, `PendulumListenerService` posts one notification for the night (`Notifications.nightReceived`,
+decided by `MorningNotice.decide`): "The watch has finished recording the night of …", or, for a
+night the watch closed when it came back up rather than through a stop condition, a distinct wording that
+says the recording ended without a normal stop. Tapping it opens that night's screen. It is posted
+once per night — the decision tests the state the phone had stored before the item, so a closure
+received twice is announced once — and not for a closure more than 24 h old, which is what a
+reinstalled phone receives again, nor for a night that ended before the last "erase everything". It has its own channel, at default importance, separate from the
+evening one.
+
+It is posted at the closure, before the analysis has run, and it says nothing about the result:
+the result is masked at waking and its unveiling is written to the technical log (guard rail 2), so a
+notification carrying the figure would be an unveiling with no trace, that is, the guard rail
+circumvented by a side channel. The night screen it opens keeps the result masked until the user
+asks for it. Until 2026-12-18 nothing was posted at waking, while the onboarding had for a while
+promised it: a promised notification that never comes teaches the user not to open the app at all,
+which is also the gesture that triggers the opportunistic Health Connect read.
 
 The head of the Trend screen carries a status strip that takes exactly one of five states, with at
 most one available action.

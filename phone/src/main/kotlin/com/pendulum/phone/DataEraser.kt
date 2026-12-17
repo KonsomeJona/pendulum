@@ -4,11 +4,13 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import androidx.work.WorkManager
+import com.pendulum.phone.data.PendulumPreferences
 import com.pendulum.phone.data.WatchCommands
 import com.pendulum.phone.db.PendulumDatabase
 import com.pendulum.phone.db.eraseEverything
 import com.pendulum.phone.ingest.ChunkStore
 import com.pendulum.phone.ingest.ErasureGuard
+import com.pendulum.phone.notify.Notifications
 
 /**
  * The total deletion.
@@ -62,6 +64,8 @@ object DataEraser {
         ErasureGuard.remember(context, erasedBeforeMs, hexes, elapsedAtMs)
         val watchTold = ErasureOrder.execute(
             cancelWork = { WorkManager.getInstance(context).cancelAllWork() },
+            cancelNotifications = { Notifications.cancelMorning(context) },
+            markErased = { PendulumPreferences(context).markErased(System.currentTimeMillis()) },
             // The same nights to the watch: it disowns them by identifier as the phone refuses
             // them, whatever the two clocks say (revue lot refonte-2, constat 3).
             disownWatch = { WatchCommands.disown(context, erasedBeforeMs, hexes) },
@@ -83,19 +87,24 @@ object DataEraser {
 }
 
 /**
- * The sequence of the erasure, isolated from WorkManager, from the Data Layer, from the disk and
- * from the database, so that its two decisions can be exercised on the JVM — the way
- * `SealingOrder` isolates the sealing:
+ * The sequence of the erasure, isolated from WorkManager, from the notification manager, from
+ * the Data Layer, from the disk and from the database, so that its decisions can be exercised on
+ * the JVM — the way `SealingOrder` isolates the sealing:
  *
  *  1. **the watch is told before anything local is erased**, and it is told while the phone still
  *     holds the data, so an interrupted sequence leaves something to erase again rather than a
  *     watch pushing back what is gone;
- *  2. **a watch that cannot be told does not stop the local erasure.** The disown step is the one
+ *  2. **the morning notification is withdrawn and the erasure is dated** while the phone still
+ *     holds the data. Withdrawn, because tapping it would open a night that no longer exists.
+ *     Dated, because the watch can re-put a closure item it still holds: the row comes back with
+ *     no stored state, which is how `MorningNotice.decide` tells a first closure from a repeat,
+ *     and the erased night would be announced a second time;
+ *  3. **a watch that cannot be told does not stop the local erasure.** The disown step is the one
  *     with a remote party in it; it reports, it does not veto. It reports with `false`, never by
  *     raising: `WatchCommands.disown` catches, and the sequence relies on that rather than guard
  *     it a second time.
  *
- * `inline` for the same reason as `SealingOrder.execute`: the four steps stay suspending lambdas
+ * `inline` for the same reason as `SealingOrder.execute`: the steps stay suspending lambdas
  * called from a `suspend` function without this one having to be one.
  */
 object ErasureOrder {
@@ -103,11 +112,15 @@ object ErasureOrder {
     /** @return what [disownWatch] returned: whether the watch side was reached. */
     inline fun execute(
         cancelWork: () -> Unit,
+        cancelNotifications: () -> Unit,
+        markErased: () -> Unit,
         disownWatch: () -> Boolean,
         deleteFiles: () -> Unit,
         eraseDatabase: () -> Unit,
     ): Boolean {
         cancelWork()
+        cancelNotifications()
+        markErased()
         val watchTold = disownWatch()
         deleteFiles()
         eraseDatabase()

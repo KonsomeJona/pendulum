@@ -70,7 +70,7 @@ defect to be fixed in a later version.
    the first for the rules the interface obeys, the second for what it currently looks like on real
    hardware.
 5. [`../CONTRIBUTING.md`](../CONTRIBUTING.md) before opening a pull request. It carries the
-   contributor licence agreement, the three rules that are not negotiable in `algo`, and a short list
+   licensing terms of contributions and the DCO sign-off, the three rules that are not negotiable in `algo`, and a short list
    of changes that will be refused whatever their quality.
 
 ### You want to judge whether the method holds

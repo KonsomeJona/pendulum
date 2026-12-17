@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.trend
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -126,7 +127,7 @@ fun TrendScreen(
                     unavailableReason = if (state.reason == RefusalReason.RHYTHM_NOT_FITTED) {
                         null
                     } else {
-                        stringResource(R.string.export_unavailable, Aggregate.MIN_NIGHTS_AGGREGATE)
+                        pluralStringResource(R.plurals.export_unavailable, Aggregate.MIN_NIGHTS_AGGREGATE, Aggregate.MIN_NIGHTS_AGGREGATE)
                     },
                     onClick = onExport,
                 )
@@ -192,9 +193,10 @@ fun TrendScreen(
                     // this line, two below, promised a 95% interval on a figure whose maximum
                     // coverage is 87.5%. The report already branched; the screen contradicted it.
                     Text(
-                        stringResource(
-                            if (state.count.ciCalibrated) R.string.trend_count_second_rank
-                            else R.string.trend_count_second_rank_uncalibrated,
+                        pluralStringResource(
+                            if (state.count.ciCalibrated) R.plurals.trend_count_second_rank
+                            else R.plurals.trend_count_second_rank_uncalibrated,
+                            state.count.nights,
                             Math.round(state.count.median).toInt(),
                             Math.round(state.count.ciLow).toInt(),
                             Math.round(state.count.ciHigh).toInt(),
@@ -272,8 +274,7 @@ fun TrendScreen(
                                 Math.round(it.median * 100).toInt(),
                                 Math.round(it.ciLow * 100).toInt(),
                                 Math.round(it.ciHigh * 100).toInt(),
-                                it.nights,
-                                stringResource(it.quantity.nightsNoun),
+                                pluralStringResource(it.quantity.nightsNoun, it.nights, it.nights),
                             )
                         } ?: Mapping.DASH,
                         note = stringResource(R.string.trend_missed_rate_note),
@@ -285,8 +286,9 @@ fun TrendScreen(
                     // without doing anything. A row that announces where to go and does not go
                     // there teaches you not to try the others.
                     ActionRow(
-                        stringResource(
-                            R.string.waking_counter,
+                        pluralStringResource(
+                            R.plurals.waking_counter,
+                            state.recordedNights,
                             state.recordedNights,
                             state.eligibleNights,
                             state.excludedNights,
@@ -303,7 +305,7 @@ fun TrendScreen(
 
                 ReasonedButton(
                     label = stringResource(R.string.trend_report),
-                    unavailableReason = if (state.exportPossible) null else stringResource(R.string.export_unavailable, Aggregate.MIN_NIGHTS_AGGREGATE),
+                    unavailableReason = if (state.exportPossible) null else pluralStringResource(R.plurals.export_unavailable, Aggregate.MIN_NIGHTS_AGGREGATE, Aggregate.MIN_NIGHTS_AGGREGATE),
                     onClick = onExport,
                 )
 
@@ -367,8 +369,9 @@ private fun RefusalCard(state: TrendUiState.Refusal, onNight: (String) -> Unit) 
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    stringResource(
-                        if (rhythm) R.string.trend_rhythm_counter else R.string.trend_nights_counter,
+                    pluralStringResource(
+                        if (rhythm) R.plurals.trend_rhythm_counter else R.plurals.trend_nights_counter,
+                        state.acquiredNights,
                         state.acquiredNights,
                         state.requiredNights,
                     ),

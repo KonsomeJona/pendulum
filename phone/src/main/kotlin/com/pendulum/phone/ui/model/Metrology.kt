@@ -278,10 +278,10 @@ object Metrology {
         val r = summary(points, nominalRateHz)!!
         return res.getString(
             R.string.chart_metrology_description,
-            r.points,
+            res.getQuantityString(R.plurals.chart_metrology_points, r.points, r.points),
             "%.1f ms".format(Locale.UK, r.medianJitterUs / 1000.0),
-            r.clippedSamples,
-            r.freezes,
+            res.getQuantityString(R.plurals.chart_metrology_samples, r.clippedSamples, r.clippedSamples),
+            res.getQuantityString(R.plurals.chart_metrology_freezes, r.freezes, r.freezes),
             gauge?.label ?: Mapping.DASH,
         )
     }

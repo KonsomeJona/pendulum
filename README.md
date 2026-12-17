@@ -86,7 +86,9 @@ Health, and Sleep as Android. The phone application needs Android 11 or later.
 **Nothing you record leaves your phone over the network.** Neither application declares the
 `INTERNET` permission, so neither can open a connection at all — it is a property of the manifest
 rather than a promise. Data leaves only as a file you ask for, saved where you choose: a report
-meant for a physician, or a raw bundle of one night.
+meant for a physician, or a raw bundle of one night. The full statement is the
+[privacy policy](https://konsomejona.github.io/pendulum/privacy.html) (source:
+[`docs-site/privacy.html`](docs-site/privacy.html)).
 
 ## What you see
 
@@ -122,7 +124,7 @@ nights are not.
 | <img src="docs/images/screens/walk-03-pairing.png" width="290" alt="Step 3 of 6, Watch pairing: a card saying no watch is paired with this phone, a link to open the watch companion app, a disabled Continue button, and a link reading continue without a watch for now"> | <img src="docs/images/screens/walk-04-where-to-wear.png" width="290" alt="Step 4 of 6, Where to wear the watch: a drawing of a lower leg seen from the front with the watch on the shin above the ankle bone, three rules underneath, and a field for the strap setting"> |
 | **3 — The watch.** The check happens before the first night rather than after it. Here nothing is paired, so `Continue` is disabled and the only way past is an explicit choice to go on without a watch. | **4 — Where to wear it.** On the front of the shin, just above the ankle bone; never on the bone itself. The case orientation is free. The strap hole is recorded here, because a looser strap changes the amplitude. |
 | <img src="docs/images/screens/walk-05-sleep-source.png" width="290" alt="Step 5 of 6, Where do your sleep stages come from: a card explaining why a second device is needed, a card saying background reading is unavailable on this phone, a disabled Continue button with the reason allow Health Connect first, and a link reading continue without a hypnogram"> | <img src="docs/images/screens/walk-06-notifications.png" width="290" alt="Step 6 of 6, Notifications and measurement conditions: one switch to allow notifications, a line saying one notification per night on waking and no others, and the Finish button"> |
-| **5 — Where sleep comes from.** The second device is not optional, and the step says why: one sensor cannot honestly measure both the movements and the sleep they happen in. This phone had no source at all, which is the state described under [when nothing appears](#when-nothing-appears). | **6 — Notifications.** The permission buys one notification, in the evening, when the watch asks for the evening form and cannot open it on the phone by itself. Nothing is posted in the morning: open the application to see the night. This screenshot predates that correction and still shows the old line promising a notification on waking, which was never implemented. |
+| **5 — Where sleep comes from.** The second device is not optional, and the step says why: one sensor cannot honestly measure both the movements and the sleep they happen in. This phone had no source at all, which is the state described under [when nothing appears](#when-nothing-appears). | **6 — Notifications.** The permission buys two notifications, neither carrying a result: in the evening, when the watch asks for the evening form and cannot open it on the phone by itself; and when a night ends, once per night, when the watch has finished recording — tapping it opens that night. This screenshot predates the current wording of the step. |
 
 ### The evening, and the seal
 
@@ -364,23 +366,25 @@ which subject.
 Pendulum is **dual-licensed**. The source code is under the **GNU Affero General Public License
 v3.0** ([`LICENSE`](LICENSE)): use, study, modify and redistribute it freely, including for research,
 provided derivative works stay under the AGPL and a modified version offered over a network makes
-its source available to its users. The documentation in `docs/` is under
-**[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**
+its source available to its users. The documentation — `docs/`, and the prose of this README and of
+the site — is under **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**
 ([`LICENSE-docs`](LICENSE-docs)).
 
 **Commercial licensing.** To incorporate Pendulum into a closed-source product without the
 obligations of the AGPL, a separate commercial licence is available — open an issue titled
-`commercial licence`. A licence cannot compel anyone to share revenue; it can only make a commercial
+`commercial licence`. It covers only the parts whose rights the maintainer holds: contributions from
+third parties enter under the licence of the files they touch ([`CONTRIBUTING.md`](CONTRIBUTING.md))
+and are not covered by it. A licence cannot compel anyone to share revenue; it can only make a commercial
 user's cheapest legal path lead through a conversation, and nothing stops a company reading the
 specification and reimplementing the method, since copyright protects the expression and not the
 algorithm.
 
 ## Contributing
 
-Contributions are welcome and require signing a Contributor Licence Agreement — see
-[`CONTRIBUTING.md`](CONTRIBUTING.md). Without it the project could not offer commercial licences at
-all, since that requires holding the rights to the whole work. Security reports go through
-[`SECURITY.md`](SECURITY.md).
+Contributions are welcome, under the licence of the files they touch (AGPL-3.0 for the code,
+CC BY-NC-SA 4.0 for the documentation) and with a DCO sign-off (`git commit -s`) — see
+[`CONTRIBUTING.md`](CONTRIBUTING.md). No Contributor Licence Agreement is required. Security reports
+go through [`SECURITY.md`](SECURITY.md).
 
 ## Prior art
 

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pendulum.format.wire.StopTime
@@ -115,6 +116,17 @@ class PendulumPreferences(private val context: Context) {
         context.dataStore.edit { it[KEY_STOP_AT] = minutes }
     }
 
+    /**
+     * When "erase everything" last ran, `null` if never. It outlives the erasure on purpose: it is
+     * what keeps a night the user deleted, and that the watch re-sends, from being announced as
+     * new (`MorningNotice.decide`). It holds a date and nothing about any night.
+     */
+    suspend fun lastErasedAtMs(): Long? = context.dataStore.data.first()[KEY_LAST_ERASED]
+
+    suspend fun markErased(atMs: Long) {
+        context.dataStore.edit { it[KEY_LAST_ERASED] = atMs }
+    }
+
     companion object {
         const val ONBOARDING_STEPS = 6
 
@@ -129,6 +141,7 @@ class PendulumPreferences(private val context: Context) {
         private val KEY_STRAP_REFERENCE = stringPreferencesKey("repere_de_serrage")
         private val KEY_THEME = stringPreferencesKey("theme")
         private val KEY_STOP_AT = intPreferencesKey("stop_at_minutes")
+        private val KEY_LAST_ERASED = longPreferencesKey("derniere_suppression_ms")
     }
 }
 

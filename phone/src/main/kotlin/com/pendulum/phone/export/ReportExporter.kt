@@ -432,7 +432,7 @@ object ReportExporter {
      */
     private fun aggregateRow(r: Aggregate.Result, unit: String): String =
         "- Median: ${fmt(r.median)} $unit — ${ciLabel(r)} ${fmt(r.ciLow)}–${fmt(r.ciHigh)} $unit, " +
-            "n = ${r.nights} nights"
+            "n = ${r.nights} ${if (r.nights == 1) "night" else "nights"}"
 
     /**
      * One of the two dimensionless quality aggregates of the campaign, or the reason it is not
@@ -447,12 +447,12 @@ object ReportExporter {
         measured: Int,
         res: Resources,
     ): String {
-        val noun = res.getString(quantity.nightsNoun)
         return if (r == null) {
-            "- $title: not reported, $measured $noun for ${Aggregate.MIN_NIGHTS_AGGREGATE} required."
+            val counted = res.getQuantityString(quantity.nightsNoun, measured, measured)
+            "- $title: not reported, $counted for ${Aggregate.MIN_NIGHTS_AGGREGATE} required."
         } else {
             "- $title: median ${fmt(r.median)} — ${ciLabel(r)} ${fmt(r.ciLow)}–${fmt(r.ciHigh)}, " +
-                "n = ${r.nights} $noun"
+                "n = " + res.getQuantityString(quantity.nightsNoun, r.nights, r.nights)
         }
     }
 

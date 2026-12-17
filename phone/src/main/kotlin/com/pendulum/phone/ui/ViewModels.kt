@@ -289,8 +289,9 @@ class TrendViewModel(app: Application) : AndroidViewModel(app) {
         val byHex = nights.associateBy { it.sessionHex }
         fun date(p: NightPoint) = byHex[p.sessionHex]?.readableDate.orEmpty()
         fun value(v: Float) = Math.round(v).toString()
-        return res.getString(
-            R.string.chart_trend_description,
+        return res.getQuantityString(
+            R.plurals.chart_trend_description,
+            points.size,
             points.size,
             date(points.first()),
             date(points.last()),
@@ -700,7 +701,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
 
     fun installOnWatch() {
         viewModelScope.launch {
-            _installation.value = WatchPairing.openStoreOnWatch(getApplication())
+            _installation.value = WatchPairing.openInstallRoute(getApplication())
         }
     }
 
