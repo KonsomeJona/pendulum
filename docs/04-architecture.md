@@ -870,8 +870,8 @@ fixed overhead): 11.0 mAh, 3.6 %.
 
 Note that going from 15 minutes to 5 minutes multiplies the cost by **1.7, not by 3**: the fixed
 wake-up overhead dominates the transmission time. The choice between them is therefore not an
-energy trade-off — the 2 mAh gap is smaller than the error bars — but a prudence trade-off against
-a battery budget that has not yet been measured. `PUSH_EVERY_N_CHUNKS` is exposed as a developer
+energy trade-off — the 2 mAh gap is smaller than the error bars — but a prudence trade-off, made
+while the battery budget was an estimate; the P1 report measures it per night. `PUSH_EVERY_N_CHUNKS` is exposed as a developer
 setting so it can be moved to 1 after the first measurement campaign.
 
 Continuous streaming is the genuinely ruinous option, and not because of the bytes: 115 KB over a

@@ -276,8 +276,9 @@ chain is exercised against synthetic nights with injected ground truth, by a har
 where it fails and not only where it passes ([`docs/07-validation.md`](docs/07-validation.md)).
 
 The roadmap declares a hardware feasibility gate blocking — three consecutive nights at 99 % sample
-coverage with battery to spare — and the rest of the project was built before passing it. That gate
-is now instrumented, displayed in the settings and exportable, so its verdict is calculable.
+coverage with battery to spare — and the rest of the project was built without waiting for its
+verdict. That gate is instrumented: the application computes it from the nights it records, displays
+it in Settings › Measurement and exports it, so the verdict is read there rather than asserted here.
 [`docs/01-overview.md`](docs/01-overview.md) §5 records the departure from the plan and what it costs.
 
 Nothing has been validated against polysomnography, and there is no plan that would make that

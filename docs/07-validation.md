@@ -47,9 +47,9 @@ T1 to T7, T22 and `RhythmMeasurementTest`. Level 5 exists for the bundle round t
 written. **Level 6 does not exist at all**: there is no golden file in this repository, and T17,
 the assertion that would compare against one, is not written. Level 4 exists only as two
 `@Disabled` sweeps run by hand (§4.1 and §4.4); its non-regression assertion, T12, is not written.
-Levels 2 and 3 are scheduled for the seven-night campaign at the end of the roadmap
-([`01-overview.md`](01-overview.md) §5, phase P7) and have not been run — nor has the hardware gate
-that precedes all of it, P1.
+Levels 2 and 3 belong to the seven-night campaign at the end of the roadmap
+([`01-overview.md`](01-overview.md) §5, phase P7), after the hardware gate P1, whose verdict the
+application computes from the nights it records (Settings › Measurement).
 
 ---
 
@@ -1224,9 +1224,10 @@ None of this is validation.
   against polysomnography — sensitivity 0.954, specificity 0.524 for a consumer wrist device — is
   larger than anything the detector contributes. There is no synthetic test for that, because there
   is nothing to inject ground truth into.
-- **Levels 2 and 3 have not been performed.** The Android modules build and run on emulators, and
-  instrumented tests cover the interface guard rails; beyond that, the hardware feasibility gate
-  itself (phase P1) has not been passed.
+- **Levels 2 and 3 are the seven-night campaign, after P1.** What this document measures stops at
+  the synthetic levels: the Android modules build and run on emulators, instrumented tests cover the
+  interface guard rails, and the hardware feasibility gate (phase P1) is computed by the application
+  from recorded nights, in its P1 report.
 - **No level tests what happens after the numbers are computed.** Every assertion above stops at the
   output of `algo`. Most of the path from there to a stored, displayed night is covered by unit
   tests on objects built in memory; what crosses the storage boundary is a handful of instrumented

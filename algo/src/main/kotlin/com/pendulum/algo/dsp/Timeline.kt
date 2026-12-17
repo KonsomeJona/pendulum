@@ -152,7 +152,7 @@ data class TimelineConfig(
      * (a hypothesis: the thermal coefficient of the MEMS was not measured). A leg drifting by 0.1
      * degree RMS — whether its time constant is 2 or 10 minutes — moves farther than that within a
      * minute or two most of the time. Measured on the generator in `docs/07-validation.md` §4.6;
-     * no real night measures how still a sleeping ankle holds. Choice argued, not published.
+     * the ankle drift there is the generator's model. Choice argued, not published.
      */
     val offBodyDriftG: Double = 1.0 / BlockFlags.LSB_PER_G,
 )
