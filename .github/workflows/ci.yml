@@ -52,7 +52,9 @@ jobs:
       # regression nobody sees: the workflows read its exit code and nothing else. Standard
       # library only, a second to run, placed before the check it protects.
       - name: Check the verifier itself still refuses what it must
-        run: python3 tools/ci/test_verifier_tests.py
+        run: |
+          python3 tools/ci/test_verifier_tests.py
+          python3 tools/ci/test_verifier_manifestes.py
 
       # This is the step that decides, and not Gradle's exit code. It fails if a test is red, and
       # also — which matters just as much — if Gradle failed without producing a report, the case
@@ -169,6 +171,19 @@ jobs:
             'sleepwriter/build/test-results/testSourceADebugUnitTest/*.xml' \
             'wear/build/test-results/testReleaseUnitTest/*.xml' \
             'phone/build/test-results/testReleaseUnitTest/*.xml'
+
+      # The listings, the privacy policy and the Data safety answer all rest on one property of the
+      # **merged release** manifests: no `INTERNET`. The source manifests do not decide it — a
+      # library update can add the permission with no line of this repository changing — so the
+      # check reads the files Gradle merged. The package is checked in the same pass: the Play
+      # listing and the phone's "install on the watch" link name `me.takohi.pendulum`.
+      # Merging the manifests needs no signing key, so this runs on every push.
+      - name: Check the release manifests (package, no INTERNET)
+        run: |
+          ./gradlew :phone:processReleaseManifest :wear:processReleaseManifest --console=plain
+          python3 tools/ci/verifier-manifestes.py --package me.takohi.pendulum \
+            phone/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml \
+            wear/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
 
       # Lint ran in **no** pipeline. `lintVitalRelease`, which `bundleRelease` triggers, only plays
       # the rules of FATAL severity: the one real lint error this project ever had — a notification

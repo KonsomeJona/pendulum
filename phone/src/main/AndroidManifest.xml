@@ -12,7 +12,8 @@
 
   A corollary to hold to over time: **no analytics, crash-reporting or advertising SDK.** They all
   require `INTERNET`; adding one would pull the permission up through manifest merging and
-  silently remove the guarantee above.
+  silently remove the guarantee above. CI checks the merged release manifest for it
+  (`tools/ci/verifier-manifestes.py`), since a library update can add it without this file changing.
 
   `ACCESS_NETWORK_STATE` is not declared here, yet it is in the merged manifest: the WorkManager
   library adds it for network constraints, and no worker here sets any. It only lets the system
