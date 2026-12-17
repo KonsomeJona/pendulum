@@ -326,7 +326,7 @@ class ChunkStore(
         measure(fos)
     }
 
-    private companion object {
+    companion object {
         /** Highest `NNNNN.pendulum` index in [dir], or -1 when there is none. */
         fun highestIndexOnDisk(dir: File): Int =
             dir.listFiles { f -> f.name.endsWith(".pendulum") }
@@ -341,7 +341,7 @@ class ChunkStore(
          * the latency without raising the bound would make the watch stop correcting exactly the
          * bursts that most need it.
          */
-        const val MAX_BURST_AGE_NS: Long = ChunkFormat.MAX_BURST_AGE_NS
+        private const val MAX_BURST_AGE_NS: Long = ChunkFormat.MAX_BURST_AGE_NS
     }
 }
 

@@ -279,17 +279,7 @@ class ChunkWriter(
      */
     fun finish() {
         if (finished) return
-        val f = ByteBuffer.allocate(ChunkFormat.FOOTER_SIZE).order(ByteOrder.LITTLE_ENDIAN)
-        f.put(ChunkFormat.FILE_FOOTER_MAGIC)    // 8  -> 8
-        f.putInt(blocksWritten)                 // 4  -> 12
-        f.putLong(samplesWritten)               // 8  -> 20
-        f.putLong(lastTimestampNs)              // 8  -> 28
-        // The two bytes that v1 left at zero. A v1 chunk read back here therefore announces zero
-        // telemetry points, which is the truth and not a default value.
-        f.putShort(telemetryPointsWritten.coerceAtMost(0xFFFF).toShort()) // 2 -> 30
-        val bytes = f.array()
-        val crc = ChunkFormat.crc16(bytes, 0, ChunkFormat.FOOTER_SIZE - 2)
-        putShortLe(bytes, ChunkFormat.FOOTER_SIZE - 2, crc.toShort())
+        val bytes = encodeFooter(blocksWritten, samplesWritten, lastTimestampNs, telemetryPointsWritten)
         out.write(bytes)
         out.flush()
         bytesWritten += ChunkFormat.FOOTER_SIZE
@@ -313,6 +303,32 @@ class ChunkWriter(
 }
 
 /** Reason why a byte range was rejected on read-back. */
+/**
+ * The end-of-file marker (F-37) for exactly these counts. Shared by [ChunkWriter.finish] and
+ * [ChunkRepair.seal], so that a sealed chunk carries the marker the writer itself would have
+ * written.
+ */
+internal fun encodeFooter(
+    blocks: Int,
+    samples: Long,
+    lastTimestampNs: Long,
+    telemetryPoints: Int,
+): ByteArray {
+    val f = ByteBuffer.allocate(ChunkFormat.FOOTER_SIZE).order(ByteOrder.LITTLE_ENDIAN)
+    f.put(ChunkFormat.FILE_FOOTER_MAGIC)    // 8  -> 8
+    f.putInt(blocks)                        // 4  -> 12
+    f.putLong(samples)                      // 8  -> 20
+    f.putLong(lastTimestampNs)              // 8  -> 28
+    // The two bytes that v1 left at zero. A v1 chunk read back here therefore announces zero
+    // telemetry points, which is the truth and not a default value.
+    f.putShort(telemetryPoints.coerceAtMost(0xFFFF).toShort()) // 2 -> 30
+    val bytes = f.array()
+    val crc = ChunkFormat.crc16(bytes, 0, ChunkFormat.FOOTER_SIZE - 2)
+    bytes[ChunkFormat.FOOTER_SIZE - 2] = (crc and 0xFF).toByte()
+    bytes[ChunkFormat.FOOTER_SIZE - 1] = ((crc shr 8) and 0xFF).toByte()
+    return bytes
+}
+
 enum class DamageReason {
     /** Block magic missing where it was expected: outright desynchronisation. */
     BAD_MAGIC,

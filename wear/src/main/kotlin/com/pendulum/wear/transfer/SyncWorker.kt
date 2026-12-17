@@ -10,7 +10,10 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.pendulum.format.wire.StopReason
+import com.pendulum.wear.record.ChunkStore
+import com.pendulum.wear.record.RecordingService
 import com.pendulum.wear.record.SessionStore
+import com.pendulum.wear.record.UnfinishedChunks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -43,14 +46,18 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         }
 
         val store = SessionStore(ctx)
-        val activeHex = store.readMarker()?.sessionHex
         val finalizeHex = inputData.getString(KEY_FINALIZE_SESSION)
 
         if (finalizeHex != null) {
             finalizeCrashedSession(ctx, store, finalizeHex)
         }
 
+        // Listed **before** the marker is read. The service writes only into the directory of
+        // the session the marker names, and writes the marker before it creates that directory;
+        // so a directory in this list that is not the marker's has no writer, now or later, and
+        // its unfinished chunks can be sealed.
         val dirs = store.chunksRoot.listFiles()?.filter { it.isDirectory } ?: emptyList()
+        val activeHex = store.readMarker()?.sessionHex
         for (dir in dirs) {
             val hex = dir.name
             // The acknowledgement is re-read and applied **before** anything is pushed. Without
@@ -67,6 +74,15 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "could not re-apply the ack of $hex", e)
+            }
+            if (hex != activeHex) {
+                // A chunk left without its end marker by a dead writer would otherwise never be
+                // sent, never acknowledged and never deleted. See `UnfinishedChunks`.
+                try {
+                    UnfinishedChunks.settle(dir)
+                } catch (e: Exception) {
+                    Log.w(TAG, "could not settle the unfinished chunks of $hex", e)
+                }
             }
             val files = dir.listFiles { f: File -> f.name.endsWith(".pendulum") } ?: emptyArray()
             if (files.isEmpty()) {
@@ -94,12 +110,19 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
     private fun finalizeCrashedSession(ctx: Context, store: SessionStore, hex: String) {
         val marker = store.readMarker() ?: return
         if (marker.sessionHex != hex) return
+        // A resume got there first (the watchdog does not ask BootReceiver): the night is alive.
+        if (RecordingService.isRunning) return
         try {
+            // The chunk being written at the crash is sealed before the total is announced, and
+            // counted in it: `lastChunkIndex` only covers the chunks closed before the crash.
+            val dir = store.sessionDir(hex)
+            UnfinishedChunks.settle(dir)
+            val last = maxOf(marker.lastChunkIndex, ChunkStore.highestIndexOnDisk(dir))
             DataLayerTransfer.closeSession(
                 ctx = ctx,
                 marker = marker,
                 endWallMs = System.currentTimeMillis(),
-                totalChunks = marker.lastChunkIndex + 1,
+                totalChunks = last + 1,
                 reason = StopReason.CRASH,
             )
             store.clearActive()

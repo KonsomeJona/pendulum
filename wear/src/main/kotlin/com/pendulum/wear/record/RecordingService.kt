@@ -267,7 +267,18 @@ class RecordingService : Service() {
         val now = System.currentTimeMillis()
         val stopAtMinutes = stopAtLocalMinutes()
         val current = if (resume && existing != null) {
-            existing.copy(modeFlags = m.modeFlags, nominalRateHz = m.rateHz)
+            // The chunk being written when the process died has no end marker, and a chunk
+            // without one is never sent. No writer is attached to this directory yet: seal it
+            // now, and count it as closed so that the total announced at the end includes it.
+            val settled = UnfinishedChunks.settle(sessionStore.sessionDir(existing.sessionHex))
+            if (settled.sealed.isNotEmpty() || settled.discarded.isNotEmpty()) {
+                Log.i(TAG, "resume: sealed ${settled.sealed}, removed empty ${settled.discarded}")
+            }
+            existing.copy(
+                modeFlags = m.modeFlags,
+                nominalRateHz = m.rateHz,
+                lastChunkIndex = maxOf(existing.lastChunkIndex, settled.sealed.maxOrNull() ?: -1),
+            )
         } else {
             SessionMarker(
                 sessionHex = SessionStore.newSessionHex(),
