@@ -35,7 +35,6 @@ import com.pendulum.wear.time.Durations
 import com.pendulum.wear.transfer.DataLayerTransfer
 import com.pendulum.wear.transfer.SyncWorker
 import com.pendulum.wear.ui.MainActivity
-import java.util.Calendar
 import java.util.TimeZone
 import java.util.concurrent.Executors
 
@@ -308,7 +307,16 @@ class RecordingService : Service() {
         gaps = gm
         envelope = env
         pipeline = pl
-        stopConditions = StopConditions(current.startWallMs, stopAtMinutes)
+        // From the marker, not from the preference read above: on a resume the cut-off is the one
+        // the night started with, in the zone it started in.
+        stopConditions = StopConditions(
+            current.startWallMs,
+            StopConditions.cutoffWallMs(
+                current.startWallMs,
+                current.stopAtLocalMinutes,
+                TimeZone.getTimeZone(current.zoneId),
+            ),
+        )
         wakeDetector = WakeDetector()
         batterySeries.clear()
         closedChunks = 0
@@ -438,7 +446,6 @@ class RecordingService : Service() {
             isCharging = charging,
             batteryPct = pct,
             freeBytes = filesDir.usableSpace,
-            localMinutes = localMinutes(),
             wakeRatio = wakeDetector.ratio,
         )
         if (reason != null) {
@@ -860,20 +867,11 @@ class RecordingService : Service() {
 
     private fun stopAtLocalMinutes(): Int = prefs().getInt("stop_at_minutes", 10 * 60)
 
-    private fun localMinutes(): Int = Calendar.getInstance().let {
-        it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE)
-    }
-
     /** The nearer of "ten hours of night" and the local cut-off time. */
-    private fun plannedStop(nowMs: Long, stopAtMinutes: Int): Long {
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
-        val nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-        cal.set(Calendar.HOUR_OF_DAY, stopAtMinutes / 60)
-        cal.set(Calendar.MINUTE, stopAtMinutes % 60)
-        cal.set(Calendar.SECOND, 0)
-        if (nowMinutes >= stopAtMinutes) cal.add(Calendar.DAY_OF_YEAR, 1)
-        return minOf(nowMs + StopConditions.MAX_DURATION_MS, cal.timeInMillis)
-    }
+    private fun plannedStop(nowMs: Long, stopAtMinutes: Int): Long = minOf(
+        nowMs + StopConditions.MAX_DURATION_MS,
+        StopConditions.cutoffWallMs(nowMs, stopAtMinutes, TimeZone.getDefault()),
+    )
 
     private fun formatElapsed(ms: Long): String {
         val minutes = ms / 60_000

@@ -3,6 +3,8 @@ package com.pendulum.wear.record
 import com.pendulum.format.wire.StopReason
 import com.pendulum.wear.time.Bench
 import com.pendulum.wear.time.Durations
+import java.util.Calendar
+import java.util.TimeZone
 
 /**
  * Automatic stop conditions. **Pure**: the state is passed in, nothing is read from the system
@@ -22,8 +24,13 @@ import com.pendulum.wear.time.Durations
  */
 class StopConditions(
     private val startWallMs: Long,
-    /** Minutes since local midnight. Default 10:00. */
-    private val stopAtLocalMinutes: Int,
+    /**
+     * The cut-off as an **absolute instant**, see [cutoffWallMs]. It used to be minutes since
+     * local midnight, compared with the local minutes of the moment: that comparison does not
+     * know about midnight, so a night started at 22:00 read 23:01 (1381) as "past 10:00 (600)"
+     * and closed as `TIME_LIMIT` an hour after it began.
+     */
+    private val cutoffWallMs: Long,
     /**
      * The three durations, as parameters rather than read from the catalogue deep inside
      * [evaluate].
@@ -61,12 +68,28 @@ class StopConditions(
         const val LOW_BATTERY_PCT = 5
 
         const val MIN_FREE_BYTES = 50L * 1024 * 1024
+
+        /**
+         * The first occurrence of the local time `stopAtLocalMinutes` (minutes since midnight)
+         * **after** the start's minute, in [zone]: the same day if the start is before it, the
+         * next day otherwise. Computed by the calendar, so a change of time during the night
+         * lands the cut-off on the right wall-clock time.
+         */
+        fun cutoffWallMs(startWallMs: Long, stopAtLocalMinutes: Int, zone: TimeZone): Long {
+            val cal = Calendar.getInstance(zone).apply { timeInMillis = startWallMs }
+            val startMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            cal.set(Calendar.HOUR_OF_DAY, stopAtLocalMinutes / 60)
+            cal.set(Calendar.MINUTE, stopAtLocalMinutes % 60)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            if (startMinutes >= stopAtLocalMinutes) cal.add(Calendar.DAY_OF_YEAR, 1)
+            return cal.timeInMillis
+        }
     }
 
     private var chargingSinceMs = 0L
 
     /**
-     * @param localMinutes minutes since midnight, in local time.
      * @param wakeRatio fraction of the 30 s epochs above the locomotion threshold over the last
      *   ten minutes, within `0..1`.
      */
@@ -75,7 +98,6 @@ class StopConditions(
         isCharging: Boolean,
         batteryPct: Int,
         freeBytes: Long,
-        localMinutes: Int,
         wakeRatio: Double,
     ): StopReason? {
         // The bench override applies **here only**: the debounce counter keeps running, only the
@@ -92,9 +114,11 @@ class StopConditions(
 
         if (batteryPct in 0..LOW_BATTERY_PCT) return StopReason.LOW_BATTERY
         if (nowMs - startWallMs >= maxDurationMs) return StopReason.MAX_DURATION
-        // The cut-off time only counts if the night started before it: a recording begun at
-        // 11 a.m. must not stop at the very next millisecond.
-        if (localMinutes >= stopAtLocalMinutes && nowMs - startWallMs > minDelayBeforeCutoffMs) {
+        // The cut-off is the instant computed at the start, never "the local minutes are past
+        // 10:00", which is true from 10:00 to midnight. The one-hour guard rail stays for the
+        // start just before the cut-off (09:30 runs until 10:30): a night must never stop at
+        // the very next millisecond.
+        if (nowMs >= cutoffWallMs && nowMs - startWallMs > minDelayBeforeCutoffMs) {
             return StopReason.TIME_LIMIT
         }
         if (wakeRatio > 0.80) return StopReason.WAKE_DETECTED

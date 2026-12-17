@@ -8,7 +8,6 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.pendulum.wear.Watchdog
 import com.pendulum.wear.transfer.SyncWorker
-import java.util.Calendar
 
 /**
  * Resume after a reboot of the watch or a replacement of the application.
@@ -61,21 +60,24 @@ class BootReceiver : BroadcastReceiver() {
     }
 
     private fun shouldResume(context: Context, m: SessionMarker, nowMs: Long): Boolean {
-        if (m.isStale(nowMs)) return false
-
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
-        val localMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-        if (localMinutes >= m.stopAtLocalMinutes) return false
-
-        // On the charger the night is over by definition: resuming it would amount to recording
-        // a worktop.
         val bm = context.getSystemService(BatteryManager::class.java)
-        if (bm?.isCharging == true) return false
-
-        return true
+        return resumeAllowed(m, nowMs, isCharging = bm?.isCharging == true)
     }
 
-    private companion object {
-        const val TAG = "PendulumBoot"
+    internal companion object {
+        private const val TAG = "PendulumBoot"
+
+        /** The resume decision, pure: the clock and the charger state are parameters. */
+        internal fun resumeAllowed(m: SessionMarker, nowMs: Long, isCharging: Boolean): Boolean {
+            // The cut-off is in `plannedStopWallMs`, an absolute instant computed at the start
+            // across midnight, and `isStale` reads it. The second check that stood here compared
+            // the local minutes with the cut-off minute, which is true from 10:00 to midnight:
+            // a reboot at 23:30 finalised a night started at 22:00 as CRASH.
+            if (m.isStale(nowMs)) return false
+            // On the charger the night is over by definition: resuming it would amount to
+            // recording a worktop.
+            if (isCharging) return false
+            return true
+        }
     }
 }
