@@ -809,12 +809,8 @@ class RecordingService : Service() {
             // OPEN → CLOSING under `SessionCustody`, with what the announcement says fixed now: a
             // failed announcement is retried by `SyncWorker` from this state, and says the same
             // thing. Null when the night was erased meanwhile: nothing is announced.
-            val stop = SessionCustody.closeOnStop(
-                m.sessionHex,
-                token,
-                sessionStore.nights,
-                NightClose(lastClosedIdx + 1, System.currentTimeMillis(), reason),
-            )
+            val decided = NightClose(lastClosedIdx + 1, System.currentTimeMillis(), reason)
+            val stop = SessionCustody.closeOnStop(m.sessionHex, token, sessionStore.nights, decided)
             val closing = when (stop) {
                 is SessionCustody.StopClose.Closing -> stop.record
                 SessionCustody.StopClose.NothingToAnnounce -> null
@@ -822,9 +818,10 @@ class RecordingService : Service() {
                     // Retried and still refused by the disk. This instance has already let go of
                     // the night and `SessionCustody` holds the stop, so in this process it is not
                     // resumed, the work enqueued now does not find it alive, and it closes the
-                    // night with this stop's reason. Only a reboot before that close is written
+                    // night with this stop's reason — carried in the work's input too, for a
+                    // close that runs in a new process. Only a reboot before that close is written
                     // would see the night OPEN on disk (see `closeOnStop`).
-                    SyncWorker.enqueue(this, m.sessionHex)
+                    SyncWorker.enqueue(this, m.sessionHex, decided)
                     null
                 }
             }

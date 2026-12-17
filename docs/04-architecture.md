@@ -485,9 +485,10 @@ Rules that hold the design together:
 - **A stop never leaves a night to be resumed.** `closeOnStop` retries the move to `CLOSING`. When
   the disk refuses every attempt, the stop's close is kept in memory and the writer let go, under
   the lock, before the close is enqueued: in this process the night is no longer resumed nor taken
-  for alive, and the work closes it with the stop's own reason. A close that finds a live writer is
-  retried rather than consumed. What memory cannot carry is a reboot that comes before the close is
-  written: the file then still says `OPEN`.
+  for alive, and the work closes it with the stop's own reason, which also travels in the work's
+  input (kept on disk by WorkManager) for a close that runs in a new process. A close that finds a
+  live writer is retried rather than consumed. What neither carries is a resume after a reboot that
+  comes before the close is written: the night's file then still says `OPEN`.
 - **Every transition re-reads the file under the lock and throws when the file is not written or
   not put in place** (`tmp` + `fsync` + `rename`, never a delete of the old file first). The `fsync`
   of the directory that follows, and of `filesDir` when `nights/` is created, is **best effort**:

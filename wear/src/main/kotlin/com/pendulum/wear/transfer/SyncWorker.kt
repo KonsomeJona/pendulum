@@ -9,7 +9,9 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.pendulum.format.wire.StopReason
 import com.pendulum.wear.record.BootReceiver
+import com.pendulum.wear.record.NightClose
 import com.pendulum.wear.record.NightRecord
 import com.pendulum.wear.record.RecordingService
 import com.pendulum.wear.record.SessionCustody
@@ -155,6 +157,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             dir = store.sessionDir(hex),
             nights = store.nights,
             put = { r -> announceClose(ctx, r) },
+            stopped = stopFromInput(inputData),
         )
 
     companion object {
@@ -187,6 +190,38 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             return charging || pct >= 30
         }
         const val KEY_FINALIZE_SESSION = "finalize_session"
+        private const val KEY_STOP_TOTAL = "stop_total_chunks"
+        private const val KEY_STOP_END = "stop_end_wall_ms"
+        private const val KEY_STOP_REASON = "stop_reason"
+
+        /**
+         * The input of a close's work. [stopped] is the close a stop decided and could not write
+         * (`SessionCustody.closeOnStop` → `Unwritten`): carried here because WorkManager keeps the
+         * input on disk, so a close that runs in a new process — the service stopped, the empty
+         * process killed — still announces the stop's reason, total and end, not CRASH (revue lot
+         * refonte-2, constat 5). Under KEEP, a close already waiting for the same night keeps its
+         * own input; none is enqueued for a night still being written.
+         */
+        internal fun finalizeInput(hex: String, stopped: NightClose? = null): Data =
+            Data.Builder().apply {
+                putString(KEY_FINALIZE_SESSION, hex)
+                if (stopped != null) {
+                    putInt(KEY_STOP_TOTAL, stopped.totalChunks)
+                    putLong(KEY_STOP_END, stopped.endWallMs)
+                    putString(KEY_STOP_REASON, stopped.reason.name)
+                }
+            }.build()
+
+        /** The stop's close carried by [finalizeInput], null when there is none or it is unreadable. */
+        internal fun stopFromInput(data: Data): NightClose? {
+            val reason = data.getString(KEY_STOP_REASON)
+                ?.let { name -> StopReason.entries.firstOrNull { it.name == name } }
+                ?: return null
+            val total = data.getInt(KEY_STOP_TOTAL, -1)
+            val end = data.getLong(KEY_STOP_END, Long.MIN_VALUE)
+            if (total < 0 || end == Long.MIN_VALUE) return null
+            return NightClose(total, end, reason)
+        }
         private const val FINALIZE_PREFIX = "pendulum-finalize-"
 
         /**
@@ -223,10 +258,9 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                 FINALIZE_PREFIX + finalizeSessionHex to ExistingWorkPolicy.KEEP
             }
 
-        fun enqueue(ctx: Context, finalizeSessionHex: String? = null) {
-            val data = Data.Builder().apply {
-                finalizeSessionHex?.let { putString(KEY_FINALIZE_SESSION, it) }
-            }.build()
+        /** @param stopped see [finalizeInput]; only with [finalizeSessionHex]. */
+        fun enqueue(ctx: Context, finalizeSessionHex: String? = null, stopped: NightClose? = null) {
+            val data = if (finalizeSessionHex == null) Data.EMPTY else finalizeInput(finalizeSessionHex, stopped)
             val (name, policy) = uniqueWork(finalizeSessionHex)
             WorkManager.getInstance(ctx).enqueueUniqueWork(
                 name,

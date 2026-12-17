@@ -288,9 +288,11 @@ object SessionCustody {
      * in memory and the writer let go, under the lock, before the caller enqueues the close. From
      * then on, in this process, the night is neither resumed ([claimResume], [latestOpen]) nor
      * taken for alive, the catch-up's [sweep] hands it over, and [closeCrashed] closes it with the
-     * reason and total the stop decided, not CRASH. What memory cannot carry is a reboot: if the
-     * disk refuses every write until then, the file still says `OPEN`, and that file is all a
-     * reboot has to go on.
+     * reason and total the stop decided, not CRASH. The caller also puts that close in the work's
+     * input (`SyncWorker.finalizeInput`), which WorkManager keeps on disk: a close that runs in a
+     * new process says the same (revue lot refonte-2, constat 5). What neither carries is a
+     * resume after a reboot that comes first: if the disk refuses every write until then, the
+     * night's file still says `OPEN`, and that file is what `BootReceiver` reads.
      */
     fun closeOnStop(hex: String, token: Any, nights: Nights, close: NightClose, attempts: Int = 3): StopClose {
         var failure: Exception? = null
@@ -341,6 +343,8 @@ object SessionCustody {
      * **Outside the lock**, the announcement: [announceClose].
      *
      * @param put the announcement of the CLOSED header; throws on failure.
+     * @param stopped the close a stop decided and could not write, carried by the work's input:
+     *   used when this process holds none in memory.
      */
     fun closeCrashed(
         hex: String,
@@ -348,6 +352,7 @@ object SessionCustody {
         nights: Nights,
         put: (NightRecord) -> Unit,
         nowMs: () -> Long = System::currentTimeMillis,
+        stopped: NightClose? = null,
     ): CrashClose {
         val decided: CrashClose? = try {
             locked {
@@ -368,8 +373,9 @@ object SessionCustody {
                         // closed before the crash.
                         UnfinishedChunks.settle(dir)
                         val last = maxOf(r.marker.lastChunkIndex, ChunkStore.highestIndexOnDisk(dir))
-                        // A stop whose own close could not be written says what it decided.
-                        val close = stops[hex] ?: NightClose(last + 1, end, StopReason.CRASH)
+                        // A stop whose own close could not be written says what it decided: from
+                        // memory in the same process, from the work's input in a new one.
+                        val close = stops[hex] ?: stopped ?: NightClose(last + 1, end, StopReason.CRASH)
                         nights.write(r.copy(state = NightState.CLOSING, close = close))
                         stops.remove(hex)
                         null
