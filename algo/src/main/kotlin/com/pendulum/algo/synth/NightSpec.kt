@@ -121,11 +121,13 @@ data class NoiseSpec(
     /**
      * Slow postural drift of the wearing limb, in RMS degrees (Ornstein-Uhlenbeck process of time
      * constant `wanderTauSec`). **This is not sensor noise**: it is the fact that a living leg never
-     * holds exactly the same orientation ten minutes in a row. Without this term, a quiet night
-     * shows a raw standard deviation below the `offBodySdG` threshold (5 mg) and step 0 classifies
-     * it entirely as **off-body** — test T1 would then run on nothing, for lack of analysable time.
-     * The content is below 0.01 Hz: it falls entirely in the gravity channel and does not touch the
-     * movement channel.
+     * holds exactly the same orientation ten minutes in a row. Without this term a quiet night
+     * would be, to step 0, a case at rest: since 2026-12-18 the off-body criterion reads exactly
+     * this drift (`Timeline.stillMedians`), and a leg holding within a few hundredths of a degree
+     * for ten minutes is classified off-body — test T1 would then run on nothing. Neither the
+     * 0.8 degree nor the 120 s time constant is measured; `OffBodyRegressionTest` also runs the
+     * criterion at 0.3 degree and at 600 s. The content is below 0.01 Hz: it falls entirely in the
+     * gravity channel and does not touch the movement channel.
      */
     val wanderDeg: Double = 0.8,
     val wanderTauSec: Double = 120.0,
@@ -187,6 +189,25 @@ data class DistractorSpec(
     /** The watch raises its own hardware flag. `false` by default: the absolute-immobility detector
      *  must be able to cope on its own, otherwise all that is tested is trust in the flag. */
     val offBodyHardwareFlag: Boolean = false,
+    /**
+     * A real table rather than the ideal one (audit finding R2). The ideal table — constant gravity
+     * plus white noise — is exactly the hypothesis of the off-body criterion, so a test on it cannot
+     * fail. These terms, all zero by default, add what a bedside table does: knocks (half-sine,
+     * vertical, Poisson arrivals), a slow sway, phone notifications (two 0.4 s broadband buzzes),
+     * and the offset of a case that cools after leaving the ankle (exponential, all three axes).
+     * Every amplitude is a hypothesis; none is measured. [withRealisticTable] sets the values used
+     * by the suite.
+     */
+    val tableKnockPerMin: Double = 0.0,
+    val tableKnockG: Double = 0.020,
+    val tableKnockSec: Double = 0.3,
+    val tableSwayRmsG: Double = 0.0,
+    val tableSwayHzMin: Double = 0.2,
+    val tableSwayHzMax: Double = 0.3,
+    val tableBuzzPerMin: Double = 0.0,
+    val tableBuzzRmsG: Double = 0.020,
+    val tableCoolingG: Double = 0.0,
+    val tableCoolingTauSec: Double = 300.0,
 
     // --- 9. Hypnagogic tremor / ALMA ------------------------------------------------------
     val almaCountMin: Int = 0,
@@ -216,6 +237,18 @@ data class DistractorSpec(
     val gainStep: Double? = null,
     val gainStepAtFraction: Double = 0.5,
 ) {
+    /**
+     * The same distractors with a realistic table: one 20 mg knock of 0.3 s per minute, a 1 mg RMS
+     * sway at 0.2-0.3 Hz, a notification every four minutes, a case cooling by 2 mg over about five
+     * minutes. Hypotheses chosen to be plausible and unkind, not measured.
+     */
+    fun withRealisticTable(): DistractorSpec = copy(
+        tableKnockPerMin = 1.0,
+        tableSwayRmsG = 0.001,
+        tableBuzzPerMin = 0.25,
+        tableCoolingG = 0.002,
+    )
+
     companion object {
         /** Night with no distractor at all: only the useful signal and the MEMS noise remain. */
         val NONE: DistractorSpec = DistractorSpec(

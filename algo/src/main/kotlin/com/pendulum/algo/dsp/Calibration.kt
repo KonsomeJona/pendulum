@@ -86,8 +86,11 @@ object Calibration {
      *
      * Internal standard: the **median of the peak amplitudes of the night's gross body
      * movements**. Turns are a physiologically stereotyped event, frequent (20 to 60 per night)
-     * and of relatively stable amplitude (Sicbaldi: 377 +/- 63 mg during sleep, i.e. a CV of 17 %
-     * across subjects). It is an **undergone** gesture and not an imposed one: its amplitude
+     * and assumed to be of relatively stable amplitude. No source gives that amplitude: the
+     * 377 +/- 63 mg of Sicbaldi et al. 2025 (Table 1), long cited here as the amplitude of turns, is
+     * the mean magnitude of all movements during actigraphic sleep, summed over five sensors when a
+     * movement involves several, +/- standard error (read 2026-12-18, `docs/07-validation.md` §4.6).
+     * It is an **undergone** gesture and not an imposed one: its amplitude
      * varies with the starting position, the bedding and the depth of sleep, where a guided
      * gesture would have been reproducible. That is the known limit of this standard, and there is
      * no other.
@@ -99,11 +102,17 @@ object Calibration {
         clms: List<Clm>,
         baselineGainG: Float? = null,
         outlierTolerance: Double = DEFAULT_OUTLIER_TOLERANCE,
+        minTurnDeg: Double? = null,
     ): NightCalibration {
         val peaks = ArrayList<Float>()
         val floors = ArrayList<Float>()
         for (c in clms) {
             if ((c.flags and ClmFlags.GROSS_BODY) == 0) continue
+            // [minTurnDeg] set: turns only. `GROSS_BODY` is also raised by amplitude alone, and in
+            // the provisional pass that bar sits at 100 mg, which a strong leg movement crosses
+            // without turning anything (audit finding S1). `null` keeps every gross body movement,
+            // the rule of 2026-12-17; the two are compared in `docs/07-validation.md` §4.6.
+            if (minTurnDeg != null && !(c.tiltChangeDeg > minTurnDeg)) continue
             // Filter on the **flags**, not on `reject`: a gross body movement always carries
             // `reject == GROSS_BODY`, which would hide everything else, and `reject` holds a single
             // reason whose priority order can bury the blind zone behind another one. Flags
@@ -111,9 +120,10 @@ object Calibration {
             //
             //  - IN_BLIND_ZONE: inside a hole the movement channel is fed zeros (step 0), and the
             //    step back to ~1 g of gravity at the end of the hole rings through the 0.5 Hz
-            //    high-pass at 390-550 mg on the coarse envelope. That is *larger* than a real turn
-            //    (Sicbaldi, 377 +/- 63 mg), so the artefact is classified GROSS_BODY and pulled the
-            //    night's only gain reference upwards — by an amount that depends on the number of
+            //    high-pass at 390-550 mg on the coarse envelope. That is larger than the gain this
+            //    median gives on the generator's nights (207-304 mg, `docs/07-validation.md` §4.6),
+            //    so the artefact is classified GROSS_BODY and pulled the night's only gain reference
+            //    upwards — by an amount that depends on the number of
             //    FIFO holes rather than on anything about the sleeper. Two nights with different
             //    hole counts stopped being comparable, which is the one thing this standard exists
             //    to make possible. The blind zone bounds the ringing for the *detector*; it never

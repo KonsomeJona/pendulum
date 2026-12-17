@@ -72,6 +72,10 @@ data class ThresholdConfig(
  *
  * @param morphologyWinSec window of the WASM 3.2.1-d morphology criterion (range 0.3-0.8).
  * @param grossBodyFactor gross body movement threshold, in x effective floor (range 25-60).
+ * @param grossBodyGainFactor `null`: the gross-body bar is `grossBodyFactor x Theta_on / k_on`, the
+ *   rule of 2026-12-17. A value: the bar is `max(grossBodyFactor x max(floor, Theta_abs / k_on),
+ *   grossBodyGainFactor x gainCal)`, referenced to the night's gain rather than derived from the
+ *   threshold that gain sets (audit finding S1; measured in `docs/07-validation.md` §4.6).
  * @param refractorySec refractory period on either side of a GBM (range 1-4).
  * @param minExcursionDeg below this `tilt` excursion, `TRANSMITTED_SUSPECT` marking (range 0.5-4).
  */
@@ -79,6 +83,7 @@ data class ClmConfig(
     val thresholds: ThresholdConfig = ThresholdConfig(),
     val morphologyWinSec: Double = 0.50,
     val grossBodyFactor: Double = 40.0,
+    val grossBodyGainFactor: Double? = null,
     val refractorySec: Double = 2.0,
     val minExcursionDeg: Double = 1.5,
 ) {
@@ -198,6 +203,25 @@ private class Detection(
      * criterion degenerate (every event would satisfy `peak >= 40 x 0`).
      */
     private fun effectiveFloor(i: Int): Float = (on(i) / params.kOn).toFloat()
+
+    /**
+     * Amplitude at and above which an event is a gross body movement.
+     *
+     * By default `grossBodyFactor x Theta_on / k_on`. On a calibrated night `Theta_on` is
+     * `calFraction x gainCal`, so the bar comes out at `40 x 0.12 / 8 = 0.6 x gainCal` — below the
+     * turns that define the gain — and, in the provisional pass without a gain, at 100 mg: strong
+     * leg movements are rejected, and enter the gain they are then rejected by (audit finding S1).
+     * With [ClmConfig.grossBodyGainFactor] set, the bar is referenced to the gain directly, with the
+     * noise-referenced bar (100 mg at the absolute floor) as its lower bound.
+     */
+    private fun grossBodyBar(i: Int): Double {
+        val factor = cfg.grossBodyGainFactor ?: return cfg.grossBodyFactor * effectiveFloor(i)
+        val f = fl[i]
+        if (f.isNaN()) return Double.NaN
+        val noiseBar = cfg.grossBodyFactor * max(f.toDouble(), params.absFloorG / params.kOn)
+        if (gain.isNaN() || gain <= 0f) return noiseBar
+        return max(noiseBar, factor * gain)
+    }
 
     private fun scratchOf(len: Int): FloatArray {
         if (scratch.size < len) scratch = FloatArray(len)
@@ -332,7 +356,7 @@ private class Detection(
             flags = flags or ClmFlags.TRANSMITTED_SUSPECT
         }
 
-        val gbm = peak >= cfg.grossBodyFactor * effectiveFloor(peakIdx) ||
+        val gbm = peak >= grossBodyBar(peakIdx) ||
             tiltChange > postureCfg.postureDeg ||
             durSamples > maxDur
         if (gbm) flags = flags or ClmFlags.GROSS_BODY

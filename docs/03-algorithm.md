@@ -1516,8 +1516,11 @@ these are its only parameters anywhere.
 | `hpOrder` | 2 | — | 2 or 4 | Order 4 gives +19 dB at 0.25 Hz but doubles postural ringing, 2 s → 4 s | discrete; test both |
 | `fcLpHz` | **8.0** | Hz | 6–12 | +5.1 dB SNR (BW 24.5 → 7.5 Hz); ≥ 1.5× the peak of the fastest movement (5.3 Hz) | < 3 % |
 | `offBodyWinSec` | 60.0 | s | 30–120 | *Interpretation* — no line in the specification; transcribes the off-body test scenario | n/a |
-| `offBodySdG` | 0.005 | g | 0.003–0.010 | *Interpretation* — below this per-axis SD, nothing moves at all | n/a |
+| `offBodySdG` | 0.005 | g | 0.003–0.010 | *Interpretation* — below this per-axis SD (once `offBodyTrimFraction` of the samples farthest from the median are set aside), nothing moves at all | n/a |
 | `offBodyMinSec` | 600 | s | 300–1200 | *Interpretation* — minimum off-body stretch, from the same scenario | n/a |
+| `offBodyTrimFraction` | 0.02 | — | 0.01–0.05 | Engineering choice — 1.2 s per minute: a knock or a notification buzz is set aside, a series of leg movements is not | n/a |
+| `offBodyParts` | 3 | — | 2–4 | Engineering choice — 20 s parts average out a 0.2–0.3 Hz sway of the support | n/a |
+| `offBodyDriftG` | 1/2048 | g | 0.5–2 LSB | Engineering choice — largest change of orientation between the parts of a window and between consecutive windows for a case at rest; `07-validation.md` §4.6 | n/a |
 
 ### 8.2 Envelope and noise floor
 
