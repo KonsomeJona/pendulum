@@ -22,11 +22,6 @@ package com.pendulum.format
 object ChunkRepair {
 
     /**
-     * @return the bytes of the sealed chunk, or `null` when there is nothing to seal: the chunk
-     *   is already complete, its header is unreadable, or no signal block survives (a header
-     *   flushed by `open` and nothing after it).
-     */
-    /**
      * True when [tail] — the last [ChunkFormat.FOOTER_SIZE] bytes of a chunk — is a valid end
      * marker: its magic, and a CRC that matches. The writer puts the marker last and puts nothing
      * after it, so a chunk that ends this way is complete and has nothing to seal; the caller
@@ -42,6 +37,11 @@ object ChunkRepair {
         return ChunkFormat.crc16(tail, 0, ChunkFormat.FOOTER_SIZE - 2) == crc
     }
 
+    /**
+     * @return the bytes of the sealed chunk, or `null` when there is nothing to seal: the chunk
+     *   is already complete, its header is unreadable, or no signal block survives (a header
+     *   flushed by `open` and nothing after it).
+     */
     fun seal(bytes: ByteArray): ByteArray? {
         var lastTimestampNs = 0L
         val scan = try {
