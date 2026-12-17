@@ -56,10 +56,19 @@ the signature: the APKs are signed with scheme v2/v3 only, which `keytool` does 
 # Phone, over USB
 adb install pendulum-phone-<version>.apk
 
-# Watch, over Wi-Fi debugging — the watch must be paired and in developer mode
-adb connect <watch-ip>:5555
-adb -s <watch-ip>:5555 install pendulum-watch-<version>.apk
+# Watch, over Wi-Fi debugging — developer options and Wireless debugging turned on
+adb pair <watch-ip>:<pairing-port>        # once; the code, IP and port are under "Pair new device"
+adb connect <watch-ip>:<port>             # the port shown on the Wireless debugging screen itself
+adb -s <watch-ip>:<port> install pendulum-watch-<version>.apk
 ```
+
+The pairing port and the connection port are usually different, and both are chosen by the watch:
+this is not the fixed `5555` of the older `adb tcpip` method, which needs a USB connection to set
+up, and the documentation requires an `adb pair` before the first `adb connect`.
+Pairing is done once per computer; the connection has to be made again whenever wireless debugging
+is restarted or the Wi-Fi changes ([Android documentation](https://developer.android.com/training/wearables/get-started/debug-wifi)).
+The same steps, written for someone who is not a developer and including where to wear the watch, are
+on the [project site](https://konsomejona.github.io/pendulum/#install).
 
 If an install fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, a build signed with a different key is
 already present — typically a debug build. Uninstall it first (`adb uninstall com.pendulum`), which

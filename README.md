@@ -273,9 +273,22 @@ signature, and the Wearable Data Layer only exchanges data between applications 
 Mixing a release build with a local one produces two applications that never see each other, and the
 failure mode is silence.
 
+Pendulum is not on the Play Store. The phone file can be opened on the phone itself; the watch file
+has to be sent from a computer, over Wi-Fi, with `adb`. **The step-by-step guide for someone who is not
+a developer is on the [project site](https://konsomejona.github.io/pendulum/#install)**, including
+where to put the watch and what to do with it in the morning.
+
+For the watch, `adb connect` alone is not enough on current Wear OS: the computer has to be paired
+once through **Developer options › Wireless debugging › Pair new device**, which shows a pairing
+code and a pairing port, and the connection then uses the port shown on the **Wireless debugging**
+screen itself, which is usually a different one
+([Android documentation](https://developer.android.com/training/wearables/get-started/debug-wifi)).
+
 ```bash
-adb install pendulum-phone-<version>.apk
-adb connect <watch-ip>:5555 && adb -s <watch-ip>:5555 install pendulum-watch-<version>.apk
+adb install pendulum-phone-<version>.apk                      # phone, over USB
+adb pair <watch-ip>:<pairing-port>                            # once; asks for the pairing code
+adb connect <watch-ip>:<port>
+adb -s <watch-ip>:<port> install pendulum-watch-<version>.apk
 ```
 
 [`docs/09-release.md`](docs/09-release.md) covers verifying the signature and the checksums — worth
