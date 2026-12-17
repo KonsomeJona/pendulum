@@ -44,7 +44,7 @@ night, and it cannot tell you what that means. That distinction is the whole des
 [project site](https://konsomejona.github.io/pendulum/) is the only page written for a reader who is
 not an engineer. If you are a physician, [`docs/02-science.md`](docs/02-science.md) states what is
 claimed and what is inferred, and [`docs/07-validation.md`](docs/07-validation.md) states what has
-and has not been tested. If you want to read or change the code, start at
+been measured, and how. If you want to read or change the code, start at
 [`docs/01-overview.md`](docs/01-overview.md), then [`docs/04-architecture.md`](docs/04-architecture.md).
 
 ## How a night goes
