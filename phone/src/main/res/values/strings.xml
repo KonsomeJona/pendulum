@@ -159,7 +159,7 @@
     <string name="onboarding_needs_title">What Pendulum needs</string>
     <string name="onboarding_needs_watch_title">A Wear OS watch at the ankle</string>
     <!-- formatted="false": the two literal percentages are not substitutions. -->
-    <string name="onboarding_needs_watch_body" formatted="false">It records the accelerometer all night at 50 Hz. It is the watch that measures the movements. It must be charged to 100% at bedtime: one night draws between 40 and 70% of the battery.</string>
+    <string name="onboarding_needs_watch_body" formatted="false">It records the accelerometer all night at 50 Hz. It is the watch that measures the movements. It must be charged to 100% at bedtime: one night draws between 40 and 70% of the battery. The recording stops on its own when the watch goes back on its charger, when you are up and walking about, after 10 hours, or at 10:00 in the morning once it has run for more than an hour; that time cannot be changed.</string>
     <string name="onboarding_needs_sleep_title">A source of sleep stages</string>
     <string name="onboarding_needs_sleep_body">A second watch on the wrist (Samsung Health), or Sleep as Android, writing the hypnogram into Health Connect. Without one, Pendulum knows when you move but not when you sleep: it then falls back on its own immobility mask, which is less reliable, and flags this on every night concerned.</string>
     <string name="onboarding_needs_nights_title">Three nights minimum, five to seven preferably</string>
@@ -186,8 +186,8 @@
     <string name="onboarding_pairing_app_missing_title">Watch paired, Pendulum not answering on it</string>
     <string name="onboarding_pairing_app_missing_body">The watch is known to this phone, but the Pendulum watch application is not answering. Either it is not installed, or the watch is out of Bluetooth range right now.</string>
     <string name="onboarding_pairing_install_on_watch">Install on the watch</string>
-    <string name="onboarding_pairing_install_opened">The store page was opened on the watch. Finish the installation there.</string>
-    <string name="onboarding_pairing_install_failed">The store page could not be opened on the watch. Open the Play Store on the watch and search for Pendulum.</string>
+    <string name="onboarding_pairing_install_opened">A store page was opened on the watch. Pendulum is not on the Play Store at the moment, so that page may say the app cannot be found. In that case, install the pendulum-watch APK from github.com/KonsomeJona/pendulum/releases with a computer, following the guide at konsomejona.github.io/pendulum under Install.</string>
+    <string name="onboarding_pairing_install_failed">The store page could not be opened on the watch. Pendulum is not on the Play Store: the watch application is installed with a computer, from the pendulum-watch APK at github.com/KonsomeJona/pendulum/releases. The step-by-step guide is at konsomejona.github.io/pendulum, under Install.</string>
     <string name="onboarding_pairing_auto_wait">This screen ticks itself as soon as the watch application answers. Nothing to press, and no need to stay on it.</string>
 
     <!-- State 3: capability found. -->
@@ -270,12 +270,18 @@
       The refusal wording names what is lost and stops there. Refusing is legitimate — the
       reminder is a comfort, the measurement does not depend on it — and a step that scolded the
       user for a choice it declares acceptable would be arguing with itself.
+
+      What is lost is only the evening notification, because it is the only one that exists:
+      `Notifications.eveningContextRequest`, posted when the watch asks for the form and cannot open
+      it itself. Until 2026-12-17 these three strings promised one notification per night on waking,
+      which nothing posts (`waking_notification` has no caller). Do not promise it again before
+      something posts it.
     -->
     <string name="onboarding_notif_allowed">Notifications allowed</string>
-    <string name="onboarding_notif_granted">Allowed. One notification per night, on waking.</string>
-    <string name="onboarding_notif_denied">Refused. Nothing will remind you to start the recording in the evening, and nothing will tell you when the analysis is ready. The measurement itself is unaffected, and this can be changed at any time in the system settings.</string>
+    <string name="onboarding_notif_granted">Allowed. On this phone, Pendulum posts at most one notification, in the evening, when the watch asks for the evening form.</string>
+    <string name="onboarding_notif_denied">Refused. If the watch asks for the evening form and cannot open it on this phone by itself, nothing will tell you so. The measurement itself is unaffected, and this can be changed at any time in the system settings.</string>
 
-        <string name="onboarding_notif_reason">One notification per night, on waking, when the analysis is ready. No others.</string>
+        <string name="onboarding_notif_reason">Pendulum posts one kind of notification: in the evening, when the watch asks for the evening form and cannot open it on this phone by itself. Nothing is posted in the morning: open Pendulum to see that your night arrived.</string>
     <!--
       **No caller**: step 4 of onboarding took this content over, by showing it.
 
@@ -1149,7 +1155,7 @@
     -->
     <string name="trend_nights_counter">%1$d nights out of %2$d</string>
     <string name="trend_refusal_title">Pendulum computes no result before three nights.</string>
-    <string name="trend_refusal_body">The number of movements varies considerably from one night to the next, including in people whose disorder is confirmed: the threshold of 15 movements per hour is passed on about one night in three. A result shown now would mislead you, one way or the other.</string>
+    <string name="trend_refusal_body">The number of movements varies considerably from one night to the next, including in people whose disorder is confirmed: in one study, the hourly count of the same person varied by 43 percent on average between nights. A result shown now would mislead you, one way or the other.</string>
     <string name="trend_refusal_action">Record one more night.</string>
     <string name="trend_refusal_list">Nights recorded</string>
 
@@ -1279,8 +1285,8 @@
       The three reasons for the number of nights asked for. `ui/ThresholdsTest.kt` checks that the
       low-regime one quotes "26 nights" and names the compromise.
     -->
-    <string name="trend_nights_required_high">Three nights are enough here. Above 15/h, the index agrees with itself from one night to the next at an intraclass correlation of 0.90 from three nights (Aritake-Okada 2014, ankle actigraph against polysomnography, 41 participants).</string>
-    <string name="trend_nights_required_low">Fourteen nights are asked for here, and that figure is a compromise Pendulum does not hide. Below 15/h the same study measures far weaker night-to-night agreement: 26 nights would be needed to reach the intraclass correlation of 0.90 that three nights give above the threshold. Twenty-six is what the measurement says. Fourteen is what this application asks for, and nothing published supports that number — asking for 26 would make the screen unusable, asking for 3 would make it confident exactly where it has the least reason to be.</string>
+    <string name="trend_nights_required_high">Three nights are asked for here. Above 15/h, a study of a different ankle actigraph, the PAM-RL, found that its index agreed with itself from one night to the next at an intraclass correlation of 0.90 from three nights (Aritake-Okada 2014, against polysomnography, 41 participants). That was measured on that device, not on Pendulum.</string>
+    <string name="trend_nights_required_low">Fourteen nights are asked for here, and that figure is a compromise Pendulum does not hide. Below 15/h the same study, on that other device, measures far weaker night-to-night agreement: 26 nights would be needed to reach the intraclass correlation of 0.90 that three nights give above the threshold. Twenty-six is what the measurement says. Fourteen is what this application asks for, and nothing published supports that number — asking for 26 would make the screen unusable, asking for 3 would make it confident exactly where it has the least reason to be.</string>
     <string name="trend_nights_required_straddling">Seven nights are asked for here. The interval spans 15/h, so it has to narrow before it can fall on one side or the other.</string>
 
     <!-- **No caller**: the period selector does not exist yet. -->
@@ -1557,14 +1563,17 @@
 
       It states the three conditions `StopConditions.evaluate` puts first and that the user can
       recognise from their bed — putting the watch on its charger, getting up, or a night that
-      runs long. The other three (battery below 5%, disk full, cut-off time) are guard rails:
-      listing them here would make a sentence nobody reads, and each already says itself when it
-      stops the night, through `stopReasonText` on the watch.
+      runs long — and the fixed cut-off time, 10:00 local time once the recording has run for more
+      than an hour (`RecordingService.stopAtLocalMinutes`, which nothing lets the user change). The
+      cut-off used to be left out as a guard rail; it is not one for someone who sleeps until 11:00
+      or after a night shift, whose night it cuts every time. The other two (battery below 5%, disk
+      full) are guard rails: listing them here would make a sentence nobody reads, and each already
+      says itself when it stops the night, through `stopReasonText` on the watch.
 
       "on the charger" and not "when charging": the watch asks for sixty seconds of sustained
       charge, because a magnetic charger produces brief false contacts.
     -->
-    <string name="settings_auto_stop_value">on the charger, on waking, or after 10 h</string>
+    <string name="settings_auto_stop_value">on the charger, on waking, after 10 h, or at 10:00 in the morning</string>
     <!-- **No caller**: manual synchronisation has no button in the settings. -->
     <string name="settings_sync_now">Synchronise now</string>
 
@@ -1756,14 +1765,16 @@
 
       `Aggregate.CLINICAL_THRESHOLD_PER_HOUR` transposes a polysomnography threshold onto an ankle
       accelerometer, which is not the same measurement. The validation of the PAM-RL — an ankle
-      actigraph, the same setup as Pendulum's — against PSG gives an actigraphic equivalent of
-      16.0/h for the polysomnographic 15/h (Aritake-Okada et al., *Sleep Medicine* 2014, n = 41).
-      One article, one cohort: we **document** the gap, we do not substitute the value.
+      actigraph, a placement close to Pendulum's but a different device and a different detection
+      chain — against PSG gives an actigraphic equivalent of 16.0/h for the polysomnographic 15/h
+      (Aritake-Okada et al., *Sleep Medicine* 2014, n = 41). One article, one cohort, another
+      device: we **document** the gap as that device's, we do not substitute the value, and the
+      legend must not present it as Pendulum's own.
 
       `ui/ThresholdsTest.kt` checks word for word that the nuisance reference and the actigraphic
       gap are there: these are content assertions.
     -->
-    <string name="chart_threshold_15_legend">15/h — above this, periodic limb movements are usually counted as frequent in polysomnography (ICSD-3). Many physicians are not concerned below it. Measured at the ankle by actigraphy, which is what Pendulum does, the matching threshold is closer to 16/h (Aritake-Okada 2014, ankle actigraph against polysomnography, 41 participants). Pendulum keeps 15/h and states the gap rather than swapping in a figure that rests on one cohort.</string>
+    <string name="chart_threshold_15_legend">15/h — above this, periodic limb movements are usually counted as frequent in polysomnography (ICSD-3). Many physicians are not concerned below it. That threshold belongs to a sleep-laboratory measurement, not to this one: Pendulum detects only a fraction of the movements a laboratory scores, so its figure sits well below a laboratory index, and a figure below 15/h is not reassuring. For a different ankle actigraph, the PAM-RL, one study found a matching threshold closer to 16/h (Aritake-Okada 2014, against polysomnography, 41 participants); that was measured on that device and has not been established for Pendulum.</string>
 
     <string name="chart_hypnogram_unavailable">Hypnogram unavailable — accelerometer immobility mask used.</string>
 

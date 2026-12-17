@@ -56,10 +56,19 @@ the signature: the APKs are signed with scheme v2/v3 only, which `keytool` does 
 # Phone, over USB
 adb install pendulum-phone-<version>.apk
 
-# Watch, over Wi-Fi debugging — the watch must be paired and in developer mode
-adb connect <watch-ip>:5555
-adb -s <watch-ip>:5555 install pendulum-watch-<version>.apk
+# Watch, over Wi-Fi debugging — developer options and Wireless debugging turned on
+adb pair <watch-ip>:<pairing-port>        # once; the code, IP and port are under "Pair new device"
+adb connect <watch-ip>:<port>             # the port shown on the Wireless debugging screen itself
+adb -s <watch-ip>:<port> install pendulum-watch-<version>.apk
 ```
+
+The pairing port and the connection port are usually different, and both are chosen by the watch:
+this is not the fixed `5555` of the older `adb tcpip` method, which needs a USB connection to set
+up, and the documentation requires an `adb pair` before the first `adb connect`.
+Pairing is done once per computer; the connection has to be made again whenever wireless debugging
+is restarted or the Wi-Fi changes ([Android documentation](https://developer.android.com/training/wearables/get-started/debug-wifi)).
+The same steps, written for someone who is not a developer and including where to wear the watch, are
+on the [project site](https://konsomejona.github.io/pendulum/#install).
 
 If an install fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, a build signed with a different key is
 already present — typically a debug build. Uninstall it first (`adb uninstall com.pendulum`), which
@@ -75,14 +84,19 @@ and gives a ranked recommendation.
 
 ### First run
 
-1. On the phone: read the warning through — it does not scroll past until it has been read — then
-   grant Health Connect access to sleep sessions.
-2. Pair the watch. Both applications must be installed and the watch reachable.
+1. On the phone, the six setup steps, in this order: read the warning through — it cannot be passed
+   until it has been scrolled to the end and its four limits ticked — then what Pendulum needs, the
+   watch check (both applications installed and the watch reachable), where to wear the watch and
+   the strap hole, Health Connect access to sleep sessions, and the notification permission.
+2. The watch must already be paired with the phone in its companion application for step 3 to find
+   it.
 3. In the evening, fill in the evening record on the phone and seal it. **The watch will refuse to
    start recording until this is done**, by design: a night recorded without its context cannot be
    compared to any other night.
 4. Wear the watch at the ankle, strap snug, same leg every night.
-5. In the morning, put the watch on its charger. Transfer happens on its own.
+5. In the morning, put the watch on its charger. Transfer happens on its own. The recording also
+   stops by itself on waking, after ten hours, or at 10:00 local time once it has run for more than
+   an hour; that cut-off time is fixed in this version and cannot be changed.
 
 **Where exactly to put it**, because a few centimetres change what the sensor can see:
 
@@ -102,8 +116,9 @@ strong one, and a strap moved by one hole moves the index by more than most thin
 measure.
 
 Nothing aggregate appears before **three eligible nights**. That is not a loading state and there is
-no way to override it: in confirmed patients the clinical threshold is exceeded on only about a third
-of individual nights, so a single night carries no information about a trend.
+no way to override it: in untreated patients measured in a sleep laboratory, the hourly count varies
+by 43.2 % on average from one night to the next (Skeba et al. 2016), so a single night carries no
+information about a trend.
 
 ---
 

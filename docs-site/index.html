@@ -69,7 +69,7 @@
         "name": "My partner says I kick in my sleep. How can I know how often?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "That is exactly the observation this was built around, and the honest answer is that one night tells you very little: in people whose disorder is confirmed, the count crosses the usual clinical threshold on only about a third of individual nights. Pendulum therefore refuses to show any trend before three eligible nights, and reports every figure with the uncertainty around it."
+          "text": "That is exactly the observation this was built around, and the honest answer is that one night tells you very little: in people whose disorder is confirmed, the hourly count varies by about 43 % on average from one night to the next. Pendulum therefore refuses to show any trend before three eligible nights, and reports every figure with the uncertainty around it."
         }
       },
       {
@@ -109,7 +109,8 @@
     <span class="wordmark">Pendulum</span>
     <nav class="topnav" aria-label="Primary">
       <a href="#rhythm">The thesis</a>
-      <a href="#night">A night</a>
+      <a href="#install">Install</a>
+      <a href="#night">The detector</a>
       <a href="#chain">The chain</a>
       <a href="#screens">The application</a>
       <a href="#faq">Questions</a>
@@ -146,10 +147,14 @@
     <div class="isnot">
       <div class="isnot-card isnot-is">
         <p class="isnot-tag">What this is</p>
-        <p>A <strong>real measurement</strong>. The accelerometer readings are real, the processing
-        chain follows published scoring rules, and the numbers mean something. Used over several
-        nights, it can give you a well-founded reason to book an appointment — or a well-founded
-        reason not to worry.</p>
+        <p>A <strong>real measurement</strong>, with weaknesses that are measured rather than hidden.
+        The accelerometer readings are real. The published rules for the duration of a movement and
+        for what makes a series are applied to them; the detection thresholds are this project's own,
+        because the published ones are defined on muscle activity, not acceleration. On synthetic
+        nights where the truth is known, only about 6 % of the true index survives, and a rhythm is
+        returned on only 2 nights out of 20. A high figure over several nights is a reason to show these nights to a
+        sleep physician. <strong>A low figure is not a reason not to worry</strong>: it is what this
+        chain produces even when the movements are numerous.</p>
       </div>
       <div class="isnot-card isnot-not">
         <p class="isnot-tag">What this is not</p>
@@ -168,6 +173,8 @@
       <span class="pill">Pre-alpha</span>
       <span class="status-txt">All five modules build; 238 unit tests on the two pure-JVM modules.</span>
     </p>
+    <p class="status-txt">Not on the Play Store. Installing it takes a computer:
+    <a href="#install">the installation guide, step by step</a>.</p>
   </div>
 </section>
 
@@ -261,7 +268,9 @@
         <p class="reason-tag">Scale</p>
         <p><strong>39 %</strong> of movements scored on EMG produce no detectable motion at an
         ankle-worn sensor. An accelerometric count is a different quantity, not a noisy estimate of
-        the EMG one, so the 15/h clinical threshold does not transfer.
+        the EMG one, so the 15/h clinical threshold does not transfer. The application still names
+        it, as a sleep-laboratory threshold, because it is the number a physician will ask
+        about — and says that a figure below it is not reassuring.
         <span class="cite">Terrill et al., EMBC 2013, PMID 24111321</span></p>
       </div>
     </div>
@@ -625,8 +634,8 @@
       </li>
       <li class="limit">
         <p class="limit-h">A single night means nothing</p>
-        <p>In confirmed patients the 15/h threshold is exceeded on only about a third of individual
-        nights. The interface refuses to draw a trend below three nights — by construction, not by
+        <p>In untreated patients measured in a sleep laboratory, the hourly count varies by 43.2 % on
+        average from one night to the next. The interface refuses to draw a trend below three nights — by construction, not by
         warning.</p>
       </li>
       <li class="limit">
@@ -646,8 +655,9 @@
     <div class="next">
       <a class="nextcard" href="https://github.com/KonsomeJona/pendulum">
         <p class="nextcard-h">The repository</p>
-        <p class="nextcard-b">Four Kotlin modules: the chunk format and the signal chain as pure JVM,
-        the watch and phone applications on top. Source under AGPL v3, documentation under
+        <p class="nextcard-b">Five Kotlin modules: the chunk format and the signal chain as pure JVM,
+        the watch and phone applications on top, and a small bench application, never published,
+        that writes test sleep sessions. Source under AGPL v3, documentation under
         CC BY-NC-SA 4.0.</p>
         <p class="nextcard-go mono">github.com/KonsomeJona/pendulum →</p>
       </a>
@@ -656,18 +666,143 @@
         <p class="nextcard-b">Phone and watch, as APK for sideloading and AAB for the store, with
         SHA-256 sums. Take <strong>both halves from the same release</strong>: the Wearable Data Layer
         only exchanges between applications sharing an id and a signature, and the failure mode is
-        silence.</p>
+        silence. How to put them on a phone and a watch is in the installation guide below.</p>
         <p class="nextcard-go mono">releases/latest →</p>
       </a>
       <a class="nextcard" href="https://github.com/KonsomeJona/pendulum/tree/main/docs">
         <p class="nextcard-h">The documentation</p>
         <p class="nextcard-b">Ten documents: the overview, the science, the algorithm stage by stage
         with its parameter tables and rejected alternatives, the architecture, the devices, the
-        interface, the adversarial review, the screens, and the bibliography with the access status of
-        every source.</p>
+        interface, the validation with what fails and why, the screens, installing and releasing, and
+        the bibliography with the access status of every source — plus the eight working documents
+        they condense, the adversarial review among them.</p>
         <p class="nextcard-go mono">docs/ →</p>
       </a>
     </div>
+  </div>
+</section>
+
+<!-- ─────────────────────────  INSTALL  ───────────────────────── -->
+<!--
+  Ecrit pour quelqu'un qui n'est pas ingenieur. Les etapes de la montre suivent la documentation
+  officielle Android (developer.android.com : tools/adb, studio/debug/dev-options,
+  training/wearables/get-started/debug-wifi), lue le 2026-12-17. Ce qui n'a pas ete verifie sur
+  une vraie montre est dit comme tel dans le texte.
+-->
+<section class="band band-alt" id="install">
+  <div class="wrap">
+    <p class="eyebrow">Installing it</p>
+    <h2>From the release to your ankle, step by step</h2>
+    <p class="measure">
+      Pendulum is not on the Play Store, so it cannot be installed from the watch or the phone alone.
+      The phone half is an ordinary file you open on the phone. The watch half has to be sent to the
+      watch from a computer, over Wi-Fi, with Google's own tool for developers. It is done once, and
+      takes about twenty minutes the first time. You need an Android phone (Android 11 or later), a
+      Wear OS watch (API 33 or later; the project was developed on a Pixel Watch 3) already paired
+      with that phone in its companion app, a computer on the same Wi-Fi network as the watch, and a
+      second device that writes your sleep into Health Connect.
+    </p>
+
+    <ol class="limits">
+      <li class="limit">
+        <p class="limit-h">Download the two files</p>
+        <p>On the <a href="https://github.com/KonsomeJona/pendulum/releases/latest">latest release</a>,
+        take <span class="mono">pendulum-phone-&lt;version&gt;.apk</span> and
+        <span class="mono">pendulum-watch-&lt;version&gt;.apk</span>, both from the same release. The
+        <span class="mono">.aab</span> files are not installable. Checking the files against
+        <span class="mono">SHA256SUMS.txt</span> is described in
+        <a href="https://github.com/KonsomeJona/pendulum/blob/main/docs/09-release.md">docs/09-release.md</a>.</p>
+      </li>
+      <li class="limit">
+        <p class="limit-h">Install the phone application</p>
+        <p>Copy the phone file to the phone (or download it there directly) and open it. Android asks
+        you to allow the application you opened it from — the browser or the file manager — to install
+        apps; allow it for this installation. If you already use the command line, the alternative is
+        <span class="mono">adb install pendulum-phone-&lt;version&gt;.apk</span> over USB.</p>
+      </li>
+      <li class="limit">
+        <p class="limit-h">Get adb on the computer</p>
+        <p>Download the <a href="https://developer.android.com/tools/releases/platform-tools">SDK
+        Platform Tools</a> from Google for your system, unzip them, put the watch file in the same
+        folder, and open a terminal in that folder. If the terminal answers that
+        <span class="mono">adb</span> is not found, type <span class="mono">./adb</span> instead of
+        <span class="mono">adb</span> in the commands below.</p>
+      </li>
+      <li class="limit">
+        <p class="limit-h">Turn on developer options on the watch</p>
+        <p>On a Pixel Watch: <strong>Settings › System › About › Versions</strong>, then tap
+        <strong>Build number</strong> seven times, until the watch says you are now a developer. On
+        other watches the entry may sit elsewhere. Then, in <strong>Settings › Developer
+        options</strong>, turn on <strong>ADB debugging</strong> and <strong>Wireless
+        debugging</strong>, and answer <strong>Allow</strong> when the watch asks about this network.
+        The watch must be on the same Wi-Fi as the computer.</p>
+      </li>
+      <li class="limit">
+        <p class="limit-h">Pair the computer with the watch, once</p>
+        <p>On the watch, <strong>Wireless debugging › Pair new device</strong> shows a pairing code, an
+        IP address and a port. On the computer, type
+        <span class="mono">adb pair &lt;ip-address&gt;:&lt;pairing-port&gt;</span> with those two
+        values, then the code when asked. The computer answers
+        <span class="mono">Successfully paired</span>.</p>
+      </li>
+      <li class="limit">
+        <p class="limit-h">Connect to the watch</p>
+        <p>Back on the <strong>Wireless debugging</strong> screen itself (not under Pair new device),
+        read the IP address and port shown there. The port is usually <em>not</em> the pairing port.
+        Type <span class="mono">adb connect &lt;ip-address&gt;:&lt;port&gt;</span>, then
+        <span class="mono">adb devices</span>: the watch should be listed. This step is needed again
+        whenever wireless debugging is restarted or the Wi-Fi changes; pairing is not.</p>
+      </li>
+      <li class="limit">
+        <p class="limit-h">Install the watch application</p>
+        <p><span class="mono">adb -s &lt;ip-address&gt;:&lt;port&gt; install pendulum-watch-&lt;version&gt;.apk</span>
+        — the computer answers <span class="mono">Success</span>. If it answers
+        <span class="mono">INSTALL_FAILED_UPDATE_INCOMPATIBLE</span>, a copy signed with another key
+        is already on the watch; docs/09-release.md says what to do. Wireless debugging can then be
+        turned off again on the watch.</p>
+      </li>
+      <li class="limit">
+        <p class="limit-h">Set up on the phone</p>
+        <p>Open Pendulum on the phone and go through its six setup steps. The third one checks that the
+        watch application answers; if it does not, the watch is out of Bluetooth range or the
+        installation above did not complete.</p>
+      </li>
+      <li class="limit">
+        <p class="limit-h">Wear it at the ankle</p>
+        <p>On the front of the shin, just above the two ankle bones — never on a bone itself. Either
+        leg, but the same one every night: the evening form records which. The way the case faces
+        does not matter. The strap has to close all the way round the ankle and hold the watch firmly
+        enough that it does not slide or turn when you move your foot; a strap made for a wrist may be
+        too short, in which case a longer strap or an extension is needed. Note the hole you use and
+        keep it: a looser strap changes what the sensor reads, and the setup asks for it.</p>
+      </li>
+      <li class="limit">
+        <p class="limit-h">Each evening</p>
+        <p>Start with the watch charged — one night uses roughly 40 to 70 % of the battery. Fill in
+        and seal the evening form on the phone; the watch will not start before that. Then take the
+        watch off its charger, strap it on, and press START on the watch. A recording started on the
+        charger stops about a minute later.</p>
+      </li>
+      <li class="limit">
+        <p class="limit-h">Each morning</p>
+        <p>Put the watch back on its charger: a minute of charging ends the night and lets the watch
+        send the rest to the phone. The recording also stops on its own when you are up and walking
+        about, after ten hours, or at 10:00 in the morning (local time) once it has run for more than
+        an hour. That 10:00 cut-off cannot be changed in this version, so a night that goes on past
+        10:00 is cut there. Nothing is posted on the phone in the morning: open Pendulum to see that
+        the night arrived. Nothing is aggregated before three eligible nights.</p>
+      </li>
+    </ol>
+
+    <p class="note measure">
+      The watch steps follow Google's documentation for
+      <a href="https://developer.android.com/training/wearables/get-started/debug-wifi">debugging a
+      Wear OS watch over Wi-Fi</a> and
+      <a href="https://developer.android.com/studio/debug/dev-options">enabling developer options</a>,
+      read on 17 December 2026. They have not been re-checked on every watch model, and menu names
+      vary between manufacturers. The commands for building from source are in the
+      <a href="https://github.com/KonsomeJona/pendulum#building">README</a>.
+    </p>
   </div>
 </section>
 
@@ -712,8 +847,8 @@
       <details>
         <summary>My partner says I kick in my sleep. How can I know how often?</summary>
         <p>That is exactly the observation this was built around, and the honest answer is that one
-        night tells you very little: in people whose disorder is confirmed, the count crosses the
-        usual clinical threshold on only about a third of individual nights. Pendulum therefore
+        night tells you very little: in people whose disorder is confirmed, the hourly count varies by
+        about 43 % on average from one night to the next. Pendulum therefore
         refuses to show any trend before three eligible nights, and reports every figure with the
         uncertainty around it.</p>
       </details>

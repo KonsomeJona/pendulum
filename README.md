@@ -18,9 +18,15 @@ night, and it cannot tell you what that means. That distinction is the whole des
 
 ## What this is, and what it is not
 
-> **It is** a real measurement. The accelerometer readings are real, the processing follows
-> published scoring rules, and the numbers mean something. Used over several nights, it can give
-> you a well-founded reason to book an appointment — or a well-founded reason not to worry.
+> **It is** a real measurement, with weaknesses that are measured rather than hidden. The
+> accelerometer readings are real. The published rules for the duration of a movement and for what
+> makes a series are applied to them, but the detection thresholds are this project's own choice,
+> because the published ones are defined on muscle activity (EMG), not on acceleration. On synthetic
+> nights where the truth is known, only about 6 % of the true index survives the chain, and the
+> a rhythm is returned on only 2 nights out of 20
+> ([`docs/07-validation.md`](docs/07-validation.md#4-current-status-stated-plainly)). A high figure
+> over several nights is a reason to show these nights to a sleep physician. **A low figure is not a reason not to
+> worry**: it is what this chain produces even when the movements are numerous.
 >
 > **It is not** a medical device, an official health application, or a diagnosis. It has not been
 > reviewed or approved by any health authority, it is not affiliated with any medical body, and it
@@ -50,15 +56,18 @@ and has not been tested. If you want to read or change the code, start at
    leg, same strap, every night. The orientation of the case does not matter.
 4. **Overnight** the watch samples its accelerometer and pushes what it has recorded to the phone
    every fifteen minutes, so an interruption costs about twenty minutes rather than the whole night.
-5. **In the morning** you put the watch on its charger. The phone collects the rest, asks Health
-   Connect for last night's sleep period, and scores the night. If the sleep period has not arrived
-   yet — it often arrives hours later — the result is marked provisional and recomputed on its own.
+5. **In the morning** you put the watch on its charger. (If you have not by 10:00, the watch stops
+   on its own — see [the three ways to lose a night](#the-watch-and-the-three-ways-to-lose-a-night).)
+   The phone collects the rest, asks Health Connect for last night's sleep period, and scores the
+   night. If the sleep period has not arrived yet — it often arrives hours later — the result is
+   marked provisional and recomputed on its own.
 
 <img src="docs/images/where-to-wear.svg" width="340" alt="Drawing: a watch worn on the front of the shin above the two ankle bones, with the same watch crossed out over the bones themselves; below, the same watch drawn three times with its button in a different position, showing that the orientation of the case is free.">
 
 Nothing aggregate is shown before **three eligible nights**, and there is no way to override that. A
-single night carries no information about a trend: in confirmed patients, the clinical threshold is
-exceeded on only about one night in three.
+single night carries no information about a trend: in untreated restless legs patients measured in a
+sleep laboratory, the hourly count varies by 43.2 % on average from one night to the next (Skeba et
+al., *Sleep Med* 2016).
 
 ## What you need
 
@@ -113,7 +122,7 @@ nights are not.
 | <img src="docs/images/screens/walk-03-pairing.png" width="290" alt="Step 3 of 6, Watch pairing: a card saying no watch is paired with this phone, a link to open the watch companion app, a disabled Continue button, and a link reading continue without a watch for now"> | <img src="docs/images/screens/walk-04-where-to-wear.png" width="290" alt="Step 4 of 6, Where to wear the watch: a drawing of a lower leg seen from the front with the watch on the shin above the ankle bone, three rules underneath, and a field for the strap setting"> |
 | **3 — The watch.** The check happens before the first night rather than after it. Here nothing is paired, so `Continue` is disabled and the only way past is an explicit choice to go on without a watch. | **4 — Where to wear it.** On the front of the shin, just above the ankle bone; never on the bone itself. The case orientation is free. The strap hole is recorded here, because a looser strap changes the amplitude. |
 | <img src="docs/images/screens/walk-05-sleep-source.png" width="290" alt="Step 5 of 6, Where do your sleep stages come from: a card explaining why a second device is needed, a card saying background reading is unavailable on this phone, a disabled Continue button with the reason allow Health Connect first, and a link reading continue without a hypnogram"> | <img src="docs/images/screens/walk-06-notifications.png" width="290" alt="Step 6 of 6, Notifications and measurement conditions: one switch to allow notifications, a line saying one notification per night on waking and no others, and the Finish button"> |
-| **5 — Where sleep comes from.** The second device is not optional, and the step says why: one sensor cannot honestly measure both the movements and the sleep they happen in. This phone had no source at all, which is the state described under [when nothing appears](#when-nothing-appears). | **6 — Notifications.** One per night, on waking, when the analysis is ready. No others. |
+| **5 — Where sleep comes from.** The second device is not optional, and the step says why: one sensor cannot honestly measure both the movements and the sleep they happen in. This phone had no source at all, which is the state described under [when nothing appears](#when-nothing-appears). | **6 — Notifications.** The permission buys one notification, in the evening, when the watch asks for the evening form and cannot open it on the phone by itself. Nothing is posted in the morning: open the application to see the night. This screenshot predates that correction and still shows the old line promising a notification on waking, which was never implemented. |
 
 ### The evening, and the seal
 
@@ -122,11 +131,11 @@ nights are not.
 | <img src="docs/images/screens/walk-07-evening-form.png" width="220" alt="The evening record: left or right leg, a strap and hole field reading hole 4, then switches for alone in bed, coffee after 16:00 and unusual exercise, and an alcohol field"> | <img src="docs/images/screens/walk-08-seal.png" width="220" alt="A confirmation dialog over the form: once sealed, this context can no longer be changed, check the leg and the strap hole, with a seal button and a read it again button"> | <img src="docs/images/screens/walk-09-home-armed.png" width="220" alt="Home after sealing: the strap line reads hole 4 left leg, the sentence press START on the watch, an enabled button to start recording on the watch, and a note saying the context is sealed on this phone"> |
 | **The record.** Which leg, which strap hole, alone in bed, coffee after 16:00, unusual exercise, alcohol, and the evening dose as free text. | **What sealing costs.** The dialog states it before you agree: once sealed, this context cannot be changed. | **Armed.** The phone now says what to do next, and it is on the watch. |
 
-### The watch, and the two ways to lose a night
+### The watch, and the three ways to lose a night
 
 <img src="docs/images/screens/walk-10-watch-blocked.png" width="290" alt="The round watch screen, pure black: Not ready, battery 100 per cent, free space 12.0 GB, then in amber, fill in the evening form on the phone, the watch will not start until it is sealed">
 
-One static screen, no animation, and no result of any kind. Two things routinely cost a night here:
+One static screen, no animation, and no result of any kind. Three things routinely cost a night here:
 
 - **The seal comes first.** The watch will not start until the evening record is sealed on the
   phone. This is a refusal in the code, not a reminder, and the watch says so rather than failing
@@ -134,6 +143,9 @@ One static screen, no animation, and no result of any kind. Two things routinely
 - **The charger stops the recording.** Charging sustained for a minute is read as the end of the
   night, alongside waking and a ten-hour limit. Starting a recording with the watch still on its
   charger therefore ends it about a minute later.
+- **The recording stops at 10:00 in the morning**, local time, once it has run for more than an
+  hour. The time is fixed in this version and cannot be changed from the settings, so a night that
+  starts late or goes on past 10:00 — after a night shift, for instance — is cut there.
 
 ### The morning
 
@@ -246,8 +258,11 @@ a unit test asserts that on the resource file itself. The reasoning behind each 
 
 ## Where the project stands
 
-**Pre-alpha.** All modules build. The two pure-JVM modules carry 238 unit tests and the two
-applications 395 more, plus twenty-six that need a real device or an emulator; the signal
+**Pre-alpha.** All five modules build. Counted as `@Test` annotations in the sources on
+17 December 2026 (not from a test run): the two pure-JVM modules carry 238 unit tests, three of them
+disabled on purpose because they are long measurements run by hand; the two applications carry 405
+more that run in every variant, plus 16 that run only in the debug build and 6 only in the release
+build; the bench module `sleepwriter` carries 8; and twenty-six need a real device or an emulator. The signal
 chain is exercised against synthetic nights with injected ground truth, by a harness that reports
 where it fails and not only where it passes ([`docs/07-validation.md`](docs/07-validation.md)).
 
@@ -266,9 +281,22 @@ signature, and the Wearable Data Layer only exchanges data between applications 
 Mixing a release build with a local one produces two applications that never see each other, and the
 failure mode is silence.
 
+Pendulum is not on the Play Store. The phone file can be opened on the phone itself; the watch file
+has to be sent from a computer, over Wi-Fi, with `adb`. **The step-by-step guide for someone who is not
+a developer is on the [project site](https://konsomejona.github.io/pendulum/#install)**, including
+where to put the watch and what to do with it in the morning.
+
+For the watch, `adb connect` alone is not enough on current Wear OS: the computer has to be paired
+once through **Developer options › Wireless debugging › Pair new device**, which shows a pairing
+code and a pairing port, and the connection then uses the port shown on the **Wireless debugging**
+screen itself, which is usually a different one
+([Android documentation](https://developer.android.com/training/wearables/get-started/debug-wifi)).
+
 ```bash
-adb install pendulum-phone-<version>.apk
-adb connect <watch-ip>:5555 && adb -s <watch-ip>:5555 install pendulum-watch-<version>.apk
+adb install pendulum-phone-<version>.apk                      # phone, over USB
+adb pair <watch-ip>:<pairing-port>                            # once; asks for the pairing code
+adb connect <watch-ip>:<port>
+adb -s <watch-ip>:<port> install pendulum-watch-<version>.apk
 ```
 
 [`docs/09-release.md`](docs/09-release.md) covers verifying the signature and the checksums — worth
@@ -282,7 +310,8 @@ pendulum/
 ├─ format/   Kotlin JVM   append-only chunk codec, CRC-protected, wire structures
 ├─ algo/     Kotlin JVM   integrity, timeline, DSP, detection, sleep mask, indices, synthetic truth
 ├─ wear/     Android      foreground capture service, incremental sync
-└─ phone/    Android      ingestion, Health Connect, storage, Compose UI
+├─ phone/    Android      ingestion, Health Connect, storage, Compose UI
+└─ sleepwriter/ Android   bench only, never published: writes test sleep sessions into Health Connect
 ```
 
 Everything testable on a JVM lives outside the Android modules. `algo` depends on nothing at all —
@@ -303,7 +332,8 @@ transfer protocol.
 
 ## Documentation
 
-Nineteen documents, and they are the substance of this project rather than an appendix to it. Start at
+Nineteen documents — the ten below, the eight working documents under `docs/workings/`, and the
+index — and they are the substance of this project rather than an appendix to it. Start at
 [`docs/README.md`](docs/README.md), which is a short index with three suggested reading orders.
 
 | Document | Contents |

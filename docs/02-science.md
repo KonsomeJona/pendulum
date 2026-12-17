@@ -82,7 +82,7 @@ surface EMG of the anterior tibialis muscle.
 |---|---|---|
 | Onset of a limb movement | EMG rises **8 µV above resting EMG** | Same |
 | Offset | **start** of a period lasting **≥ 0.5 s** during which EMG does not exceed **2 µV above resting** | Same |
-| Duration of a candidate movement (CLM) | **0.5–10 s** | **≥ 0.5 s**, no upper bound (see below) |
+| Duration of a candidate movement (CLM) | **0.5–10 s** | **0.5–10 s** (rule 3.3.1); a longer movement is not a CLM and **ends the sequence** (see below) |
 | Morphology | no rule | must contain a **≥ 0.5 s** period whose **median** amplitude exceeds the offset threshold (rule 3.2.1-d, new in 2016) |
 | Series length | **≥ 4** consecutive CLM | **≥ 4** CLM (= 3 intervals) |
 | Inter-movement interval, onset to onset | **5–90 s** | **10–90 s** |
@@ -286,9 +286,16 @@ can be perfect at its own job and still recover only 61 % of the EMG events.
 
 Two things follow directly:
 
-1. **The 15/h threshold does not transfer.** It is defined on bilateral EMG. Comparing an
-   accelerometric index to it is a category error, and Pendulum does not draw a line at 15/h in any
-   graph.
+1. **The 15/h threshold does not transfer.** It is defined on bilateral EMG, and an accelerometric
+   index is not on its scale. Pendulum nevertheless shows it, because it is the number a physician
+   will ask about: no chart draws a line at 15/h (the trend chart is built with `reference = null`); a caption under
+   the trend chart names it as a polysomnography threshold (`chart_threshold_15_legend`); the trend screen places the interval
+   above, below or across it with a sentence (`trend_above_threshold`, `trend_below_threshold`,
+   `trend_spans_threshold`); and the number of nights asked for depends on that position
+   (`Aggregate.requiredNights`: 3 above, 14 below, 7 across). The sentence for the position below the
+   threshold says outright that a low figure is the chain's expected behaviour even when movements
+   are numerous, and sends the reader to a physician on symptoms whatever the figure. No line is drawn
+   for the rhythm, which has no threshold that applies at the ankle.
 2. **Synthetic ground truth must carry two label sets**, `emgTruth` and `accelTruth`. Detector
    performance is scored against `accelTruth`. Scored against `emgTruth`, the F1 score would be
    capped near 0.76 by sensitivity alone, for reasons that have nothing to do with the algorithm.
@@ -418,18 +425,18 @@ recorded, and it used to divide the index by as much as two. External sleep is t
 the span actually recorded before it becomes a denominator. What clipping cannot reach is the
 over-reporting *inside* that span, which is the bias described above.
 
-**A single night means nothing.** In confirmed RLS patients the 15/h threshold is exceeded on only
-about **34 %** of individual nights (52 % at 10/h, 70 % at 5/h); across five nights the probability
-of exceeding it at least once rises to 63 %.
+**A single night means nothing.** In untreated RLS patients measured by polysomnography on two
+consecutive nights, the hourly count varies by **43.2 % ± 37.1** of the two-night mean (Skeba et
+al. 2016, table above).
 
-> **These four figures carry no source, and until one is found they should be read as an
-> illustration rather than as data.** They appear in six places across this repository and the
-> project site, including the structured data a search engine indexes, and no entry in
-> `references.md` supports them. Either the paper they come from is identified and cited here, or
-> the sentence is rewritten to say only what is sourced — that within-subject variability is large
-> enough to make a single night uninformative, which Skeba 2016 does establish. Leaving four precise
-> percentages unsourced in the document written for physicians is the one thing this file exists to
-> avoid.
+> Earlier versions of this paragraph gave four further figures — the 15/h threshold exceeded on
+> about 34 % of individual nights (52 % at 10/h, 70 % at 5/h), and 63 % over five nights. No entry
+> in `references.md` supports them, so they were removed from the README, the project site, the
+> application and this document on 2026-12-17. They survive only in the working documents
+> (`workings/SPEC-v1.md`, `workings/UX.md`, `workings/CRITICAL-REVIEW.md`), which record what was
+> believed at the time, and in four source comments (`Aggregate.kt`, `Components.kt`,
+> `TrendScreen.kt`, `GuardRailsTest.kt`) that no screen displays. If their source is found, it belongs in `references.md` before they come
+> back anywhere.
 
 Within-subject night-to-night variability is of the same
 order as the effect being looked for, before any measurement error is added. Comparing last night to

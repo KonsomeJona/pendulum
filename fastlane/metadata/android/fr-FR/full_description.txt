@@ -1,6 +1,6 @@
 Pendulum vous dit si vos jambes bougent de façon périodique pendant votre sommeil, et à quel point ce rythme est régulier, à partir d'une montre connectée portée à la cheville.
 
-UNE MESURE, PAS UNE INTERPRÉTATION. Pendulum vous donne une vraie mesure : les relevés de l'accéléromètre sont réels, le traitement suit des règles de cotation publiées, et les chiffres veulent dire quelque chose. Sur plusieurs nuits, elle peut vous donner une raison fondée de prendre rendez-vous — ou une raison fondée de ne pas vous inquiéter.
+UNE MESURE, PAS UNE INTERPRÉTATION. Pendulum vous donne une vraie mesure, aux faiblesses mesurées. Les seuils de détection sont propres au projet, et sur des nuits synthétiques 6 % seulement de l'index réel survit. Un chiffre élevé sur plusieurs nuits justifie de montrer ces nuits à un médecin du sommeil ; un chiffre bas ne prouve pas que tout va bien.
 
 Ce qu'elle n'est pas : un dispositif médical, une application de santé officielle, ni un diagnostic. Elle n'a été examinée ni approuvée par aucune autorité de santé, et n'a jamais été validée contre un examen du sommeil. Portez le résultat à un médecin ; n'en tirez aucune décision de traitement, et ne laissez pas un chiffre rassurant vous dissuader de consulter si vous avez des symptômes.
 
