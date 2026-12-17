@@ -189,14 +189,14 @@ discovered until the morning, when there is nothing left to salvage.
 
 ### 2.3 Waking: five states
 
-**One notification at waking, and no figure in it.** When the watch's closure item reaches the
+**One notification when a night ends, and no figure in it.** When the watch's closure item reaches the
 phone, `PendulumListenerService` posts one notification for the night (`Notifications.nightReceived`,
 decided by `MorningNotice.decide`): "The watch has finished recording the night of …", or, for a
 night the watch closed when it came back up rather than through a stop condition, a distinct wording that
 says the recording ended without a normal stop. Tapping it opens that night's screen. It is posted
 once per night — the decision tests the state the phone had stored before the item, so a closure
 received twice is announced once — and not for a closure more than 24 h old, which is what a
-reinstalled phone receives again. It has its own channel, at default importance, separate from the
+reinstalled phone receives again, nor for a night that ended before the last "erase everything". It has its own channel, at default importance, separate from the
 evening one.
 
 It is posted at the closure, before the analysis has run, and it says nothing about the result:

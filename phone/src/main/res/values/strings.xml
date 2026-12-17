@@ -293,10 +293,10 @@
       exists since 2026-12-18. If either is removed, these strings change in the same commit.
     -->
     <string name="onboarding_notif_allowed">Notifications allowed</string>
-    <string name="onboarding_notif_granted">Allowed. On this phone, Pendulum posts at most two notifications a night: in the evening, when the watch asks for the evening form and cannot open it by itself; and in the morning, once the watch has finished recording. Neither carries a result.</string>
-    <string name="onboarding_notif_denied">Refused. If the watch asks for the evening form and cannot open it on this phone by itself, nothing will tell you so, and nothing will tell you in the morning that the night has arrived. The measurement itself is unaffected, and this can be changed at any time in the system settings.</string>
+    <string name="onboarding_notif_granted">Allowed. On this phone, Pendulum posts at most two notifications a night: in the evening, when the watch asks for the evening form and cannot open it by itself; and when a night ends, once the watch has finished recording. Neither carries a result.</string>
+    <string name="onboarding_notif_denied">Refused. If the watch asks for the evening form and cannot open it on this phone by itself, nothing will tell you so, and nothing will tell you when a night has arrived. The measurement itself is unaffected, and this can be changed at any time in the system settings.</string>
 
-    <string name="onboarding_notif_reason">Pendulum posts two kinds of notification. In the evening, when the watch asks for the evening form and cannot open it on this phone by itself. In the morning, once per night, when the watch has finished recording: it opens that night, and carries no result.</string>
+    <string name="onboarding_notif_reason">Pendulum posts two kinds of notification. In the evening, when the watch asks for the evening form and cannot open it on this phone by itself. When a night ends, once per night, when the watch has finished recording: it opens that night, and carries no result.</string>
     <!--
       **No caller**: step 4 of onboarding took this content over, by showing it.
 
@@ -1183,7 +1183,7 @@
     <string name="waking_notification">The watch has finished recording the night of %1$s. Tap to see what was received.</string>
     <string name="waking_notification_crash">The recording of the night of %1$s ended without a normal stop: the watch restarted or the recorder was closed. Tap to see what was received.</string>
     <string name="waking_channel_name">End of the night</string>
-    <string name="waking_channel_description">One per night, in the morning, when the watch has finished recording. It carries no result.</string>
+    <string name="waking_channel_description">One per night, when a night ends and the watch has finished recording. It carries no result.</string>
 
     <!--
       The three analysis steps. They are carried by the `enum AnalysisStep`, which associates each
