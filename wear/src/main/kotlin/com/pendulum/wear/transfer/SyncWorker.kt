@@ -42,15 +42,9 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         val store = SessionStore(ctx)
         val finalizeHex = inputData.getString(KEY_FINALIZE_SESSION)
 
-        // The close is not held to the energy rule below (revue lot refonte, constat 2B): it is
-        // one small `putDataItem`, and while it waited for the battery a crashed night stayed
-        // OPEN on both sides, the phone's included.
-        if (finalizeHex == null && !charging && pct < 30) {
-            // Retry rather than fail: the catch-up is never urgent, and it will take place on the
-            // morning charger in any case.
-            return@withContext Result.retry()
-        }
-
+        // The close is not held to the energy rule (revue lot refonte, constat 2B): it is one
+        // small `putDataItem`, and while it waited for the battery a crashed night stayed OPEN on
+        // both sides, the phone's included.
         if (finalizeHex != null) {
             // The close runs under its own unique work (see `uniqueWork`); the catch-up itself is
             // handed to the shared one rather than run here, so that the close does not run a
@@ -70,16 +64,23 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         // to overwrite the marker of a crashed one, which then stayed OPEN on the phone for
         // good). Their own unique work is the only thing that retries them. KEEP: a close
         // already waiting or running is left as it is; a failed one waits out its backoff.
-        try {
-            val now = System.currentTimeMillis()
-            SessionCustody.sweep(
-                nights = store.nights,
-                dirExists = { store.sessionDir(it).exists() },
-                nowMs = now,
-                resumable = { BootReceiver.resumeAllowed(it, now, isCharging = charging) },
-            ).forEach { enqueue(ctx, it) }
-        } catch (e: Exception) {
-            Log.w(TAG, "could not go over the night states", e)
+        val sweep: () -> Unit = {
+            try {
+                val now = System.currentTimeMillis()
+                SessionCustody.sweep(
+                    nights = store.nights,
+                    dirExists = { store.sessionDir(it).exists() },
+                    nowMs = now,
+                    resumable = { BootReceiver.resumeAllowed(it, now, isCharging = charging) },
+                ).forEach { enqueue(ctx, it) }
+            } catch (e: Exception) {
+                Log.w(TAG, "could not go over the night states", e)
+            }
+        }
+        if (!mayTransfer(charging, pct, sweep)) {
+            // Retry rather than fail: the catch-up is never urgent, and it will take place on the
+            // morning charger in any case.
+            return@withContext Result.retry()
         }
 
         // Listed **before** the marker is read. The service writes only into the directory of
@@ -172,6 +173,19 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         }
 
         const val UNIQUE_NAME = "pendulum-transfer"
+
+        /**
+         * The sweep, then the energy rule: "charger **or** battery above 30 %" holds back the
+         * transfer only (revue lot refonte-2, constat 2). The sweep only enqueues closes, each of
+         * which is one small put; behind the rule, a crashed night stayed OPEN on both sides
+         * until the battery came back.
+         *
+         * @return true when the transfer may go on.
+         */
+        internal fun mayTransfer(charging: Boolean, pct: Int, sweep: () -> Unit): Boolean {
+            sweep()
+            return charging || pct >= 30
+        }
         const val KEY_FINALIZE_SESSION = "finalize_session"
         private const val FINALIZE_PREFIX = "pendulum-finalize-"
 

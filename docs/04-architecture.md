@@ -477,8 +477,11 @@ Rules that hold the design together:
   an instance destroyed during its start opens nothing (`beginNew` reads `destroyed` under the
   lock, as `claimResume` does). The catch-up's `sweep` relaunches every `CLOSING` night and every
   `OPEN` night that no live service writes and no resume will take up: a newer night exists, this
-  process stopped it, or it is the most recent and the resume conditions above refuse it now. A
-  new night no longer overwrites a crashed one.
+  process stopped it, or it is the most recent and the resume conditions above refuse it now. The
+  sweep runs before the catch-up's energy rule (charger or battery above 30 %), which holds back
+  only the transfer. A night past its time with no service behind it is handed over by the
+  watchdog, the one thing still running then: it enqueues the close and stops, where it used to
+  leave the night `OPEN` until the next START. A new night no longer overwrites a crashed one.
 - **A stop never leaves a night to be resumed.** `closeOnStop` retries the move to `CLOSING`. When
   the disk refuses every attempt, the stop's close is kept in memory and the writer let go, under
   the lock, before the close is enqueued: in this process the night is no longer resumed nor taken
