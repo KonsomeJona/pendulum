@@ -1,6 +1,7 @@
 package com.pendulum.wear.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -180,7 +181,13 @@ fun RecordRoute(
         preflight = preflight,
         onStart = onStart,
         onStop = onStop,
-        onRecheck = { refreshKey++ },
+        onRecheck = {
+            // The refusal flags describe the last attempt: asking again is what lifts them.
+            Preflight.clearStartRefusals(
+                context.getSharedPreferences(Preflight.PREFS, Context.MODE_PRIVATE),
+            )
+            refreshKey++
+        },
         onOpenSettings = onOpenSettings,
         onRequestNotifications = {
             notificationsRequest.launch(Manifest.permission.POST_NOTIFICATIONS)

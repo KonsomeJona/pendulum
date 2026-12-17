@@ -38,6 +38,10 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
 
+        // The message of the FGS_REFUSED blocker says "restart the watch": a restart has to lift
+        // it. If the resume below is refused again, the service records it again.
+        Preflight.clearStartRefusals(context.getSharedPreferences(Preflight.PREFS, Context.MODE_PRIVATE))
+
         val marker = SessionStore(context).readMarker()
         if (marker == null) {
             // Nothing in progress: the catch-up is kicked off anyway, an unacknowledged remainder
