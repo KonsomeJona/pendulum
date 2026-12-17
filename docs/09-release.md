@@ -102,8 +102,9 @@ strong one, and a strap moved by one hole moves the index by more than most thin
 measure.
 
 Nothing aggregate appears before **three eligible nights**. That is not a loading state and there is
-no way to override it: in confirmed patients the clinical threshold is exceeded on only about a third
-of individual nights, so a single night carries no information about a trend.
+no way to override it: in untreated patients measured in a sleep laboratory, the hourly count varies
+by 43.2 % on average from one night to the next (Skeba et al. 2016), so a single night carries no
+information about a trend.
 
 ---
 

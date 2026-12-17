@@ -8,9 +8,8 @@
 The design problem in Pendulum is not decorative. It is this: **display an uncertain measurement without
 letting it read as a diagnosis.**
 
-The dominant source of uncertainty is not the sensor. It is night-to-night variability. In confirmed
-RLS patients the 15/h threshold is exceeded on only about **34 %** of individual nights, and
-night-to-night variation of the hourly count is **43.2 % ± 37.1** (Skeba et al. 2016). A single night
+The dominant source of uncertainty is not the sensor. It is night-to-night variability: in untreated
+RLS patients, night-to-night variation of the hourly count is **43.2 % ± 37.1** (Skeba et al. 2016). A single night
 carries no information about the person; it carries information about that night. An interface that
 shows one large number and adds a caution underneath has already lost, because the number is read and
 the caution is not.
@@ -300,11 +299,11 @@ No plot. No median. No category. One full-width card.
 
   Pendulum does not compute a result before three nights.
 
-  On a single night the number of movements varies enormously from
-  one night to the next, including in people whose disorder is
-  confirmed: the threshold of 15 movements per hour is exceeded on
-  only about one night in three. A result shown now would mislead
-  you, in one direction or the other.
+  The number of movements varies considerably from one night to
+  the next, including in people whose disorder is confirmed: in one
+  study, the hourly count of the same person varied by 43% on
+  average between nights. A result shown now would mislead you,
+  one way or the other.
 
   Record one more night.
 

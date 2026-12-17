@@ -1149,7 +1149,7 @@
     -->
     <string name="trend_nights_counter">%1$d nights out of %2$d</string>
     <string name="trend_refusal_title">Pendulum computes no result before three nights.</string>
-    <string name="trend_refusal_body">The number of movements varies considerably from one night to the next, including in people whose disorder is confirmed: the threshold of 15 movements per hour is passed on about one night in three. A result shown now would mislead you, one way or the other.</string>
+    <string name="trend_refusal_body">The number of movements varies considerably from one night to the next, including in people whose disorder is confirmed: in one study, the hourly count of the same person varied by 43 percent on average between nights. A result shown now would mislead you, one way or the other.</string>
     <string name="trend_refusal_action">Record one more night.</string>
     <string name="trend_refusal_list">Nights recorded</string>
 

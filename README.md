@@ -63,8 +63,9 @@ and has not been tested. If you want to read or change the code, start at
 <img src="docs/images/where-to-wear.svg" width="340" alt="Drawing: a watch worn on the front of the shin above the two ankle bones, with the same watch crossed out over the bones themselves; below, the same watch drawn three times with its button in a different position, showing that the orientation of the case is free.">
 
 Nothing aggregate is shown before **three eligible nights**, and there is no way to override that. A
-single night carries no information about a trend: in confirmed patients, the clinical threshold is
-exceeded on only about one night in three.
+single night carries no information about a trend: in untreated restless legs patients measured in a
+sleep laboratory, the hourly count varies by 43.2 % on average from one night to the next (Skeba et
+al., *Sleep Med* 2016).
 
 ## What you need
 
