@@ -85,6 +85,16 @@ class StopConditions(
             if (startMinutes >= stopAtLocalMinutes) cal.add(Calendar.DAY_OF_YEAR, 1)
             return cal.timeInMillis
         }
+
+        /**
+         * The `plannedStopWallMs` of a new night's marker: the nearer of "ten hours of night"
+         * and the cut-off. Here rather than private to `RecordingService`, so that the resume
+         * tests check the value the service writes and not a copy of its formula.
+         */
+        fun plannedStopWallMs(startWallMs: Long, stopAtLocalMinutes: Int, zone: TimeZone): Long = minOf(
+            startWallMs + MAX_DURATION_MS,
+            cutoffWallMs(startWallMs, stopAtLocalMinutes, zone),
+        )
     }
 
     private var chargingSinceMs = 0L

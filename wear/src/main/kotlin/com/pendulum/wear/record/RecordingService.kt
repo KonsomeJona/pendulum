@@ -320,7 +320,7 @@ class RecordingService : Service() {
             SessionMarker(
                 sessionHex = SessionStore.newSessionHex(),
                 startWallMs = now,
-                plannedStopWallMs = plannedStop(now, stopAtMinutes),
+                plannedStopWallMs = StopConditions.plannedStopWallMs(now, stopAtMinutes, TimeZone.getDefault()),
                 lastChunkIndex = -1,
                 modeFlags = m.modeFlags,
                 nominalRateHz = m.rateHz,
@@ -915,11 +915,6 @@ class RecordingService : Service() {
 
     private fun stopAtLocalMinutes(): Int = prefs().getInt("stop_at_minutes", 10 * 60)
 
-    /** The nearer of "ten hours of night" and the local cut-off time. */
-    private fun plannedStop(nowMs: Long, stopAtMinutes: Int): Long = minOf(
-        nowMs + StopConditions.MAX_DURATION_MS,
-        StopConditions.cutoffWallMs(nowMs, stopAtMinutes, TimeZone.getDefault()),
-    )
 
     private fun formatElapsed(ms: Long): String {
         val minutes = ms / 60_000

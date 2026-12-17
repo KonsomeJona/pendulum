@@ -15,23 +15,20 @@ import java.util.TimeZone
 class BootResumeTest {
 
     private companion object {
-        const val HOUR = 3_600_000L
         val PARIS: ZoneId = ZoneId.of("Europe/Paris")
 
         fun paris(d: Int, h: Int, mi: Int): Long =
             ZonedDateTime.of(2026, 12, d, h, mi, 0, 0, PARIS).toInstant().toEpochMilli()
     }
 
-    /** Started at 22:00 with the 10:00 cut-off, the marker built the way `RecordingService`
-     *  builds it: the nearer of ten hours and the next 10:00. */
+    /** Started at 22:00 with the 10:00 cut-off, the planned stop computed by the code
+     *  `RecordingService` calls (revue lot 1, constat 11), not by a copy of its formula. The
+     *  expected instants below are written out: 22:00 + 10 h = 08:00 the next morning. */
     private val start = paris(16, 22, 0)
     private val evening = SessionMarker(
         sessionHex = "aa",
         startWallMs = start,
-        plannedStopWallMs = minOf(
-            start + 10 * HOUR,
-            StopConditions.cutoffWallMs(start, 600, TimeZone.getTimeZone(PARIS)),
-        ),
+        plannedStopWallMs = StopConditions.plannedStopWallMs(start, 600, TimeZone.getTimeZone(PARIS)),
         lastChunkIndex = 3,
         modeFlags = 0,
         nominalRateHz = 50,
@@ -57,5 +54,14 @@ class BootResumeTest {
     @DisplayName("a reboot on the charger does not resume")
     fun `reboot on the charger`() {
         assertThat(BootReceiver.resumeAllowed(evening, paris(16, 23, 30), isCharging = true)).isFalse()
+    }
+
+    @Test
+    @DisplayName("the planned stop is the nearer of ten hours and the cut-off")
+    fun `planned stop`() {
+        assertThat(evening.plannedStopWallMs).isEqualTo(paris(17, 8, 0))
+        // Started at 02:00: 10:00 comes before 12:00.
+        assertThat(StopConditions.plannedStopWallMs(paris(17, 2, 0), 600, TimeZone.getTimeZone(PARIS)))
+            .isEqualTo(paris(17, 10, 0))
     }
 }
