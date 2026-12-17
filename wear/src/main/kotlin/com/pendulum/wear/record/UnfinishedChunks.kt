@@ -67,7 +67,20 @@ object UnfinishedChunks {
             // A catch-up runs on every acknowledgement, night included, and used to read and
             // CRC-check up to the whole backlog (200 MB) twice over each time.
             if (endsWithEndMarker(f)) continue
-            val bytes = readAll(f)
+            // A chunk can vanish between the listing and the read: an acknowledgement from the
+            // phone (`applyAck`) deletes it, without the lock, while a resume settles the
+            // directory. Gone is fine — the phone has it — and must not take the others down,
+            // nor crash the recording thread the resume runs on (revue lot 1b, constat 5). Any
+            // other read failure leaves that chunk unsealed for the next pass.
+            val bytes = try {
+                readAll(f)
+            } catch (e: Exception) {
+                if (f.exists()) {
+                    Log.w(TAG, "could not read ${f.name}: left unsealed", e)
+                    failed += idx
+                }
+                continue
+            }
             val repaired = ChunkRepair.seal(bytes)
             when {
                 repaired != null -> {

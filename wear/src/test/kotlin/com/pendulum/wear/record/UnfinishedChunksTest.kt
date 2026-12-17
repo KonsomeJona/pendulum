@@ -152,4 +152,30 @@ class UnfinishedChunksTest {
         assertThat(settled.sealed).containsExactly(5)
         assertThat(readWhole).containsExactly("00005.pendulum")
     }
+
+    @Test
+    @DisplayName("a chunk deleted by an acknowledgement between the listing and the read is skipped, the others settled (revue lot 1b, constat 5)")
+    fun `a chunk deleted under the settle`() {
+        val gone = chunk(0, blocks = 4, finish = false, cutBytes = 200)
+        val cut = chunk(1, blocks = 4, finish = false, cutBytes = 200)
+
+        // `applyAck` deletes chunk 0 after `listFiles` and before `readAll`.
+        val settled = UnfinishedChunks.settle(
+            dir,
+            readAll = { f ->
+                if (f.name == gone.name) {
+                    f.delete()
+                    throw java.io.FileNotFoundException(f.path)
+                }
+                f.readBytes()
+            },
+            rename = { from, to -> from.renameTo(to) },
+        )
+
+        assertThat(gone).doesNotExist()
+        assertThat(settled.sealed).containsExactly(1)
+        assertThat(settled.discarded).isEmpty()
+        assertThat(settled.failed).isEmpty()
+        assertThat(scan(cut).complete).isTrue()
+    }
 }
