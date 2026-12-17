@@ -404,20 +404,36 @@ object DataLayerTransfer {
     // --- settings ---
 
     /**
-     * The settings the phone put under [WirePaths.SETTINGS], or null when there are none or they
-     * cannot be read (a stop time out of bounds included: the watch then keeps its last value).
+     * The settings the phone connected now put under [WirePaths.SETTINGS], or null when there are
+     * none, no phone is connected, or they cannot be read (a stop time out of bounds included: the
+     * watch then keeps its last value).
+     *
+     * The path is read on every node, and the store can still hold the item a phone the watch was
+     * paired to before put (revue lot refonte-2, constat 7): the first item found could be that
+     * one, and it was then written over the listener's value at every start. See [pickSettings].
      */
     fun readSettings(ctx: Context): WatchSettings? {
+        val connected = await(Wearable.getNodeClient(ctx).connectedNodes).map { it.id }.toSet()
         val buffer = await(client(ctx).getDataItems(uri(WirePaths.SETTINGS), DataClient.FILTER_LITERAL))
-        try {
-            val data = buffer.firstOrNull()?.data ?: return null
-            return runCatching { WatchSettings.decode(data) }
-                .onFailure { Log.w(TAG, "unreadable watch settings", it) }
-                .getOrNull()
+        val data = try {
+            pickSettings(buffer.map { it.uri.host to it.data }, connected)
         } finally {
             buffer.release()
         }
+        return data?.let { bytes ->
+            runCatching { WatchSettings.decode(bytes) }
+                .onFailure { Log.w(TAG, "unreadable watch settings", it) }
+                .getOrNull()
+        }
     }
+
+    /**
+     * The settings item of a connected node, among (node, payload) pairs. None when no phone is
+     * connected: the value the listener kept stands, and a read of the item of an absent phone
+     * could only be the older one.
+     */
+    internal fun pickSettings(items: List<Pair<String?, ByteArray?>>, connected: Set<String>): ByteArray? =
+        items.firstOrNull { it.first in connected && it.second != null }?.second
 
     // --- evening context ---
 

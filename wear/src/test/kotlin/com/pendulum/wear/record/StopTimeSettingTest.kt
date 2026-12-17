@@ -11,8 +11,8 @@ import java.util.concurrent.TimeUnit
 /**
  * The stop time a new night starts with, as `RecordingService` resolves it: the read of the
  * phone's setting and what the watch keeps of it (revue lot refonte, constats 1 and 10, and
- * "StopConditionsTest ne teste pas stopAtLocalMinutes"). The bench's key depends on the build:
- * `DebugBenchKeyTest`, `ReleaseBenchKeyTest`.
+ * "StopConditionsTest ne teste pas stopAtLocalMinutes"; revue lot refonte-2, constat 7). The
+ * bench's key depends on the build: `DebugBenchKeyTest`, `ReleaseBenchKeyTest`.
  */
 class StopTimeSettingTest {
 
@@ -75,6 +75,21 @@ class StopTimeSettingTest {
         StopTimeSetting.received(2000, store)
         assertThat(store.map[StopTimeSetting.KEY_FROM_PHONE]).isEqualTo(480)
         StopTimeSetting.received(420, store)
+        assertThat(store.map[StopTimeSetting.KEY_FROM_PHONE]).isEqualTo(420)
+    }
+
+    @Test
+    @DisplayName("a value the listener receives while the start's read is under way is not overwritten by that read (revue lot refonte-2, constat 7)")
+    fun `the listener's value is newer than the read`() {
+        store.map[StopTimeSetting.KEY_FROM_PHONE] = 480
+
+        // The read began before the phone put 07:00, and answers with the item it had: 07:30.
+        val minutes = resolve {
+            StopTimeSetting.received(420, store)
+            450
+        }
+
+        assertThat(minutes).isEqualTo(420)
         assertThat(store.map[StopTimeSetting.KEY_FROM_PHONE]).isEqualTo(420)
     }
 

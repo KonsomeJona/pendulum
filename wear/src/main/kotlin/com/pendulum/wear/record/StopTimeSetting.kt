@@ -27,6 +27,13 @@ import java.util.concurrent.TimeoutException
  *    application was installed or reinstalled. A read that answers late is still kept, for the
  *    next night.
  *
+ * The read never replaces a value the listener received after the read began (revue lot
+ * refonte-2, constat 7): the store it reads can answer with the item as it was a moment before,
+ * and that older value used to be written over the listener's at every start. Each value the
+ * listener keeps bumps a counter, [KEY_RECEIVED_COUNT]; the read keeps its answer only if the
+ * counter has not moved since it began. And it reads only the item of the phone connected now
+ * (`DataLayerTransfer.readSettings`), not that of a phone the watch was paired to before.
+ *
  * ### What is kept
  *
  * Only a value within [StopTime] (05:00–12:00 by quarters of an hour), the bounds the phone
@@ -44,6 +51,9 @@ object StopTimeSetting {
 
     /** The phone's last valid value, in the watch's preferences. */
     const val KEY_FROM_PHONE = "stop_at_minutes"
+
+    /** How many values the listener has kept: see [resolve]. */
+    const val KEY_RECEIVED_COUNT = "stop_at_received_count"
 
     /** The bench's lever (`tools/banc`, `heureButoir -e minutes 1439`): any time of day, debug build only. */
     const val KEY_BENCH = "bench_stop_at_minutes"
@@ -75,19 +85,41 @@ object StopTimeSetting {
         }
     }
 
-    /** A value from the phone (the listener, or the read): kept when it is within [StopTime]. */
+    /** A value from the listener: kept when it is within [StopTime], and counted. */
     fun received(minutes: Int?, store: Store) {
-        if (minutes == null) return
-        if (StopTime.isValid(minutes)) {
-            store.put(KEY_FROM_PHONE, minutes)
-        } else {
-            Log.w(TAG, "stop time from the phone out of bounds, ignored: $minutes")
+        synchronized(this) {
+            if (keep(minutes, store)) store.put(KEY_RECEIVED_COUNT, (store.get(KEY_RECEIVED_COUNT) ?: 0) + 1)
         }
     }
 
     /**
+     * A value from the read a start made: kept as [received] keeps it, unless the listener has
+     * kept another since the read began ([countAtAsk]), which is then the newer of the two.
+     */
+    private fun readAnswered(minutes: Int?, store: Store, countAtAsk: Int) {
+        synchronized(this) {
+            if ((store.get(KEY_RECEIVED_COUNT) ?: 0) != countAtAsk) {
+                if (minutes != null) Log.i(TAG, "read answered $minutes after the listener kept a newer value: ignored")
+                return
+            }
+            keep(minutes, store)
+        }
+    }
+
+    private fun keep(minutes: Int?, store: Store): Boolean {
+        if (minutes == null) return false
+        if (!StopTime.isValid(minutes)) {
+            Log.w(TAG, "stop time from the phone out of bounds, ignored: $minutes")
+            return false
+        }
+        store.put(KEY_FROM_PHONE, minutes)
+        return true
+    }
+
+    /**
      * The stop time for a night starting now. [read] runs on [executor] and is waited for at most
-     * [timeoutS] seconds; whatever it brings, now or later, goes through [received].
+     * [timeoutS] seconds; whatever it brings, now or later, is kept unless the listener has kept a
+     * value since the read began.
      *
      * @param benchKey whether [KEY_BENCH] is read: [Bench.STOP_TIME_KEY], false in a release build.
      */
@@ -98,8 +130,9 @@ object StopTimeSetting {
         timeoutS: Long = READ_TIMEOUT_S,
         benchKey: Boolean = Bench.STOP_TIME_KEY,
     ): Int {
+        val countAtAsk = synchronized(this) { store.get(KEY_RECEIVED_COUNT) ?: 0 }
         try {
-            executor.submit(Callable { received(read(), store) }).get(timeoutS, TimeUnit.SECONDS)
+            executor.submit(Callable { readAnswered(read(), store, countAtAsk) }).get(timeoutS, TimeUnit.SECONDS)
         } catch (e: TimeoutException) {
             Log.w(TAG, "phone settings not read within ${timeoutS}s, last value kept")
         } catch (e: Exception) {
