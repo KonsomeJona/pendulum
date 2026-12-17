@@ -13,7 +13,7 @@ android {
         // and the same signature**: `applicationId` is therefore shared with the `phone` module,
         // only the `namespace` differs. Direct consequence: no relative class name (`.Xxx`) in the
         // manifest any more, since relative names resolve against `applicationId`.
-        applicationId = "com.pendulum"
+        applicationId = "me.takohi.pendulum"
         minSdk = 33
         targetSdk = 35
         // See the root `build.gradle.kts`: a single definition for both applications, injected

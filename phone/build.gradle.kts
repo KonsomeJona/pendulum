@@ -16,7 +16,7 @@ android {
         // without the slightest error message. Only the `namespace` differs.
         // Consequence: no more relative names (`.Xxx`) in the manifest, since a relative name
         // resolves against `applicationId` and not against `namespace`.
-        applicationId = "com.pendulum"
+        applicationId = "me.takohi.pendulum"
         minSdk = 30
         targetSdk = 36
         // Injected by the publication workflow from the Git tag, development default otherwise.

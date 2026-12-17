@@ -648,8 +648,8 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
     val health: StateFlow<HealthState?> = _health
 
     /** Last result of an attempt to open the store on the watch, consumed once. */
-    private val _installation = MutableStateFlow<Boolean?>(null)
-    val installation: StateFlow<Boolean?> = _installation
+    private val _installation = MutableStateFlow<WatchPairing.InstallOutcome?>(null)
+    val installation: StateFlow<WatchPairing.InstallOutcome?> = _installation
 
     /**
      * The step is written on **leaving** the page, and never on entering it: a step begun and then
