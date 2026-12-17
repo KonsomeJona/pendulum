@@ -55,8 +55,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             // point and runs on, so two catch-ups can push, apply acknowledgements and delete in
             // the same directories at once (revue lot 1b, constat 8). What protects the files
             // is `SessionCustody`'s lock, and only around sealing (`settle`), the one step that
-            // rewrites a chunk. Pushes and deletions are not under it: a push that loses its
-            // file to the other catch-up throws, and this worker answers `retry()` below.
+            // rewrites a chunk. Pushes and deletions are not under it (see the push below).
             val outcome = finalizeCrashedSession(ctx, store, finalizeHex)
             enqueue(ctx)
             return@withContext finalizeResult(outcome)
@@ -110,6 +109,8 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                 if (hex != activeHex) dir.deleteRecursively()
                 continue
             }
+            // Two catch-ups can run at once (see the close branch above): a push that loses its
+            // file to the other one's deletion throws, and this worker answers `retry()`.
             try {
                 DataLayerTransfer.pushChunks(ctx, hex, dir, urgentLast = true)
             } catch (e: Exception) {
