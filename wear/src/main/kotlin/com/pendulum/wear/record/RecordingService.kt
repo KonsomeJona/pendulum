@@ -358,11 +358,16 @@ class RecordingService : Service() {
 
         if (destroyed) {
             // `onDestroy` came in while this start was claiming the session: nothing is opened
-            // and no sensor started. The marker stays; the resume or the crash close takes it.
+            // and no sensor started. A resumed night keeps its marker, for the next resume or the
+            // crash close; a new one takes its marker with it (revue lot 1c, constat 4).
             Log.i(TAG, "start abandoned: the service was destroyed meanwhile")
             src.stop()
             source = null
-            SessionCustody.detach(current.sessionHex)
+            if (resume) {
+                SessionCustody.detach(current.sessionHex)
+            } else {
+                SessionCustody.abandonNew(current.sessionHex, sessionStore::readMarker, sessionStore::clearActive)
+            }
             return
         }
 

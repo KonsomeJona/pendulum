@@ -64,6 +64,19 @@ object SessionCustody {
     }
 
     /**
+     * A new night abandoned before it opened anything (revue lot 1c, constat 4): `onDestroy` came
+     * in during its start. Its marker names a session the phone has never seen; left there, the
+     * next boot resumed a recording the user never got, or announced a night of zero chunks as
+     * CRASH. Cleared under the lock, and only if it is still this night's. A **resume** abandoned
+     * the same way keeps its marker: that night exists, and the resume or the crash close takes
+     * it.
+     */
+    fun abandonNew(hex: String, readMarker: () -> SessionMarker?, clearActive: () -> Unit) {
+        locked { if (readMarker()?.sessionHex == hex) clearActive() }
+        detach(hex)
+    }
+
+    /**
      * A crash close decided under the lock but not yet announced to the phone: the session's
      * marker as it was, the total sealed, and the end of the night, fixed when the close is
      * decided — not at each attempt, which gave two announcements of one night two different ends

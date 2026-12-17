@@ -292,4 +292,27 @@ class SessionCustodyTest {
         assertThat(retry).isEqualTo(SessionCustody.CrashClose.CLOSED)
         assertThat(announcedEnd).containsExactly(10_000L)
     }
+
+    @Test
+    @DisplayName("a new night abandoned on destroy takes its marker with it (revue lot 1c, constat 4)")
+    fun `abandoned new night`() {
+        val fresh = crashed.copy(sessionHex = "bb", lastChunkIndex = -1)
+        val marker = Marker(null)
+        SessionCustody.beginNew(fresh, marker::begin)
+
+        SessionCustody.abandonNew("bb", marker::read, marker::clear)
+
+        assertThat(marker.m).isNull()
+        assertThat(SessionCustody.writerHex).isNull()
+    }
+
+    @Test
+    @DisplayName("abandoning a new night never clears another session's marker (revue lot 1c, constat 4)")
+    fun `abandon leaves another marker alone`() {
+        val marker = Marker(crashed)
+
+        SessionCustody.abandonNew("bb", marker::read, marker::clear)
+
+        assertThat(marker.m).isEqualTo(crashed)
+    }
 }
