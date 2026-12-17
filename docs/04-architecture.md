@@ -287,7 +287,7 @@ PREFLIGHT ─── blocking ──▶ IDLE + error screen
 STARTING
  │  startForeground(id, notif, FOREGROUND_SERVICE_TYPE_HEALTH)   ← BEFORE everything else
  │  SensorStrategy.decide(sensor) → mode
- │  SessionStore.begin(uuid, …) → active_session.json (fsync)
+ │  SessionCustody.beginNew → nights/<hex>.json = OPEN (fsync, see §2.8)
  │  ChunkPublisher.putSession(state = OPEN, urgent)
  │  registerListener(pipeline, sensor, 20 000 µs, latencyUs)
  │  if (mode.needsWakeLock) acquire(PARTIAL_WAKE_LOCK, "pendulum:rec")   ← no timeout
@@ -304,9 +304,10 @@ RECORDING ◀──────────────────────�
  ▼
 FINALIZING
  │  unregisterListener; last block written; ChunkStore.close(); fsync
- │  final sidecar.json; ChunkPublisher.putSession(CLOSED, totalChunks, stopReason, urgent)
+ │  final sidecar.json; nights/<hex>.json = CLOSING (total, end, stopReason)
+ │  putSession(CLOSED, totalChunks, stopReason, urgent) → nights/<hex>.json = CLOSED
  │  SyncCoordinator.push(force = true)   ← every remaining chunk, urgent
- │  releaseWakeLock; SessionStore.clearActive()
+ │  releaseWakeLock
  │  WorkManager.enqueueUniqueWork("pendulum-transfer", TransferWorker)
  ▼
 stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()  →  IDLE
@@ -379,13 +380,14 @@ does not exist, so neither does its verdict.
 
 ### 2.7 Recovery after reboot or crash
 
-`active_session.json` is written atomically (`tmp` + `rename`) and holds
-`{uuid, startWallMs, plannedStopWallMs, lastChunkIndex, modeFlags, nominalRateHz}`.
+Each night has its own state file, `nights/<hex>.json`, written atomically and durably (§2.8). It
+holds `{uuid, startWallMs, plannedStopWallMs, lastChunkIndex, modeFlags, nominalRateHz, zoneId,
+stopAtLocalMinutes, state}`. The night a resume takes up is the most recent `OPEN` one.
 
 `BootReceiver` listens for `BOOT_COMPLETED` and `ACTION_MY_PACKAGE_REPLACED`. **Resume only if:**
 
 ```
-marker present
+an OPEN night present
 && now < startWallMs + 14 h
 && now < plannedStopWallMs
 && local time < stopAtLocalTime
@@ -428,6 +430,65 @@ storage, which is more exposed and more complex, for an uncertain gain. How long
 actually takes to resume is a measurement to make. If the answer is "not before morning", then the
 clean shutdown on low battery (condition 2) becomes the principal protection against losing a
 night.
+
+### 2.8 Night states, and who may change them
+
+A night is a file, `nights/<hex>.json`, outside `chunks/` so that neither the catch-up's purge of an
+emptied directory nor the erasure's deletion takes it. Until December 2026 a single
+`active_session.json` stood for "the" night, with a second file per crash close
+(`pending_crash_closes/`) and process-wide flags (`RecordingService.isRunning`,
+`SessionCustody.writerHex`) shared by every instance of the service and every thread. Four rounds
+of fixes left the same family of defects open: the writer compared by night rather than by
+instance, an erasure deciding on a state read before the lock, a new night overwriting the marker
+of a crashed one that nothing then closed, and failures to write or delete that were reported as
+done. The per-night state replaces all of it.
+
+```
+           beginNew                beginClose (service) / closeCrashed (no writer)
+  (none) ──────────▶ OPEN ───────────────────────────────────────────────▶ CLOSING
+                       │  ▲ claimResume                                       │ announceClose
+                       │  └─────────┘                                         ▼
+                       │                                                    CLOSED
+                       └──── disown, any state, night started before T ───▶ ERASED
+```
+
+| State | Meaning | Written by (always under the `SessionCustody` lock, after re-reading the file) |
+|---|---|---|
+| `OPEN` | recorded, or waiting for a resume or a crash close | `beginNew` (new night), `claimResume` and `update` (the service's chunk index and mode, only while `OPEN` and only by its writer) |
+| `CLOSING` | close decided: total, end and `stopReason` fixed in the file | `beginClose` (the service's stop), `closeCrashed` (a night with no writer) |
+| `CLOSED` | the CLOSED header has been put | `announceClose`, only if the file still says `CLOSING` |
+| `ERASED` | the phone erased it: never resumed, never announced | `disownSessions`, whatever the state before |
+
+Rules that hold the design together:
+
+- **The writer is a pair (night, instance token)**, in memory. A token means nothing once its
+  process is gone, and a process that starts has no writer. `detach` is a compare-and-set on the
+  pair, so an instance being destroyed cannot let go of the claim of the instance that resumed the
+  same night after it. A claim replaces the previous one (there is one service), except from an
+  instance already destroyed: `claimResume` reads `destroyed` under the lock and gives up.
+- **Only the most recent `OPEN` night can be resumed.** `beginNew` returns the other `OPEN` nights
+  and the service enqueues their crash close; the catch-up's `sweep` relaunches every `CLOSING`
+  night and every `OPEN` night left behind. A new night no longer overwrites a crashed one.
+- **Every transition re-reads the file under the lock and throws when the write does not reach
+  the disk** (`tmp` + `fsync` + `rename` + `fsync` of the directory). A read that fails with an
+  I/O error throws too; a file that reads but does not parse is set aside as `.unreadable`, never
+  deleted. A close whose `CLOSED` cannot be written answers `FAILED`, and WorkManager retries it
+  with its backoff.
+- **The erasure decides each night under the lock**, from the file and the in-memory writer at
+  that moment. A night with a live writer gets the tombstone file in its directory (the service is
+  stopped and its later chunks discarded); every dated night gets `ERASED`.
+- **Announcements are made outside the lock** (a `putDataItem` can wait 60 s on GMS). The
+  tombstone is re-read just before and just after the put, and an item put while the erasure
+  landed is withdrawn. The window that leaves — the phone receiving the item before it is
+  withdrawn — is closed on the phone: it refuses a session header whose night started before its
+  own last erasure (`ErasureGuard`).
+- `CLOSED` and `ERASED` files are kept thirty days after their directory is gone, so that an
+  announcement still under way finds the tombstone, then removed by the catch-up.
+
+**Migration.** The first `SessionStore` built after the update moves `active_session.json` to an
+`OPEN` night and each `pending_crash_closes/<hex>.json` to a `CLOSING` one (a pending close wins
+over the marker of the same night), writing the new file before deleting the old one, so that a
+kill in between only repeats the step.
 
 ---
 

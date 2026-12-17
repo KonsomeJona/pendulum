@@ -205,7 +205,7 @@ class RecordingService : Service() {
         }
         releaseWakeLock()
         running.compareAndSet(token, null)
-        SessionCustody.detach(marker?.sessionHex)
+        SessionCustody.detach(marker?.sessionHex, token)
     }
 
     /**
@@ -329,16 +329,18 @@ class RecordingService : Service() {
             // writer and leaves the night alone, or has already closed it and we stop here.
             val resumed = SessionCustody.claimResume(
                 hex = existing.sessionHex,
+                token = token,
                 dir = sessionStore.sessionDir(existing.sessionHex),
-                readMarker = sessionStore::readMarker,
-                closing = sessionStore::isClosePending,
-                begin = sessionStore::begin,
+                nights = sessionStore.nights,
+                giveUp = { destroyed },
             ) { it.copy(modeFlags = m.modeFlags, nominalRateHz = m.rateHz) }
             if (resumed == null) {
-                Log.i(TAG, "resume abandoned: ${existing.sessionHex} was closed as CRASH meanwhile")
+                Log.i(TAG, "resume abandoned: ${existing.sessionHex} is no longer open, or this instance was destroyed")
                 src.stop()
                 source = null
-                stopSelfClean()
+                // A destroyed instance does not stop the service: by now `stopSelf` would stop
+                // the next instance, the one that may have taken the night.
+                if (!destroyed) stopSelfClean()
                 return
             }
             val settled = resumed.settled
@@ -351,7 +353,7 @@ class RecordingService : Service() {
             }
             resumed.marker
         } else {
-            SessionMarker(
+            val fresh = SessionMarker(
                 sessionHex = SessionStore.newSessionHex(),
                 startWallMs = now,
                 plannedStopWallMs = StopConditions.plannedStopWallMs(now, stopAtMinutes, TimeZone.getDefault()),
@@ -360,7 +362,20 @@ class RecordingService : Service() {
                 nominalRateHz = m.rateHz,
                 zoneId = SessionStore.currentZoneId(),
                 stopAtLocalMinutes = stopAtMinutes,
-            ).also { SessionCustody.beginNew(it, sessionStore::begin) }
+            )
+            val left = try {
+                SessionCustody.beginNew(fresh, token, sessionStore.nights)
+            } catch (e: Exception) {
+                // No state on disk, no night: a recording nothing could resume or close.
+                Log.e(TAG, "the new night could not be written down", e)
+                src.stop()
+                source = null
+                stopSelfClean()
+                return
+            }
+            // Nights a dead service left OPEN: closed as CRASH, no longer overwritten.
+            left.forEach { SyncWorker.enqueue(this, it) }
+            fresh
         }
         marker = current
 
@@ -372,9 +387,9 @@ class RecordingService : Service() {
             src.stop()
             source = null
             if (resume) {
-                SessionCustody.detach(current.sessionHex)
+                SessionCustody.detach(current.sessionHex, token)
             } else {
-                SessionCustody.abandonNew(current.sessionHex, sessionStore::readMarker, sessionStore::clearActive)
+                SessionCustody.abandonNew(current.sessionHex, token, sessionStore.nights)
             }
             return
         }
@@ -445,7 +460,7 @@ class RecordingService : Service() {
 
     private fun stopSelfClean() {
         running.compareAndSet(token, null)
-        SessionCustody.detach(marker?.sessionHex)
+        SessionCustody.detach(marker?.sessionHex, token)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -662,13 +677,13 @@ class RecordingService : Service() {
         src.start(next, handler, sink)
 
         marker = marker?.copy(modeFlags = next.modeFlags, nominalRateHz = next.rateHz)
-        sessionStore.updateMode(next.modeFlags, next.rateHz)
+        updateNight { it.copy(modeFlags = next.modeFlags, nominalRateHz = next.rateHz) }
     }
 
     private fun onChunkClosed(idx: Int) {
         closedChunks++
         lastClosedIdx = idx
-        sessionStore.updateLastChunkIndex(idx)
+        updateNight { it.copy(lastChunkIndex = idx) }
         marker = marker?.copy(lastChunkIndex = idx)
         writeSidecar(null, null)
         // One burst every three closed chunks, that is, a quarter of an hour. Going to one burst
@@ -676,6 +691,21 @@ class RecordingService : Service() {
         // transmission time — but as long as the battery budget is not measured, we keep the
         // cautious version.
         if (closedChunks % DataLayerTransfer.PUSH_EVERY_N_CHUNKS == 0) push(force = false)
+    }
+
+    /**
+     * The night's state on disk, updated under `SessionCustody` and only while it is still OPEN and
+     * this instance's: an erasure's tombstone is never overwritten by the next chunk index. A
+     * failed write is logged — the next chunk writes again — rather than thrown on the recording
+     * thread.
+     */
+    private fun updateNight(change: (SessionMarker) -> SessionMarker) {
+        val hex = marker?.sessionHex ?: return
+        try {
+            SessionCustody.update(hex, token, sessionStore.nights, change)
+        } catch (e: Exception) {
+            Log.w(TAG, "state of night $hex not updated", e)
+        }
     }
 
     /** The push lives on its own thread: it blocks for several seconds and has no reason to
@@ -756,12 +786,33 @@ class RecordingService : Service() {
         writeSidecar(System.currentTimeMillis(), reason)
 
         if (m != null) {
-            val total = lastClosedIdx + 1
+            // OPEN → CLOSING under `SessionCustody`, with what the announcement says fixed now: a
+            // failed announcement is retried by `SyncWorker` from this state, and says the same
+            // thing. Null when the night was erased meanwhile: nothing is announced.
+            val closing = try {
+                SessionCustody.beginClose(
+                    m.sessionHex,
+                    token,
+                    sessionStore.nights,
+                    NightClose(lastClosedIdx + 1, System.currentTimeMillis(), reason),
+                )
+            } catch (e: Exception) {
+                // Still OPEN on disk: closed as CRASH by the catch-up, never resumed after this
+                // STOP (the watchdog is stopped below, and the close is enqueued now).
+                Log.w(TAG, "the close of ${m.sessionHex} could not be written down", e)
+                SyncWorker.enqueue(this, m.sessionHex)
+                null
+            }
             // We wait for the last burst: it is what turns "the watch died at 3 a.m." into "the
             // watch closed at 3 a.m. and sent everything".
             val task = syncExecutor.submit {
+                if (closing != null) {
+                    val outcome = SessionCustody.announceClose(m.sessionHex, sessionStore.nights) { r ->
+                        SyncWorker.announceClose(this, r)
+                    }
+                    if (outcome == SessionCustody.CrashClose.FAILED) SyncWorker.enqueue(this, m.sessionHex)
+                }
                 try {
-                    DataLayerTransfer.closeSession(this, m, System.currentTimeMillis(), total, reason)
                     val dir = sessionStore.sessionDir(m.sessionHex)
                     DataLayerTransfer.pushChunks(this, m.sessionHex, dir, urgentLast = true)
                 } catch (e: Exception) {
@@ -776,7 +827,6 @@ class RecordingService : Service() {
         }
 
         releaseWakeLock()
-        sessionStore.clearActive()
         Watchdog.stop(this)
         SyncWorker.enqueue(this)
 

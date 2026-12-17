@@ -9,7 +9,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.pendulum.format.wire.StopReason
+import com.pendulum.wear.record.NightRecord
 import com.pendulum.wear.record.RecordingService
 import com.pendulum.wear.record.SessionCustody
 import com.pendulum.wear.record.SessionStore
@@ -61,11 +61,20 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             return@withContext finalizeResult(outcome)
         }
 
-        // Every crash close decided and not yet announced is relaunched (revue lot 1c,
-        // constat 5). Its own unique work is the only thing that retries it, and a work
-        // cancelled, purged, or consumed while its file stayed would leave the night OPEN on the
-        // phone for good. KEEP: a close already waiting or running is left as it is.
-        store.pendingCloses.hexes().forEach { enqueue(ctx, it) }
+        // Every close decided and not yet announced is relaunched (revue lot 1c, constat 5), and
+        // every OPEN night a newer one has left behind is closed (revue lot 1d: a new night used
+        // to overwrite the marker of a crashed one, which then stayed OPEN on the phone for
+        // good). Their own unique work is the only thing that retries them. KEEP: a close
+        // already waiting or running is left as it is; a failed one waits out its backoff.
+        try {
+            SessionCustody.sweep(
+                nights = store.nights,
+                dirExists = { store.sessionDir(it).exists() },
+                nowMs = System.currentTimeMillis(),
+            ).forEach { enqueue(ctx, it) }
+        } catch (e: Exception) {
+            Log.w(TAG, "could not go over the night states", e)
+        }
 
         // Listed **before** the marker is read. The service writes only into the directory of
         // the session the marker names, and writes the marker before it creates that directory;
@@ -105,8 +114,9 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             val files = dir.listFiles { f: File -> f.name.endsWith(".pendulum") } ?: emptyArray()
             if (files.isEmpty()) {
                 // Fully acknowledged session: the directory holds nothing but its sidecar any
-                // more, so it is released. This is the quota purge, done as we go.
-                if (hex != activeHex) dir.deleteRecursively()
+                // more, so it is released. This is the quota purge, done as we go. Its state is
+                // outside `chunks/` and stays.
+                if (hex != activeHex && hex != SessionCustody.writerHex) dir.deleteRecursively()
                 continue
             }
             // Two catch-ups can run at once (see the close branch above): a push that loses its
@@ -130,29 +140,31 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
     private fun finalizeCrashedSession(ctx: Context, store: SessionStore, hex: String): SessionCustody.CrashClose =
         // Decided under `SessionCustody`, against the resume: a resume that got there first
         // (the watchdog does not ask BootReceiver) has declared itself the writer, even before
-        // `RecordingService.isRunning` is set; a resume that comes second finds no marker and
-        // stops. The announcement to the phone is made after the lock is released, from a
-        // pending close kept on disk until it has gone through.
+        // `RecordingService.isRunning` is set; a resume that comes second finds the night
+        // CLOSING and stops. The announcement to the phone is made after the lock is released,
+        // from the CLOSING state kept on disk until it has gone through.
         SessionCustody.closeCrashed(
             hex = hex,
             dir = store.sessionDir(hex),
-            readMarker = store::readMarker,
-            serviceRunning = { RecordingService.isRunning },
-            pending = store.pendingCloses,
-            close = { marker, totalChunks, endWallMs ->
-                DataLayerTransfer.closeSession(
-                    ctx = ctx,
-                    marker = marker,
-                    endWallMs = endWallMs,
-                    totalChunks = totalChunks,
-                    reason = StopReason.CRASH,
-                )
-            },
-            clearActive = store::clearActive,
+            nights = store.nights,
+            put = { r -> announceClose(ctx, r) },
         )
 
     companion object {
         private const val TAG = "PendulumSync"
+
+        /** The CLOSED header of a CLOSING night, as its state fixed it. */
+        fun announceClose(ctx: Context, r: NightRecord) {
+            val close = requireNotNull(r.close) { "night ${r.marker.sessionHex} is CLOSING without a close" }
+            DataLayerTransfer.closeSession(
+                ctx = ctx,
+                marker = r.marker,
+                endWallMs = close.endWallMs,
+                totalChunks = close.totalChunks,
+                reason = close.reason,
+            )
+        }
+
         const val UNIQUE_NAME = "pendulum-transfer"
         const val KEY_FINALIZE_SESSION = "finalize_session"
         private const val FINALIZE_PREFIX = "pendulum-finalize-"
@@ -161,8 +173,8 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
          * What the close's unique work answers WorkManager (revue lot 1, constat 5). A close that
          * failed — the seal or the announcement threw — is retried: answering `success()`
          * consumed the KEEP work, the session stayed OPEN on the phone and the marker on the
-         * watch, the very loss the per-session work exists to prevent. The marker is still
-         * there, so the retry has everything it needs.
+         * watch, the very loss the per-session work exists to prevent. The night is still OPEN
+         * or CLOSING on disk, so the retry has everything it needs.
          */
         internal fun finalizeResult(outcome: SessionCustody.CrashClose): Result =
             if (outcome == SessionCustody.CrashClose.FAILED) Result.retry() else Result.success()

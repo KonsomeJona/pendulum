@@ -10,27 +10,47 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
 import java.util.TimeZone
 import java.util.UUID
 
 /**
- * Active-session marker and metrics sidecar.
+ * The state of each night, and the metrics sidecar.
  *
- * `active_session.json` is the **only** trace that survives a kill of the process. Without it, a
- * watch that reboots at 3 a.m. does not know a night was in progress, and the phone does not know
- * it should wait for the rest. It is written atomically (`tmp` + `fsync` + `rename`): a
- * half-written marker would be worse than no marker at all, since it would make the resume fail
- * after having made it look possible.
+ * `nights/<hex>.json` is the **only** trace of a night that survives a kill of the process: one
+ * file per night, holding its [SessionMarker] and its [NightState] (`OPEN`, `CLOSING`, `CLOSED`,
+ * `ERASED`). Without it, a watch that reboots at 3 a.m. does not know a night was in progress, and
+ * the phone does not know it should wait for the rest. Every write is atomic and durable (`tmp` +
+ * `fsync` + `rename` + `fsync` of the directory): a half-written state would be worse than none,
+ * since it would make the resume fail after having made it look possible.
+ *
+ * **One file per night, not one marker for "the" night** (refonte, décision 4). A single
+ * `active_session.json` was shared by every path that touched a night, so a new night overwrote
+ * the marker of a crashed one that was never closed (it stayed OPEN on the phone for good), the
+ * crash close had to keep its own copy in `pending_crash_closes/`, and an erasure could only
+ * delete the marker — leaving nothing to tell an announcement already on its way that the night
+ * was gone. Each night now carries its own state, and the erasure leaves an `ERASED` tombstone
+ * that every announcement re-reads. Who may write which transition, and under which lock, is
+ * [SessionCustody]'s.
  *
  * The sidecar, for its part, is not critical: it carries what explains the night after the fact
  * (gaps, battery minute by minute, off-body, the `fs` actually measured). It is rewritten in full
  * at every update — a few kilobytes every minute, which is negligible next to the 300 B/s of the
  * signal.
+ *
+ * @param syncDir makes a directory's entries durable after a rename or a delete. A parameter so
+ *   that the tests can see it called; the default is [fsyncDir].
  */
-class SessionStore(private val filesDir: File) {
+class SessionStore(
+    private val filesDir: File,
+    private val syncDir: (File) -> Unit = ::fsyncDir,
+) {
 
     constructor(context: Context) : this(context.filesDir)
-    private val markerFile = File(filesDir, "active_session.json")
+
+    private val nightsDir = File(filesDir, "nights")
 
     /** Root of the chunks: one subdirectory per session. */
     val chunksRoot: File = File(filesDir, "chunks")
@@ -39,38 +59,81 @@ class SessionStore(private val filesDir: File) {
 
     fun sidecarFile(sessionHex: String): File = File(sessionDir(sessionHex), "sidecar.json")
 
-    // --- active-session marker ---
+    // --- the state of each night ---
 
-    fun begin(marker: SessionMarker) = writeMarker(marker)
+    val nights: SessionCustody.Nights = object : SessionCustody.Nights {
+        override fun read(hex: String): NightRecord? {
+            val f = nightFile(hex)
+            if (!f.exists()) return null
+            // An I/O error is thrown, never taken for an absent night (revue lot 1d, constat
+            // 3): a passing failure to read used to delete the file and lose the close it held.
+            val text = f.readText()
+            return try {
+                recordFromJson(JSONObject(text))
+            } catch (e: Exception) {
+                // Read, and not understood: set aside, not deleted, so that what it held can
+                // still be looked at; and out of the listing, so that nothing waits on it.
+                Log.w(TAG, "unreadable state of night $hex, set aside", e)
+                setAside(f)
+                null
+            }
+        }
 
-    fun readMarker(): SessionMarker? {
-        if (!markerFile.exists()) return null
-        return try {
-            markerFromJson(JSONObject(markerFile.readText()))
-        } catch (e: Exception) {
-            // An unreadable marker is an absent marker: a night is not resumed on the strength of
-            // a file we do not understand.
-            null
+        override fun write(r: NightRecord) {
+            writeAtomically(nightFile(r.marker.sessionHex), recordToJson(r).toString())
+        }
+
+        override fun remove(hex: String) {
+            val f = nightFile(hex)
+            if (f.exists() && !f.delete()) throw IOException("could not delete $f")
+            syncDir(nightsDir)
+        }
+
+        override fun hexes(): List<String> =
+            nightsDir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
+                ?.map { it.name.removeSuffix(".json") }
+                ?: emptyList()
+    }
+
+    private fun nightFile(hex: String) = File(nightsDir, "$hex.json")
+
+    /**
+     * The night a resume would take up: the most recent `OPEN` one. Null when there is none, and
+     * also when a state cannot be read — a night is not resumed on the strength of a file we
+     * could not read, and picking the next most recent instead could resume the wrong one.
+     */
+    fun readMarker(): SessionMarker? = try {
+        SessionCustody.latestOpen(nights)?.marker
+    } catch (e: Exception) {
+        Log.w(TAG, "night states unreadable", e)
+        null
+    }
+
+    /**
+     * True when the night has been erased by the phone. Read by every announcement just before
+     * and just after its `putDataItem`. Throws on an I/O error: an announcement that cannot tell
+     * fails and is retried, rather than guessing either way.
+     */
+    fun isErased(hex: String): Boolean = nights.read(hex)?.state == NightState.ERASED
+
+    private fun recordToJson(r: NightRecord): JSONObject = markerToJson(r.marker).apply {
+        put("state", r.state.name)
+        r.close?.let {
+            put("totalChunks", it.totalChunks)
+            put("endWallMs", it.endWallMs)
+            put("stopReason", it.reason.name)
         }
     }
 
-    fun updateLastChunkIndex(idx: Int) {
-        val m = readMarker() ?: return
-        writeMarker(m.copy(lastChunkIndex = idx))
-    }
-
-    fun updateMode(modeFlags: Int, rateHz: Int) {
-        val m = readMarker() ?: return
-        writeMarker(m.copy(modeFlags = modeFlags, nominalRateHz = rateHz))
-    }
-
-    fun clearActive() {
-        markerFile.delete()
-    }
-
-    private fun writeMarker(m: SessionMarker) {
-        writeAtomically(markerFile, markerToJson(m).toString())
-    }
+    private fun recordFromJson(o: JSONObject): NightRecord = NightRecord(
+        marker = markerFromJson(o),
+        state = NightState.valueOf(o.getString("state")),
+        close = if (o.has("totalChunks")) {
+            NightClose(o.getInt("totalChunks"), o.getLong("endWallMs"), StopReason.valueOf(o.getString("stopReason")))
+        } else {
+            null
+        },
+    )
 
     private fun markerToJson(m: SessionMarker): JSONObject = JSONObject()
         .put("sessionHex", m.sessionHex)
@@ -93,58 +156,84 @@ class SessionStore(private val filesDir: File) {
         stopAtLocalMinutes = o.getInt("stopAtLocalMinutes"),
     )
 
-    // --- crash closes decided but not yet announced ---
+    // --- migration from the single marker ---
 
-    private val pendingClosesDir = File(filesDir, "pending_crash_closes")
+    private val legacyMarker = File(filesDir, "active_session.json")
+    private val legacyPendingDir = File(filesDir, "pending_crash_closes")
 
-    /**
-     * `pending_crash_closes/<hex>.json`: the crash closes `SessionCustody.closeCrashed` has
-     * decided (marker cleared, directory sealed) and not yet announced to the phone. Outside
-     * `chunks/`, so that the catch-up's purge of an emptied session directory never takes it.
-     */
-    val pendingCloses: SessionCustody.PendingCloses = object : SessionCustody.PendingCloses {
-        override fun read(hex: String): SessionCustody.PendingClose? {
-            val f = File(pendingClosesDir, "$hex.json")
-            if (!f.exists()) return null
-            // Unreadable (revue lot 1c, constat 5): logged and deleted. Kept, it refused the
-            // resume for ever (`isClosePending`) while nothing could announce it. Deleted, the
-            // close is decided again from the marker if there is still one; if not, nothing
-            // here can say when the night was to stop (`plannedStopWallMs` is only in the
-            // marker), so nothing is announced and the phone's watchdog calls the night STALE.
-            return try {
-                val o = JSONObject(f.readText())
-                SessionCustody.PendingClose(
-                    markerFromJson(o.getJSONObject("marker")),
-                    o.getInt("totalChunks"),
-                    o.getLong("endWallMs"),
-                )
+    init {
+        // Two `exists()` per construction once migrated: nothing worth a flag.
+        if (legacyMarker.exists() || legacyPendingDir.exists()) {
+            try {
+                SessionCustody.locked { migrateLegacy() }
             } catch (e: Exception) {
-                Log.w(TAG, "unreadable pending close $hex, dropped", e)
-                f.delete()
-                null
+                // The old files stay where they are, and the next construction tries again.
+                Log.w(TAG, "migration of the old marker failed, retried later", e)
             }
         }
-
-        override fun write(p: SessionCustody.PendingClose) {
-            val o = JSONObject()
-                .put("marker", markerToJson(p.marker))
-                .put("totalChunks", p.totalChunks)
-                .put("endWallMs", p.endWallMs)
-            writeAtomically(File(pendingClosesDir, "${p.marker.sessionHex}.json"), o.toString())
-        }
-
-        override fun remove(hex: String) {
-            File(pendingClosesDir, "$hex.json").delete()
-        }
-
-        override fun hexes(): List<String> =
-            pendingClosesDir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
-                ?.map { it.name.removeSuffix(".json") }
-                ?: emptyList()
     }
 
-    /** True while a crash close of [hex] is decided and not yet announced: never resume it. */
-    fun isClosePending(hex: String): Boolean = File(pendingClosesDir, "$hex.json").exists()
+    /**
+     * The first start after the update: `active_session.json` becomes an `OPEN` night, each
+     * `pending_crash_closes/<hex>.json` a `CLOSING` one (a crash close decided and not yet
+     * announced). New file first, old file deleted after: a kill between the two runs this
+     * again, finds the new file and only deletes the old one. A pending close wins over the
+     * marker of the same night, as `claimResume` made it win before.
+     */
+    private fun migrateLegacy() {
+        legacyPendingDir.listFiles { f -> f.isFile && f.name.endsWith(".json") }?.forEach { f ->
+            val hex = f.name.removeSuffix(".json")
+            if (!nightFile(hex).exists()) {
+                val text = f.readText()
+                val record = try {
+                    val o = JSONObject(text)
+                    NightRecord(
+                        marker = markerFromJson(o.getJSONObject("marker")),
+                        state = NightState.CLOSING,
+                        close = NightClose(
+                            totalChunks = o.getInt("totalChunks"),
+                            // Files written before the end was fixed have none: the moment the
+                            // close was written down is the nearest thing to it.
+                            endWallMs = o.optLong("endWallMs", f.lastModified()),
+                            reason = StopReason.CRASH,
+                        ),
+                    )
+                } catch (e: Exception) {
+                    Log.w(TAG, "unreadable pending close $hex, set aside", e)
+                    null
+                }
+                if (record == null) {
+                    setAside(f)
+                    return@forEach
+                }
+                nights.write(record)
+            }
+            if (!f.delete()) throw IOException("could not delete $f")
+        }
+        legacyPendingDir.listFiles()?.forEach { if (it.name.endsWith(".tmp")) it.delete() }
+        if (legacyPendingDir.list()?.isEmpty() != false) legacyPendingDir.delete()
+
+        if (legacyMarker.exists()) {
+            val marker = try {
+                markerFromJson(JSONObject(legacyMarker.readText()))
+            } catch (e: org.json.JSONException) {
+                null
+            }
+            if (marker == null) {
+                Log.w(TAG, "unreadable old marker, set aside")
+                setAside(legacyMarker)
+            } else {
+                if (!nightFile(marker.sessionHex).exists()) nights.write(NightRecord(marker, NightState.OPEN))
+                if (!legacyMarker.delete()) throw IOException("could not delete $legacyMarker")
+            }
+        }
+        File(filesDir, "active_session.json.tmp").delete()
+        syncDir(filesDir)
+    }
+
+    private fun setAside(f: File) {
+        f.renameTo(File(f.parentFile, f.name + ".unreadable"))
+    }
 
     // --- metrics sidecar ---
 
@@ -172,13 +261,21 @@ class SessionStore(private val filesDir: File) {
     }
 
     /**
-     * Atomic write: temporary file, `fsync`, then `rename`. The `rename` is atomic on ext4/f2fs,
-     * so the file seen by the next start is either the old one complete or the new one complete,
-     * never a mixture of the two.
+     * Atomic and durable write: temporary file, `fsync`, `rename`, then `fsync` of the directory.
+     * The `rename` is atomic on ext4/f2fs, so the file seen by the next start is either the old
+     * one complete or the new one complete, never a mixture of the two; the directory's `fsync`
+     * is what makes the rename itself survive a power cut (revue lot 1d, "pas de fsync du
+     * dossier") — without it a state written just before the cut could come back as the one
+     * before it.
+     *
+     * **Throws when the file could not be put in place** (revue lot 1d, "clearActive ignore
+     * l'échec de delete"): a transition that did not reach the disk must not be reported as
+     * made.
      */
     private fun writeAtomically(target: File, content: String) {
-        target.parentFile?.mkdirs()
-        val tmp = File(target.parentFile, target.name + ".tmp")
+        val dir = target.parentFile ?: throw IOException("no parent for $target")
+        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("could not create $dir")
+        val tmp = File(dir, target.name + ".tmp")
         FileOutputStream(tmp).use {
             it.write(content.toByteArray(Charsets.UTF_8))
             it.flush()
@@ -187,8 +284,12 @@ class SessionStore(private val filesDir: File) {
         if (!tmp.renameTo(target)) {
             // Fallback: on a refused rename, an overwritten file is better than no file at all.
             target.delete()
-            tmp.renameTo(target)
+            if (!tmp.renameTo(target)) {
+                tmp.delete()
+                throw IOException("could not put $target in place")
+            }
         }
+        syncDir(dir)
     }
 
     companion object {
@@ -213,7 +314,45 @@ class SessionStore(private val filesDir: File) {
 }
 
 /**
- * Contents of `active_session.json`. Everything needed to resume a night without guessing
+ * `fsync` of a directory, which makes the creation, rename or deletion of its entries durable.
+ * Linux lets a directory be opened read-only and forced; where it does not, the failure is logged
+ * and the write stands — atomic, only not yet guaranteed against a power cut.
+ */
+internal fun fsyncDir(dir: File) {
+    try {
+        FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
+    } catch (e: Exception) {
+        Log.w("PendulumStore", "fsync of $dir failed", e)
+    }
+}
+
+/** Where a night stands. See [SessionCustody] for who moves it, and when. */
+enum class NightState {
+    /** Being recorded, or waiting for a resume or a crash close. */
+    OPEN,
+
+    /** Its close is decided and fixed in [NightRecord.close], not yet announced to the phone. */
+    CLOSING,
+
+    /** Announced closed to the phone. */
+    CLOSED,
+
+    /** Erased by the phone: never resumed, never announced again. */
+    ERASED,
+}
+
+/** What a close announces: fixed when the close is decided, not at each attempt. */
+data class NightClose(val totalChunks: Int, val endWallMs: Long, val reason: StopReason)
+
+/** The contents of `nights/<hex>.json`. [close] is set from `CLOSING` on. */
+data class NightRecord(
+    val marker: SessionMarker,
+    val state: NightState,
+    val close: NightClose? = null,
+)
+
+/**
+ * The night's identity and resume data, in `nights/<hex>.json`. Everything needed to resume a night without guessing
  * anything — including `lastChunkIndex`, whose continuity is what founds the `(sessionId, idx)`
  * uniqueness on the phone side.
  */

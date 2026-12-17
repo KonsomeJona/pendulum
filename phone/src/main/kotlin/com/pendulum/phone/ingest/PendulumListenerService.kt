@@ -136,6 +136,12 @@ class PendulumListenerService : WearableListenerService() {
 
     private fun onSession(payload: ByteArray) = runBlocking {
         val h = SessionHeader.decode(payload)
+        // A night the user erased, announced by a watch that had not heard of the erasure yet:
+        // recreating its row here would bring it back on the screen. See `ErasureGuard`.
+        if (ErasureGuard.refuses(h.startWallMs, ErasureGuard.erasedBeforeMs(this@PendulumListenerService))) {
+            Log.i(TAG, "session ${h.sessionHex} started before the last erasure: ignored")
+            return@runBlocking
+        }
         val dao = db.nightDao()
 
         // `insertIfAbsent` and not `REPLACE`: this item is re-put at every change of state, and a

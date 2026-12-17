@@ -7,6 +7,7 @@ import com.pendulum.phone.data.WatchCommands
 import com.pendulum.phone.db.PendulumDatabase
 import com.pendulum.phone.db.eraseEverything
 import com.pendulum.phone.ingest.ChunkStore
+import com.pendulum.phone.ingest.ErasureGuard
 
 /**
  * The total deletion.
@@ -47,9 +48,13 @@ object DataEraser {
      * from where it may come back.
      */
     suspend fun eraseEverything(context: Context) {
+        val erasedBeforeMs = System.currentTimeMillis()
+        // Remembered first: a header of an erased night that is already on its way is refused
+        // from this instant, whatever the watch manages to do (`ErasureGuard`).
+        ErasureGuard.remember(context, erasedBeforeMs)
         val watchTold = ErasureOrder.execute(
             cancelWork = { WorkManager.getInstance(context).cancelAllWork() },
-            disownWatch = { WatchCommands.disown(context, System.currentTimeMillis()) },
+            disownWatch = { WatchCommands.disown(context, erasedBeforeMs) },
             deleteFiles = { ChunkStore(context).deleteAll() },
             eraseDatabase = { PendulumDatabase.get(context).eraseEverything() },
         )
