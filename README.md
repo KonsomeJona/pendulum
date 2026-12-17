@@ -86,7 +86,9 @@ Health, and Sleep as Android. The phone application needs Android 11 or later.
 **Nothing you record leaves your phone over the network.** Neither application declares the
 `INTERNET` permission, so neither can open a connection at all — it is a property of the manifest
 rather than a promise. Data leaves only as a file you ask for, saved where you choose: a report
-meant for a physician, or a raw bundle of one night.
+meant for a physician, or a raw bundle of one night. The full statement is the
+[privacy policy](https://konsomejona.github.io/pendulum/privacy.html) (source:
+[`docs-site/privacy.html`](docs-site/privacy.html)).
 
 ## What you see
 
@@ -361,13 +363,15 @@ which subject.
 Pendulum is **dual-licensed**. The source code is under the **GNU Affero General Public License
 v3.0** ([`LICENSE`](LICENSE)): use, study, modify and redistribute it freely, including for research,
 provided derivative works stay under the AGPL and a modified version offered over a network makes
-its source available to its users. The documentation in `docs/` is under
-**[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**
+its source available to its users. The documentation — `docs/`, and the prose of this README and of
+the site — is under **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**
 ([`LICENSE-docs`](LICENSE-docs)).
 
 **Commercial licensing.** To incorporate Pendulum into a closed-source product without the
 obligations of the AGPL, a separate commercial licence is available — open an issue titled
-`commercial licence`. A licence cannot compel anyone to share revenue; it can only make a commercial
+`commercial licence`. It covers only the parts whose rights the maintainer holds: contributions from
+third parties enter under the licence of the files they touch ([`CONTRIBUTING.md`](CONTRIBUTING.md))
+and are not covered by it. A licence cannot compel anyone to share revenue; it can only make a commercial
 user's cheapest legal path lead through a conversation, and nothing stops a company reading the
 specification and reimplementing the method, since copyright protects the expression and not the
 algorithm.
@@ -375,7 +379,7 @@ algorithm.
 ## Contributing
 
 Contributions are welcome, under the licence of the files they touch (AGPL-3.0 for the code,
-CC BY-NC-SA 4.0 for `docs/`) and with a DCO sign-off (`git commit -s`) — see
+CC BY-NC-SA 4.0 for the documentation) and with a DCO sign-off (`git commit -s`) — see
 [`CONTRIBUTING.md`](CONTRIBUTING.md). No Contributor Licence Agreement is required. Security reports
 go through [`SECURITY.md`](SECURITY.md).
 

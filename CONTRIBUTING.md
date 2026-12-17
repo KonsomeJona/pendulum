@@ -8,10 +8,11 @@ section on licensing and sign-off, which says under what terms your contribution
 There is no Contributor Licence Agreement to sign. Contributions are accepted under the licence of the
 files they touch — the same terms you received them under ("inbound = outbound"):
 
-- code, build files and everything outside `docs/`: **AGPL-3.0**, see [`LICENSE`](LICENSE);
-- documents in `docs/`: **CC BY-NC-SA 4.0**, see [`LICENSE-docs`](LICENSE-docs).
+- source code and build files: **AGPL-3.0**, see [`LICENSE`](LICENSE);
+- documentation — the documents in `docs/`, and the prose of the README and of the site:
+  **CC BY-NC-SA 4.0**, see [`LICENSE-docs`](LICENSE-docs).
 
-You keep your copyright. Each commit must carry a `Signed-off-by:` line, which certifies the
+You keep your copyright. Please sign off each commit with a `Signed-off-by:` line, which certifies the
 [Developer Certificate of Origin](https://developercertificate.org/): that you wrote the change, or
 otherwise have the right to submit it under the licence above. Git adds the line for you:
 
@@ -22,9 +23,10 @@ git commit -s
 Forgot it? `git commit --amend -s` for the last commit, or `git rebase --signoff <base>` for a series.
 
 One consequence worth stating, because the README offers a separate commercial licence: that offer
-can only cover the code whose rights the maintainer holds. A contribution received under the AGPL
-stays under the AGPL, and including it in a commercially licensed build would need its author's
-separate permission. Nothing is asked of you here on that account.
+can only cover what the maintainer holds the rights to. A contribution received under the AGPL (code)
+or under CC BY-NC-SA (documentation) stays under that licence, and including it in a commercially
+licensed build would need its author's separate permission. Nothing is asked of you here on that
+account.
 
 Bug reports, measurements, and reviews need no sign-off at all, and are just as valuable.
 
