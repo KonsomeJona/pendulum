@@ -16,8 +16,10 @@ import com.pendulum.format.wire.StopTime
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import com.pendulum.phone.R
+import com.pendulum.phone.privacy.PrivacyPolicy
 import com.pendulum.phone.ui.common.InlineValue
 import com.pendulum.phone.ui.common.Paragraph
 import com.pendulum.phone.ui.common.PendulumCard
@@ -149,6 +151,13 @@ fun SettingsScreen(
             InlineValue(stringResource(R.string.settings_app_version), state.appVersion.resolve())
             InlineValue(stringResource(R.string.settings_algo_version), state.algoVersion.resolve())
             SettingsRow(stringResource(R.string.settings_read_notice_again), null, onReadNoticeAgain)
+            // The policy Play and Health Connect require to be reachable from inside the
+            // application. The address is written under the title so that it stays readable on a
+            // phone where no browser opens it — `openUri` throws there, and nothing else happens.
+            val uriHandler = LocalUriHandler.current
+            SettingsRow(stringResource(R.string.settings_privacy_policy), PrivacyPolicy.URL) {
+                runCatching { uriHandler.openUri(PrivacyPolicy.URL) }
+            }
             Spacer(Modifier.height(Spacing.s.dp))
             Paragraph(stringResource(R.string.notice_export_banner), color = c.textSecondary)
         }

@@ -871,6 +871,7 @@
     <string name="settings_theme">Theme</string>
 
     <string name="settings_about">About</string>
+    <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_app_version">Application version</string>
     <string name="settings_algo_version">Algorithm version</string>
     <string name="settings_read_notice_again">Read the notice again</string>
