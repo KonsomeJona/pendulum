@@ -355,7 +355,7 @@ Six conditions; the first to occur wins. Each writes a `stopReason` into the sid
 | 1 | **Charging detected** | `BatteryManager.isCharging` sustained for ≥ 60 s (60 s to immunise against a false positive from a magnetic charger) | `CHARGING` |
 | 2 | **Battery ≤ 5 %** | clean close plus a final `setUrgent()` burst **before** the system kills anything | `LOW_BATTERY` |
 | 3 | **Maximum duration** | `startWallMs + 10 h` | `MAX_DURATION` |
-| 4 | **Cut-off time** | local time ≥ `stopAtLocalTime` (default **10:00**) | `TIME_LIMIT` |
+| 4 | **Cut-off time** | local time ≥ `stopAtLocalTime`: **10:00 by default**, set on the phone between 05:00 and 12:00 by quarters of an hour (`StopTime`, item `/pendulum/settings`), read when a night starts and frozen in its state | `TIME_LIMIT` |
 | 5 | **Waking detected** | more than 80 % of 30 s epochs above the locomotion threshold over a sliding 10 min window, and **zero until that window holds its twenty epochs** | `WAKE_DETECTED` |
 | 6 | **Disk** | free space below 50 MB | `DISK_FULL` |
 

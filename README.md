@@ -56,8 +56,8 @@ and has not been tested. If you want to read or change the code, start at
    leg, same strap, every night. The orientation of the case does not matter.
 4. **Overnight** the watch samples its accelerometer and pushes what it has recorded to the phone
    every fifteen minutes, so an interruption costs about twenty minutes rather than the whole night.
-5. **In the morning** you put the watch on its charger. (If you have not by 10:00, the watch stops
-   on its own — see [the three ways to lose a night](#the-watch-and-the-three-ways-to-lose-a-night).)
+5. **In the morning** you put the watch on its charger. (If you have not by the stop time, 10:00
+   unless you changed it, the watch stops on its own — see [the three ways to lose a night](#the-watch-and-the-three-ways-to-lose-a-night).)
    The phone collects the rest, asks Health Connect for last night's sleep period, and scores the
    night. If the sleep period has not arrived yet — it often arrives hours later — the result is
    marked provisional and recomputed on its own.
@@ -143,9 +143,11 @@ One static screen, no animation, and no result of any kind. Three things routine
 - **The charger stops the recording.** Charging sustained for a minute is read as the end of the
   night, alongside waking and a ten-hour limit. Starting a recording with the watch still on its
   charger therefore ends it about a minute later.
-- **The recording stops at 10:00 in the morning**, local time, once it has run for more than an
-  hour. The time is fixed in this version and cannot be changed from the settings, so a night that
-  starts late or goes on past 10:00 — after a night shift, for instance — is cut there.
+- **The recording stops at 10:00 in the morning by default**, local time, once it has run for more
+  than an hour. The time can be set between 05:00 and 12:00, by quarters of an hour, in the phone's
+  Settings ("Stop time"); it applies from the next night. Whatever the time, a recording stops after
+  ten hours, so a night that starts late — after a night shift, for instance — can still be cut
+  short.
 
 ### The morning
 

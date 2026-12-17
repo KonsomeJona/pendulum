@@ -66,6 +66,9 @@ class RecordingService : Service() {
         private const val CHANNEL_ID = "pendulum_recording"
         private const val NOTIF_ID = 1
 
+        /** The stop time last received from the phone; also the bench's lever. */
+        private const val PREF_STOP_AT = "stop_at_minutes"
+
         const val RATE_HZ = 50
 
         /** The period of the `fsync`, and the unit the 30 s and 60 s jobs are multiples of. See
@@ -320,7 +323,6 @@ class RecordingService : Service() {
         )
 
         val now = System.currentTimeMillis()
-        val stopAtMinutes = stopAtLocalMinutes()
         val current = if (resume && existing != null) {
             // The chunk being written when the process died has no end marker, and a chunk
             // without one is never sent. No writer is attached to this directory yet: it is
@@ -353,6 +355,9 @@ class RecordingService : Service() {
             }
             resumed.marker
         } else {
+            // Read now, and frozen into the night's state: a change on the phone applies from
+            // the next night, and a resume keeps the time the night started with.
+            val stopAtMinutes = stopAtLocalMinutes()
             val fresh = SessionMarker(
                 sessionHex = SessionStore.newSessionHex(),
                 startWallMs = now,
@@ -1011,7 +1016,23 @@ class RecordingService : Service() {
 
     private fun prefs() = getSharedPreferences(Preflight.PREFS, Context.MODE_PRIVATE)
 
-    private fun stopAtLocalMinutes(): Int = prefs().getInt("stop_at_minutes", 10 * 60)
+    /**
+     * The stop time for a new night: the phone's setting, read from the replicated store at the
+     * start and kept in the preferences, so that a night started with the phone out of range uses
+     * the last value received. Read here rather than in a listener: a value put before this
+     * application was installed, or reinstalled, never reaches a listener.
+     */
+    private fun stopAtLocalMinutes(): Int {
+        val fromPhone = try {
+            DataLayerTransfer.readSettings(this)?.stopAtLocalMinutes
+        } catch (e: Exception) {
+            Log.w(TAG, "phone settings unreadable, last value kept", e)
+            null
+        }
+        if (fromPhone != null) prefs().edit().putInt(PREF_STOP_AT, fromPhone).commit()
+        val p = prefs()
+        return StopConditions.stopAtMinutes(fromPhone, if (p.contains(PREF_STOP_AT)) p.getInt(PREF_STOP_AT, 0) else null)
+    }
 
 
     private fun formatElapsed(ms: Long): String {

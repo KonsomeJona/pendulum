@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pendulum.format.wire.StopTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -99,6 +100,21 @@ class PendulumPreferences(private val context: Context) {
         context.dataStore.edit { it[KEY_THEME] = theme }
     }
 
+    /**
+     * The time of day the watch stops recording, in minutes since midnight. 10:00 by default; a
+     * stored value [StopTime] refuses (an older build, a hand-edited file) reads as the default.
+     */
+    val stopAtMinutes: Flow<Int>
+        get() = context.dataStore.data.map { p ->
+            p[KEY_STOP_AT]?.takeIf(StopTime::isValid) ?: StopTime.DEFAULT_MINUTES
+        }
+
+    /** Refuses a value outside [StopTime]: the watch would refuse it too. */
+    suspend fun setStopAtMinutes(minutes: Int) {
+        require(StopTime.isValid(minutes)) { "stop time out of bounds: $minutes" }
+        context.dataStore.edit { it[KEY_STOP_AT] = minutes }
+    }
+
     companion object {
         const val ONBOARDING_STEPS = 6
 
@@ -112,6 +128,7 @@ class PendulumPreferences(private val context: Context) {
         private val KEY_SLEEP_SOURCE = stringPreferencesKey("source_sommeil_preferee")
         private val KEY_STRAP_REFERENCE = stringPreferencesKey("repere_de_serrage")
         private val KEY_THEME = stringPreferencesKey("theme")
+        private val KEY_STOP_AT = intPreferencesKey("stop_at_minutes")
     }
 }
 

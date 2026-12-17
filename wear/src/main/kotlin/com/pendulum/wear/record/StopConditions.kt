@@ -1,6 +1,7 @@
 package com.pendulum.wear.record
 
 import com.pendulum.format.wire.StopReason
+import com.pendulum.format.wire.StopTime
 import com.pendulum.wear.time.Bench
 import com.pendulum.wear.time.Durations
 import java.util.Calendar
@@ -85,6 +86,20 @@ class StopConditions(
             if (startMinutes >= stopAtLocalMinutes) cal.add(Calendar.DAY_OF_YEAR, 1)
             return cal.timeInMillis
         }
+
+        /**
+         * The stop time of a new night, in minutes since local midnight: the phone's setting when
+         * there is a valid one, else the value stored on the watch, else 10:00.
+         *
+         * The phone's value is held to [StopTime] (05:00–12:00 by quarters of an hour) and a value
+         * outside it is refused, as the phone refuses it. The stored value is only held to a time
+         * of day: it is also the bench's lever (`stop_at_minutes`, `-e minutes 1439`), which must
+         * be able to push the cut-off aside.
+         */
+        fun stopAtMinutes(fromPhone: Int?, stored: Int?): Int =
+            fromPhone?.takeIf(StopTime::isValid)
+                ?: stored?.takeIf { it in 0 until 24 * 60 }
+                ?: StopTime.DEFAULT_MINUTES
 
         /**
          * The `plannedStopWallMs` of a new night's marker: the nearer of "ten hours of night"

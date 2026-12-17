@@ -295,6 +295,50 @@ class StopConditionsTest {
         assertThat(conditions().eval(wakeRatio = 0.9, freeBytes = 0))
             .isEqualTo(StopReason.WAKE_DETECTED)
     }
+
+    // --- the stop time chosen on the phone (December 2026) ---
+
+    @Test
+    @DisplayName("no setting from the phone and none stored: 10:00, unchanged")
+    fun `default stop time`() {
+        assertThat(StopConditions.stopAtMinutes(fromPhone = null, stored = null)).isEqualTo(600)
+        // Started at 01:00: the 10:00 cut-off comes before the ten hours.
+        val start = paris(2026, 12, 17, 1, 0)
+        assertThat(StopConditions.plannedStopWallMs(start, 600, TimeZone.getTimeZone(PARIS)))
+            .isEqualTo(paris(2026, 12, 17, 10, 0))
+    }
+
+    @Test
+    @DisplayName("07:30 set on the phone is the cut-off of the next night")
+    fun `07 30 applied`() {
+        val minutes = StopConditions.stopAtMinutes(fromPhone = 450, stored = 600)
+        assertThat(minutes).isEqualTo(450)
+        val start = paris(2026, 12, 16, 22, 0)
+        assertThat(StopConditions.plannedStopWallMs(start, minutes, TimeZone.getTimeZone(PARIS)))
+            .isEqualTo(paris(2026, 12, 17, 7, 30))
+        val night = conditions(cutoff = StopConditions.cutoffWallMs(start, minutes, TimeZone.getTimeZone(PARIS)), start = start)
+        assertThat(night.evaluate(paris(2026, 12, 17, 7, 29), false, 50, Long.MAX_VALUE, 0.0)).isNull()
+        assertThat(night.evaluate(paris(2026, 12, 17, 7, 30), false, 50, Long.MAX_VALUE, 0.0)).isEqualTo(StopReason.TIME_LIMIT)
+    }
+
+    @Test
+    @DisplayName("a stop time from the phone outside 05:00–12:00 is refused: the last value stands")
+    fun `out of bounds refused`() {
+        assertThat(StopConditions.stopAtMinutes(fromPhone = 735, stored = 480)).isEqualTo(480)
+        assertThat(StopConditions.stopAtMinutes(fromPhone = 290, stored = null)).isEqualTo(600)
+        assertThat(StopConditions.stopAtMinutes(fromPhone = 455, stored = null)).isEqualTo(600)
+        // The bench's lever stays a plain time of day.
+        assertThat(StopConditions.stopAtMinutes(fromPhone = null, stored = 1439)).isEqualTo(1439)
+    }
+
+    @Test
+    @DisplayName("a night started after the stop time runs for the maximum duration")
+    fun `started after the stop time`() {
+        // 07:30 chosen, night started at 08:00: the next 07:30 is 23.5 h away, ten hours win.
+        val start = paris(2026, 12, 17, 8, 0)
+        assertThat(StopConditions.plannedStopWallMs(start, 450, TimeZone.getTimeZone(PARIS)))
+            .isEqualTo(paris(2026, 12, 17, 18, 0))
+    }
 }
 
 /**

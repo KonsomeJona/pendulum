@@ -16,6 +16,7 @@ import com.pendulum.format.wire.LivePreview
 import com.pendulum.format.wire.SessionHeader
 import com.pendulum.format.wire.SessionState
 import com.pendulum.format.wire.StopReason
+import com.pendulum.format.wire.WatchSettings
 import com.pendulum.format.wire.WirePaths
 import com.pendulum.format.wire.WireProtocol
 import com.pendulum.wear.record.NightState
@@ -398,6 +399,24 @@ object DataLayerTransfer {
             resendItem(idx, f)
         }
         return deleted
+    }
+
+    // --- settings ---
+
+    /**
+     * The settings the phone put under [WirePaths.SETTINGS], or null when there are none or they
+     * cannot be read (a stop time out of bounds included: the watch then keeps its last value).
+     */
+    fun readSettings(ctx: Context): WatchSettings? {
+        val buffer = await(client(ctx).getDataItems(uri(WirePaths.SETTINGS), DataClient.FILTER_LITERAL))
+        try {
+            val data = buffer.firstOrNull()?.data ?: return null
+            return runCatching { WatchSettings.decode(data) }
+                .onFailure { Log.w(TAG, "unreadable watch settings", it) }
+                .getOrNull()
+        } finally {
+            buffer.release()
+        }
     }
 
     // --- evening context ---

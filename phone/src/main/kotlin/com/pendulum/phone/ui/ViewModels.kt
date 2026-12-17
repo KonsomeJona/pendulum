@@ -12,6 +12,9 @@ import com.pendulum.phone.data.EveningEntry
 import com.pendulum.phone.data.PendulumPreferences
 import com.pendulum.phone.data.PendulumRepository
 import com.pendulum.phone.data.WatchCommands
+import com.pendulum.phone.data.WatchSettingsPublication
+import com.pendulum.format.wire.StopTime
+import com.pendulum.format.wire.WatchSettings
 import com.pendulum.phone.DataEraser
 import com.pendulum.phone.export.NightExporter
 import com.pendulum.phone.export.ReportExporter
@@ -768,6 +771,24 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         rereadSpace()
+        // Re-put on every opening of the screen: deduplicated when it already went through,
+        // and the catch-up of a put that failed when it did not.
+        viewModelScope.launch {
+            val minutes = prefs.stopAtMinutes.first()
+            withContext(Dispatchers.IO) { WatchSettingsPublication.put(getApplication(), WatchSettings(minutes)) }
+        }
+    }
+
+    /**
+     * Moves the stop time by [steps] quarters of an hour, within 05:00–12:00, and hands it to the
+     * watch. Applied from the next night: the night being recorded keeps the time it started with.
+     */
+    fun stepStopTime(steps: Int) {
+        viewModelScope.launch {
+            val next = StopTime.step(prefs.stopAtMinutes.first(), steps)
+            prefs.setStopAtMinutes(next)
+            withContext(Dispatchers.IO) { WatchSettingsPublication.put(getApplication(), WatchSettings(next)) }
+        }
     }
 
     fun rereadSpace() {
@@ -780,10 +801,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val settings: StateFlow<SettingsUi> = combine(
         prefs.preferredSleepSource,
         prefs.strapReference,
-        prefs.theme,
+        combine(prefs.theme, prefs.stopAtMinutes, ::Pair),
         _spaceUsed,
         _import,
-    ) { source, reference, theme, space, imported ->
+    ) { source, reference, (theme, stopAt), space, imported ->
         SettingsUi(
             rule = text(R.string.settings_rule_aasm),
             preferredSource = source?.let { text(Mapping.appName(it)) }
@@ -792,8 +813,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             wearingReference = text(reference.ifBlank { NOT_SET }),
             // The value used to say the word of the label — "Automatic stop: Automatic stop".
             // It now says **when** the watch stops, which is what `StopConditions` decides:
-            // charging, waking, or maximum duration.
-            autoStop = text(R.string.settings_auto_stop_value),
+            // charging, waking, maximum duration, and the stop time chosen here.
+            autoStop = text(R.string.settings_auto_stop_value, StopTime.label(stopAt)),
+            stopAtMinutes = stopAt,
             watch = text(NOT_SET),
             healthConnect = text(NOT_SET),
             spaceUsed = text(space),

@@ -129,6 +129,14 @@ object WirePaths {
      */
     const val ERASE = "/pendulum/erase"
 
+    /**
+     * Phone → watch: the settings the watch applies to the next night — today the stop time
+     * only ([WatchSettings]). An item and not a message, for the reason given on [ERASE]: the
+     * user changes it in the afternoon, the watch is on its charger in another room, and it must
+     * find the value there in the evening.
+     */
+    const val SETTINGS = "/pendulum/settings"
+
     fun context(nightKey: String) = CONTEXT_PREFIX + nightKey
 
     fun session(sessionHex: String) = SESSION_PREFIX + sessionHex
@@ -260,6 +268,65 @@ data class Erasure(val erasedBeforeMs: Long) {
             val r = WireReader(bytes)
             r.version("Erasure")
             return Erasure(erasedBeforeMs = r.i64())
+        }
+    }
+}
+
+/**
+ * The time of day the watch stops recording, in minutes since local midnight.
+ *
+ * 10:00 by default, and the user may choose between 05:00 and 12:00 in steps of a quarter of an
+ * hour. The ten-hour maximum duration stays whatever is chosen: a night started after the stop
+ * time runs until the next occurrence of that time or for ten hours, whichever comes first.
+ *
+ * Here, in the module both applications share, so that the phone that offers the choice and the
+ * watch that applies it refuse exactly the same values.
+ */
+object StopTime {
+    const val DEFAULT_MINUTES = 10 * 60
+    const val MIN_MINUTES = 5 * 60
+    const val MAX_MINUTES = 12 * 60
+    const val STEP_MINUTES = 15
+
+    fun isValid(minutes: Int): Boolean =
+        minutes in MIN_MINUTES..MAX_MINUTES && minutes % STEP_MINUTES == 0
+
+    /** `HH:MM` in ASCII digits whatever the locale, as the settings show it. */
+    fun label(minutes: Int): String =
+        (minutes / 60).toString().padStart(2, '0') + ":" + (minutes % 60).toString().padStart(2, '0')
+
+    /** [minutes] moved by [steps] quarters of an hour, held within the bounds. */
+    fun step(minutes: Int, steps: Int): Int {
+        val base = if (isValid(minutes)) minutes else DEFAULT_MINUTES
+        return (base + steps * STEP_MINUTES).coerceIn(MIN_MINUTES, MAX_MINUTES)
+    }
+}
+
+/**
+ * `/pendulum/settings` — phone → watch. See [WirePaths.SETTINGS].
+ *
+ * Versioned and framed like [Erasure], for the same reason: the watch acts on the number, so a
+ * payload it cannot read must be refused rather than read as zero. A stop time outside
+ * [StopTime] is refused the same way — the watch then keeps the value it had.
+ */
+data class WatchSettings(val stopAtLocalMinutes: Int) {
+
+    init {
+        require(StopTime.isValid(stopAtLocalMinutes)) { "stop time out of bounds: $stopAtLocalMinutes" }
+    }
+
+    fun encode(): ByteArray = WireWriter(8)
+        .u8(WireProtocol.VERSION)
+        .i32(stopAtLocalMinutes)
+        .toByteArray()
+
+    companion object {
+        fun decode(bytes: ByteArray): WatchSettings {
+            val r = WireReader(bytes)
+            r.version("WatchSettings")
+            val minutes = r.i32()
+            if (!StopTime.isValid(minutes)) throw WireFormatException("WatchSettings: stop time $minutes out of bounds")
+            return WatchSettings(minutes)
         }
     }
 }
