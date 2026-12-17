@@ -15,11 +15,11 @@ import org.junit.jupiter.api.Test
  * The nominal night only kept its quiet sleep because the generator gives the leg a postural
  * drift of 0.8 degree RMS. With that drift reduced to 0.3 degree and no respiratory artefact, the
  * 5 mg criterion classified a median of 14.5 minutes of sleep per night as off-body, on 15 nights
- * out of 20 (up to 55.7 minutes), measured on 2026-12-18 by `SelfCalibrationBenchTest`. How still
- * a real sleeping ankle holds is not measured anywhere; 0.3 degree is a stress scenario, not a
- * claim about sleepers. Neither is the time constant of that drift (120 s in the generator), nor
- * what a real bedside table does to a watch left on it: the second test runs a ten times slower
- * drift and a table that is knocked, sways, cools, and has a phone buzzing beside the watch.
+ * out of 20 (up to 55.7 minutes), measured on 2026-12-18 by `SelfCalibrationBenchTest`. 0.3
+ * degree is a stress scenario of the generator, not a claim about sleepers; so are the time
+ * constant of that drift (120 s in the generator) and the table the watch is left on: the second
+ * test runs a ten times slower drift and a table that is knocked, sways, cools, and has a phone
+ * buzzing beside the watch.
  */
 class OffBodyRegressionTest {
 

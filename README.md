@@ -1,4 +1,4 @@
-# Pendulum — restless legs, measured at the ankle
+# Pendulum — leg movements
 
 **[Project site](https://konsomejona.github.io/pendulum/)** ·
 **[Download a release](https://github.com/KonsomeJona/pendulum/releases/latest)** ·

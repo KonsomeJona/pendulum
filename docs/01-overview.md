@@ -235,16 +235,17 @@ examination, not to replace one. No dose is adjusted on this number.
 ## 5. Status and roadmap
 
 **Today: pre-alpha.** All five modules build, and all five are written. The two pure-JVM modules
-carry **238 unit tests**; the two Android applications carry **395 more on the JVM**, plus 26
-instrumented tests that need a real device or an emulator. The hardware feasibility gate (P1) is
+and the two Android applications carry unit tests on the JVM, and the Android applications also
+carry instrumented tests that need a real device or an emulator; no count is written here, CI
+reports it on every run. The hardware feasibility gate (P1) is
 computed by the application from the nights it records; see below.
 
 | Module | Language | State |
 |---|---|---|
-| `format` | Kotlin, pure JVM | Implemented and tested. 6 source files, 82 tests. Append-only chunk codec, CRC-protected. |
-| `algo` | Kotlin, pure JVM | Implemented and tested. 25 source files, 156 tests, of which 3 are long-running measurements kept `@Disabled`. Integrity, timeline, DSP, detection, sleep mask, indices, synthetic ground truth. Depends on nothing, not even on `format`. |
-| `wear` | Android | Written. 22 source files, 94 unit test methods plus 1 instrumented test. Foreground capture service, sensor strategy, gap monitor, stop conditions, watchdog, boot recovery, incremental synchronisation over the data store. |
-| `phone` | Android | Written. 87 source files, 301 unit test methods plus 25 instrumented tests. Ingestion, Health Connect, Room storage, background workers, Compose interface, PDF and CSV export. |
+| `format` | Kotlin, pure JVM | Implemented and tested. Append-only chunk codec, CRC-protected. |
+| `algo` | Kotlin, pure JVM | Implemented and tested; the long-running measurements are kept `@Disabled`. Integrity, timeline, DSP, detection, sleep mask, indices, synthetic ground truth. Depends on nothing, not even on `format`. |
+| `wear` | Android | Written, with unit tests and an instrumented test. Foreground capture service, sensor strategy, gap monitor, stop conditions, watchdog, boot recovery, incremental synchronisation over the data store. |
+| `phone` | Android | Written, with unit tests and instrumented tests. Ingestion, Health Connect, Room storage, background workers, Compose interface, PDF and CSV export. |
 
 Nothing has been validated against polysomnography, and there is no plan that would make that
 possible for an individual.
