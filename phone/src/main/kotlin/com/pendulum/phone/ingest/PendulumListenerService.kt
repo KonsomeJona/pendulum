@@ -137,9 +137,13 @@ class PendulumListenerService : WearableListenerService() {
     private fun onSession(payload: ByteArray) = runBlocking {
         val h = SessionHeader.decode(payload)
         // A night the user erased, announced by a watch that had not heard of the erasure yet:
-        // recreating its row here would bring it back on the screen. See `ErasureGuard`.
-        if (ErasureGuard.refuses(h.startWallMs, ErasureGuard.erasedBeforeMs(this@PendulumListenerService))) {
-            Log.i(TAG, "session ${h.sessionHex} started before the last erasure: ignored")
+        // recreating its row here would bring it back on the screen. Its chunks that arrived
+        // first go with it, and the ones still in flight will be dropped on arrival. See
+        // `ErasureGuard`.
+        val erased = ErasureGuard.load(this@PendulumListenerService)
+        if (!ErasureGuard.admitSession(h.sessionHex, h.startWallMs, erased, System.currentTimeMillis(), store)) {
+            Log.i(TAG, "session ${h.sessionHex} erased by the user: ignored, its chunks removed")
+            ErasureGuard.rememberRefused(this@PendulumListenerService, h.sessionHex)
             return@runBlocking
         }
         val dao = db.nightDao()
@@ -259,6 +263,14 @@ class PendulumListenerService : WearableListenerService() {
                 // reconcile, whereas "present or absent" is enough.
                 return@runBlocking meta.idx
             }
+        }
+
+        // A chunk of a night the user erased is not written back to the disk the erasure emptied
+        // (revue lot refonte, constat 3). Nor acknowledged: the erasure removed its item from the
+        // Data Layer, and the watch has disowned the night.
+        if (!ErasureGuard.admitChunk(meta.sessionHex, ErasureGuard.load(this@PendulumListenerService), store)) {
+            Log.i(TAG, "chunk ${meta.idx} of ${meta.sessionHex} belongs to an erased night: dropped")
+            return@runBlocking null
         }
 
         store.write(meta.sessionHex, meta.idx, bytes)

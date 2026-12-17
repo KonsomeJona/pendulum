@@ -504,8 +504,12 @@ Rules that hold the design together:
 - **Announcements are made outside the lock** (a `putDataItem` can wait 60 s on GMS). The
   tombstone is re-read just before and just after the put, and an item put while the erasure
   landed is withdrawn. The window that leaves — the phone receiving the item before it is
-  withdrawn — is closed on the phone: it refuses a session header whose night started before its
-  own last erasure (`ErasureGuard`).
+  withdrawn — is closed on the phone (`ErasureGuard`): it refuses a session header for a night it
+  held when it erased (by identifier), or one that started more than ten minutes before its own
+  last erasure (by start; the margin is for the watch's clock and the phone's, which are seconds
+  apart when the watch takes its time from the phone). A refused night's chunks are removed and its
+  later chunks dropped on arrival; chunk directories that never got a session row are purged after
+  seven days.
 - `CLOSED` and `ERASED` files are kept until their directory is gone **and** thirty days have passed
   since the night started, so that an announcement still under way finds the tombstone, then
   removed by the catch-up.

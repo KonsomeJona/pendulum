@@ -95,6 +95,21 @@ class IngestWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) 
 
         ChunkIngestor.reconcileDisk(db, store, hex)
 
+        // Chunk directories no header will ever claim (revue lot refonte, constat 3): a night
+        // refused by the erasure whose chunks came without their header, or a header lost. Done
+        // here because this worker runs after every night; a failure leaves them for the next.
+        try {
+            val known = db.nightDao().allHexOldestFirst().toSet()
+            val purged = store.purgeOrphans(
+                hasRow = { it in known },
+                nowMs = System.currentTimeMillis(),
+                maxAgeMs = Durations.ACTIVE.orphanChunksMaxAgeMs,
+            )
+            if (purged.isNotEmpty()) Log.i(TAG, "orphan chunk directories removed: $purged")
+        } catch (e: Exception) {
+            Log.w(TAG, "orphan chunk directories not purged", e)
+        }
+
         // A failure here is logged, not retried: the analysis behind this worker must run on what
         // the disk holds whatever the state of the link, and the next event of the session — or
         // the next run of this worker — puts the acknowledgement again.

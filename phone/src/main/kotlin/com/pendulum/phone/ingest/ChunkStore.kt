@@ -65,6 +65,20 @@ class ChunkStore(private val root: File) {
     fun deleteSession(sessionHex: String): Boolean = sessionDir(sessionHex).deleteRecursively()
 
     /**
+     * Removes the session directories that have no row and have not been written to for
+     * [maxAgeMs] (revue lot refonte, constat 3). A chunk that lands before its header is kept on
+     * disk with no row until the header comes (`PendulumListenerService.onChunk`); when it never
+     * does — a night refused by the erasure, a header lost — nothing else would ever remove it.
+     * The age is the directory's last modification: it moves with every chunk written into it.
+     *
+     * @return the directories removed.
+     */
+    fun purgeOrphans(hasRow: (String) -> Boolean, nowMs: Long, maxAgeMs: Long): List<String> =
+        listSessions().filter { hex ->
+            !hasRow(hex) && nowMs - sessionDir(hex).lastModified() > maxAgeMs && deleteSession(hex)
+        }
+
+    /**
      * Erases **every** raw chunk. This is the disk half of the "delete everything" button:
      * emptying the database without coming through here would leave eight hours of accelerometer
      * signal per night on the phone, which the user believes they have erased.
