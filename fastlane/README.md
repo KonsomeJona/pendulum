@@ -40,7 +40,13 @@ The upload, once the declarations below are done, is:
 
 ```bash
 fastlane supply --aab pendulum-phone-<version>.aab --track internal
+fastlane supply --aab pendulum-wear-<version>.aab --track wear:internal
 ```
+
+The watch application is a second AAB under the same `applicationId`; it goes to the Wear OS form
+factor track, named `wear:internal` in the Play Developer API. That name is from Google's API
+documentation and has not been exercised by an upload from this repository: check it against the
+Console before the first upload.
 
 ## Store listing constraints already handled
 
@@ -61,6 +67,84 @@ fastlane supply --aab pendulum-phone-<version>.aab --track internal
 - ~~A privacy policy at a public URL~~ — now `docs-site/privacy.html`, served at
   <https://konsomejona.github.io/pendulum/privacy.html> once the site is published. Check that URL
   answers 200 before entering it in the Console.
-- The **Health apps declaration form**, discussed above.
-- **Data safety** answers, which are unusually simple here: no data collected, none shared, none
-  transmitted, because the application cannot transmit anything.
+- The **Health apps declaration form**, discussed above. Answers are a legal commitment; they are
+  the maintainer's to give.
+- The other declarations of the **App content** page, listed below, which a reviewer will compare with
+  the manifest.
+
+## Declarations in the Play Console
+
+Everything below was read from the merged **release** manifests of `:phone` and `:wear`
+(`processReleaseMainManifest` output), not from the source manifests.
+
+**Health apps**: declared as a health application (sleep measurement); not a medical device, no
+diagnosis, see the regulatory paragraph above.
+
+**Health Connect permissions** (phone). The Console asks for a justification for each; the wording
+below is drawn from the comments of `phone/src/main/AndroidManifest.xml`.
+
+| Permission | Justification |
+|---|---|
+| `READ_SLEEP` | Reads the sleep sessions and stages written by the user's sleep-tracking source, to compare them with the night's leg movements. Read only; nothing is written to Health Connect. |
+| `READ_HEALTH_DATA_IN_BACKGROUND` | `SleepFetchWorker` reads the night's sleep after the recording ends, with the application closed: the source writes to Health Connect when its own battery policy decides. Without it the read fails silently outside the foreground. |
+| `READ_HEALTH_DATA_HISTORY` | Beyond 30 days, reading data written by another application is refused. `RescoreAllWorker` re-reads the sleep of every night when the analysis is recomputed over a campaign longer than a month. |
+
+The privacy policy states the limited use of this data (no advertising, no sale, no transfer, used
+only for the visible features); it is `docs-site/privacy.html`, section Health information. Google's
+Play policy text (Permissions and APIs that Access Sensitive Information, Health Connect) was read on
+2026-12-18: it requires a privacy policy that reflects the limited use and forbids selling or
+transferring the data to advertising platforms, data brokers or resellers, using it to serve ads, or
+using it for credit decisions. It does not prescribe a fixed sentence to copy.
+
+**Foreground service** (`:wear`): type `health`, permission `FOREGROUND_SERVICE_HEALTH`, declared on
+`RecordingService`. It records the accelerometer for the whole night; the user starts it, and a
+notification stays visible while it runs. `HIGH_SAMPLING_RATE_SENSORS` is the permission that qualifies
+it without a runtime prompt. The phone has no foreground service.
+
+**Other permissions in the merged manifests**: `POST_NOTIFICATIONS` (both), `WAKE_LOCK` and
+`RECEIVE_BOOT_COMPLETED` (watch: resume a recording after a reboot; phone: added by WorkManager),
+`FOREGROUND_SERVICE` and `ACCESS_NETWORK_STATE` (both: added by WorkManager, which also adds
+`FOREGROUND_SERVICE` on the phone). `ACCESS_NETWORK_STATE` is not the network permission: it only
+lets the system report whether a network is up.
+
+## Data safety
+
+**Answer: No data collected or shared.** (The section "Does your app collect or share any of the
+required user data types?" is answered **No**. The Security practices questions then do not appear.)
+Line by line:
+
+- **No `INTERNET` permission.** Measured on the merged release manifests of `:phone` and `:wear`
+  after the changes of this branch: none. Neither application can open a connection of its own.
+  Re-check with `./gradlew :phone:processReleaseMainManifest :wear:processReleaseMainManifest` and
+  `grep -r INTERNET */build/intermediates/merged_manifests/release*/`.
+- **Watch to phone: end-to-end encrypted.** The Wearable Data Layer carries the recording by Bluetooth
+  or, without Bluetooth, through Google's servers; Google's documentation states that data
+  transferred through Google Cloud is end-to-end encrypted
+  (<https://developer.android.com/training/wearables/data/overview>). Play's definition is that
+  "collect" means "transmitting data from your app off a user's device", and that user data sent off
+  device but unreadable by anyone other than the sender and the recipient as a result of end-to-end
+  encryption does not need to be disclosed
+  (<https://support.google.com/googleplay/android-developer/answer/10787469>). The two ends are the
+  same user's watch and phone.
+- **Health Connect is read on the device.** It is a local read by the phone application; nothing is
+  sent from it.
+- **Export and import are started by the user.** The export screen writes to a location the user picks
+  in the system file picker; the import reads a file the user picks. Play's definition of sharing
+  excludes a transfer "based on a specific user-initiated action" that the user reasonably expects.
+- **No third-party SDK** that collects or sends anything: no Firebase, analytics, crash reporting,
+  advertising or HTTP client in any module.
+- **Backup and device transfer are excluded** for both applications (`dataExtractionRules`,
+  `fullBackupContent`).
+
+Confidence: medium. The reading that an end-to-end encrypted route through Google's servers is not a
+"collection" rests on the exemption quoted above and on Google's own description of the Data Layer.
+
+**The cautious alternative**, if Play or the maintainer judges that the Data Layer's cloud route is a
+transmission: declare **Health and fitness**, health info and fitness info, as **collected**, not
+shared, not ephemeral, required, purpose App functionality; data is encrypted in transit; users can
+request deletion (Settings, *Erase all data*, or uninstall). Only the watch's raw recording and
+telemetry cross the Data Layer; the evening form, questionnaire answers and Health Connect data
+stay on the phone. This over-declares: the listing would show that the application collects health
+data.
+
+**Ads**: No. **Target audience**: the maintainer's choice; the application is not aimed at children.
