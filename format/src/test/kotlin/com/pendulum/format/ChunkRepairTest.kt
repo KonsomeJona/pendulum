@@ -148,4 +148,26 @@ class ChunkRepairTest {
         assertThat(ChunkRepair.seal(out.toByteArray())).isNull()
         assertThat(ChunkRepair.seal(ByteArray(40))).isNull()
     }
+
+    @Test
+    @DisplayName("the end marker is recognised from the last 32 bytes alone (revue lot 1, constat 4)")
+    fun `end marker from the tail`() {
+        val out = ByteArrayOutputStream()
+        val w = ChunkWriter(out, header())
+        w.flat(0)
+        w.finish()
+        val complete = out.toByteArray()
+        val tail = complete.copyOfRange(complete.size - 32, complete.size)
+        assertThat(ChunkRepair.isEndMarker(tail)).isTrue()
+
+        // A sealed chunk carries the same marker.
+        val sealed = ChunkRepair.seal(unfinished())!!
+        assertThat(ChunkRepair.isEndMarker(sealed.copyOfRange(sealed.size - 32, sealed.size))).isTrue()
+
+        val cut = unfinished()
+        assertThat(ChunkRepair.isEndMarker(cut.copyOfRange(cut.size - 32, cut.size))).isFalse()
+        // One bit flipped in the counts: the CRC no longer matches.
+        assertThat(ChunkRepair.isEndMarker(tail.copyOf().also { it[9] = (it[9].toInt() xor 1).toByte() })).isFalse()
+        assertThat(ChunkRepair.isEndMarker(tail.copyOf(31))).isFalse()
+    }
 }

@@ -1,10 +1,12 @@
 package com.pendulum.wear.record
 
 import android.util.Log
+import com.pendulum.format.ChunkFormat
 import com.pendulum.format.ChunkReader
 import com.pendulum.format.ChunkRepair
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 
 /**
  * The chunks a dead writer left without their end marker (A3).
@@ -43,10 +45,13 @@ object UnfinishedChunks {
      */
     fun settle(dir: File): Settled = settle(dir) { from, to -> from.renameTo(to) }
 
-    internal fun settle(dir: File, rename: (File, File) -> Boolean): Settled =
-        SessionCustody.locked { settleLocked(dir, rename) }
+    internal fun settle(
+        dir: File,
+        readAll: (File) -> ByteArray = { it.readBytes() },
+        rename: (File, File) -> Boolean,
+    ): Settled = SessionCustody.locked { settleLocked(dir, readAll, rename) }
 
-    private fun settleLocked(dir: File, rename: (File, File) -> Boolean): Settled {
+    private fun settleLocked(dir: File, readAll: (File) -> ByteArray, rename: (File, File) -> Boolean): Settled {
         val sealed = ArrayList<Int>()
         val discarded = ArrayList<Int>()
         val failed = ArrayList<Int>()
@@ -58,7 +63,11 @@ object UnfinishedChunks {
             ?: return Settled(sealed, discarded, failed)
         for (f in files) {
             val idx = f.nameWithoutExtension.toIntOrNull() ?: continue
-            val bytes = f.readBytes()
+            // Almost every chunk is complete: its last 32 bytes say so, and the file is not read.
+            // A catch-up runs on every acknowledgement, night included, and used to read and
+            // CRC-check up to the whole backlog (200 MB) twice over each time.
+            if (endsWithEndMarker(f)) continue
+            val bytes = readAll(f)
             val repaired = ChunkRepair.seal(bytes)
             when {
                 repaired != null -> {
@@ -76,6 +85,19 @@ object UnfinishedChunks {
             }
         }
         return Settled(sealed, discarded, failed)
+    }
+
+    private fun endsWithEndMarker(f: File): Boolean = try {
+        RandomAccessFile(f, "r").use { raf ->
+            val n = ChunkFormat.FOOTER_SIZE
+            if (raf.length() < n) return@use false
+            val tail = ByteArray(n)
+            raf.seek(raf.length() - n)
+            raf.readFully(tail)
+            ChunkRepair.isEndMarker(tail)
+        }
+    } catch (e: Exception) {
+        false
     }
 
     private fun isComplete(bytes: ByteArray): Boolean = try {

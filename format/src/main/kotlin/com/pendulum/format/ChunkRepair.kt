@@ -26,6 +26,22 @@ object ChunkRepair {
      *   is already complete, its header is unreadable, or no signal block survives (a header
      *   flushed by `open` and nothing after it).
      */
+    /**
+     * True when [tail] — the last [ChunkFormat.FOOTER_SIZE] bytes of a chunk — is a valid end
+     * marker: its magic, and a CRC that matches. The writer puts the marker last and puts nothing
+     * after it, so a chunk that ends this way is complete and has nothing to seal; the caller
+     * can skip it without reading, let alone decoding, the rest of the file (revue lot 1,
+     * constat 4).
+     */
+    fun isEndMarker(tail: ByteArray): Boolean {
+        if (tail.size != ChunkFormat.FOOTER_SIZE) return false
+        val magic = ChunkFormat.FILE_FOOTER_MAGIC
+        for (i in magic.indices) if (tail[i] != magic[i]) return false
+        val crc = (tail[ChunkFormat.FOOTER_SIZE - 2].toInt() and 0xFF) or
+            ((tail[ChunkFormat.FOOTER_SIZE - 1].toInt() and 0xFF) shl 8)
+        return ChunkFormat.crc16(tail, 0, ChunkFormat.FOOTER_SIZE - 2) == crc
+    }
+
     fun seal(bytes: ByteArray): ByteArray? {
         var lastTimestampNs = 0L
         val scan = try {

@@ -139,4 +139,17 @@ class UnfinishedChunksTest {
         assertThat(settled.failed).containsExactly(0)
         assertThat(dir.listFiles()!!.map { it.name }).noneMatch { it.endsWith(".tmp") }
     }
+
+    @Test
+    @DisplayName("complete chunks are recognised by their last bytes and never read whole (revue lot 1, constat 4)")
+    fun `complete chunks are not read`() {
+        repeat(5) { chunk(it, blocks = 3, finish = true) }
+        chunk(5, blocks = 4, finish = false, cutBytes = 200)
+        val readWhole = ArrayList<String>()
+
+        val settled = UnfinishedChunks.settle(dir, readAll = { readWhole += it.name; it.readBytes() }) { a, b -> a.renameTo(b) }
+
+        assertThat(settled.sealed).containsExactly(5)
+        assertThat(readWhole).containsExactly("00005.pendulum")
+    }
 }
