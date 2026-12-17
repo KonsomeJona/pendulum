@@ -14,14 +14,14 @@ import kotlinx.coroutines.launch
  *
  * ```
  * # seed 7 eligible nights (+ 1 provisional, + 1 excluded)
- * adb shell am start -n com.pendulum/com.pendulum.phone.ui.MainActivity
+ * adb shell am start -n me.takohi.pendulum/com.pendulum.phone.ui.MainActivity
  * adb shell am broadcast -f 0x00000020 \
- *   -n com.pendulum/com.pendulum.phone.bench.SeederReceiver \
+ *   -n me.takohi.pendulum/com.pendulum.phone.bench.SeederReceiver \
  *   -a com.pendulum.bench.SEED --ei nights 7
  *
  * # return the device to its fresh state
  * adb shell am broadcast -f 0x00000020 \
- *   -n com.pendulum/com.pendulum.phone.bench.SeederReceiver \
+ *   -n me.takohi.pendulum/com.pendulum.phone.bench.SeederReceiver \
  *   -a com.pendulum.bench.ERASE
  * ```
  *

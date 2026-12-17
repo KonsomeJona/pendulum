@@ -84,10 +84,13 @@ For the second device, [`docs/05-devices.md`](docs/05-devices.md) compares eleve
 them; the two that cost nothing if you already own the hardware are a Galaxy Watch with Samsung
 Health, and Sleep as Android. The phone application needs Android 11 or later.
 
-**Nothing you record leaves your phone over the network.** Neither application declares the
-`INTERNET` permission, so neither can open a connection at all — it is a property of the manifest
-rather than a promise. Data leaves only as a file you ask for, saved where you choose: a report
-meant for a physician, or a raw bundle of one night. The full statement is the
+**The applications send nothing to the developer or to anyone else.** Neither declares the
+`INTERNET` permission, so neither can open a connection of its own — it is a property of the manifest
+rather than a promise. What you record stays on your watch and your phone. Between the two it
+travels through Google Play services' Data Layer: over Bluetooth, which Google Play services
+encrypts, or, when Bluetooth is unavailable, through Google's servers, end-to-end encrypted.
+Beyond that pair, data leaves only as a file you ask for, saved where you choose: a report meant for
+a physician, or a raw bundle of one night. The full statement is the
 [privacy policy](https://konsomejona.github.io/pendulum/privacy.html) (source:
 [`docs-site/privacy.html`](docs-site/privacy.html)).
 
@@ -264,17 +267,18 @@ a unit test asserts that on the resource file itself. The reasoning behind each 
 
 ## Where the project stands
 
-**Pre-alpha.** All five modules build. Counted as `@Test` annotations in the sources on
-17 December 2026 (not from a test run): the two pure-JVM modules carry 238 unit tests, three of them
-disabled on purpose because they are long measurements run by hand; the two applications carry 405
-more that run in every variant, plus 16 that run only in the debug build and 6 only in the release
-build; the bench module `sleepwriter` carries 8; and twenty-six need a real device or an emulator. The signal
+**Pre-alpha.** All five modules build. The two pure-JVM modules carry the unit tests of the signal
+chain, a few of them disabled on purpose because they are long measurements run by hand; the two
+applications carry their own, some of which run only in the debug or only in the release build; the
+bench module `sleepwriter` has its own; and the instrumented tests need a real device or an
+emulator. No count is written here: CI reports it on every run. The signal
 chain is exercised against synthetic nights with injected ground truth, by a harness that reports
 where it fails and not only where it passes ([`docs/07-validation.md`](docs/07-validation.md)).
 
 The roadmap declares a hardware feasibility gate blocking — three consecutive nights at 99 % sample
-coverage with battery to spare — and the rest of the project was built before passing it. That gate
-is now instrumented, displayed in the settings and exportable, so its verdict is calculable.
+coverage with battery to spare — and the rest of the project was built without waiting for its
+verdict. That gate is instrumented: the application computes it from the nights it records, displays
+it in Settings › Measurement and exports it, so the verdict is read there rather than asserted here.
 [`docs/01-overview.md`](docs/01-overview.md) §5 records the departure from the plan and what it costs.
 
 Nothing has been validated against polysomnography, and there is no plan that would make that
@@ -282,13 +286,18 @@ possible for an individual.
 
 ## Installing
 
-Take **both** applications from the same release: they share an application identifier and a
-signature, and the Wearable Data Layer only exchanges data between applications that share both.
-Mixing a release build with a local one produces two applications that never see each other, and the
-failure mode is silence.
+**From Google Play, recommended:** install [Pendulum](https://play.google.com/store/apps/details?id=me.takohi.pendulum)
+on the phone, then install it from the Play Store on the watch; the phone's setup has a button that
+opens that page on the watch.
 
-Pendulum is not on the Play Store. The phone file can be opened on the phone itself; the watch file
-has to be sent from a computer, over Wi-Fi, with `adb`. **The step-by-step guide for someone who is not
+Take **both** applications from the same source — both from Google Play, or both from the same
+release: they share an application identifier (`me.takohi.pendulum`) and must share a signature, and
+the Wearable Data Layer only exchanges data between applications that share both. Google Play may sign
+with its own key, so mixing a Play build with a release build, or a release build with a local one,
+produces two applications that never see each other, and the failure mode is silence.
+
+**From a GitHub release**, for those who prefer the APK files: the phone file can be opened on the
+phone itself; the watch file has to be sent from a computer, over Wi-Fi, with `adb`. **The step-by-step guide for someone who is not
 a developer is on the [project site](https://konsomejona.github.io/pendulum/#install)**, including
 where to put the watch and what to do with it in the morning.
 

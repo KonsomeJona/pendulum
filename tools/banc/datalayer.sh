@@ -5,7 +5,7 @@
 # `uiautomator` then only dumps the lock screen, `wm dismiss-keyguard` only brings up the PIN pad,
 # and `am start` refuses even to start the process. All the tap-driven steering of §7.4 — written
 # for an emulator, which has no PIN — is therefore inapplicable. `am instrument` goes through: the
-# runner starts INSIDE the `com.pendulum` process, with its UID, hence with the identity GMS
+# runner starts INSIDE the `me.takohi.pendulum` process, with its UID, hence with the identity GMS
 # checks, and the lock does not concern it.
 #
 # The probes call the same code as the product (`Preflight.check`, the same `PutDataRequest` as
@@ -73,7 +73,7 @@ run() {
   "$ADB" -s "$s" logcat -c 2>/dev/null
   "$ADB" -s "$s" shell am instrument -w -r \
     -e class "$cls#$meth" "${extra[@]}" \
-    com.pendulum.test/androidx.test.runner.AndroidJUnitRunner 2>&1 \
+    me.takohi.pendulum.test/androidx.test.runner.AndroidJUnitRunner 2>&1 \
     | grep -E "INSTRUMENTATION_(STATUS_)?CODE|shortMsg|Error|Failure|junit" | head -20
   sleep 2
   echo "--- logcat ---"

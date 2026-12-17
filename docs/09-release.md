@@ -11,6 +11,10 @@ Two audiences, in order: someone who wants to install a release, and whoever cut
 
 ## 1. Installing a release
 
+Pendulum is also published on Google Play, under the same application id: install the phone
+application from Play, then install Pendulum from the Play Store on the watch. This section is for
+the other way, the files of a GitHub release.
+
 ### What is in a release
 
 | File | What to do with it |
@@ -21,11 +25,12 @@ Two audiences, in order: someone who wants to install a release, and whoever cut
 | `pendulum-watch-<version>.aab` | Same |
 | `SHA256SUMS.txt` | Covers all four |
 
-Both applications share the application id `com.pendulum` and are signed with the same key. That is
+Both applications share the application id `me.takohi.pendulum` and are signed with the same key. That is
 not incidental: **the Wearable Data Layer only exchanges data between applications that share an id
 and a signature.** Installing the phone build from a release and the watch build from a local debug
 build produces two applications that will never see each other, and the failure mode is silence.
-Take both halves from the same release.
+The same holds between Google Play and a release: Play may sign with its own key. Take both halves
+from the same source — both from Play, or both from the same release.
 
 ### Verifying what you downloaded
 
@@ -71,7 +76,7 @@ The same steps, written for someone who is not a developer and including where t
 on the [project site](https://konsomejona.github.io/pendulum/#install).
 
 If an install fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, a build signed with a different key is
-already present — typically a debug build. Uninstall it first (`adb uninstall com.pendulum`), which
+already present — typically a debug build. Uninstall it first (`adb uninstall me.takohi.pendulum`), which
 also deletes its data.
 
 ### What you need beyond the two applications

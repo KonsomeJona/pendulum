@@ -75,32 +75,52 @@ class WatchPairingTest {
     }
 
     @Test
-    fun `while the app is not on Play, the install button opens the site guide on the phone`() {
-        // `market://details?id=com.pendulum` opened a listing that does not exist on the watch.
+    fun `the install button opens the watch listing on Play, with the web listing as fallback`() {
+        // Both applications are published on Google Play under `me.takohi.pendulum`. The watch's
+        // Play Store resolves `market://`; the https address is what the phone opens when the
+        // watch cannot be reached.
         assertThat(WatchPairing.installRoute()).isEqualTo(
+            WatchPairing.InstallRoute.StoreOnWatch(
+                uri = "market://details?id=me.takohi.pendulum",
+                fallbackUrl = "https://play.google.com/store/apps/details?id=me.takohi.pendulum",
+            ),
+        )
+    }
+
+    @Test
+    fun `the guide route stays one switch away for builds outside Play`() {
+        assertThat(WatchPairing.installRoute(onPlay = false)).isEqualTo(
             WatchPairing.InstallRoute.GuideOnPhone("https://konsomejona.github.io/pendulum/#install"),
         )
     }
 
     @Test
-    fun `the Play route is one switch away and still targets the watch listing`() {
-        assertThat(WatchPairing.installRoute(onPlay = true)).isEqualTo(
-            WatchPairing.InstallRoute.StoreOnWatch("market://details?id=com.pendulum"),
-        )
+    fun `both applications carry the Play application id`() {
+        // The store link above is only right if the package it names is this one, and the Data
+        // Layer only pairs the two halves if they share it.
+        assertThat(com.pendulum.phone.BuildConfig.APPLICATION_ID).isEqualTo("me.takohi.pendulum")
+        for (module in listOf("phone", "wear")) {
+            assertThat(fileOf("$module/build.gradle.kts").readText())
+                .describedAs(module)
+                .contains("applicationId = \"me.takohi.pendulum\"")
+        }
     }
 
     @Test
     fun `the guide anchor exists on the site`() {
         // A renamed section would land the person at the top of the page with nothing saying
         // where to scroll. The site is read from the repository, as it is published.
+        val anchor = WatchPairing.INSTALL_GUIDE_URL.substringAfter('#')
+        assertThat(fileOf("docs-site/index.html").readText()).contains("id=\"$anchor\"")
+    }
+
+    private fun fileOf(path: String): File {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
-        var site: File? = null
-        while (dir != null && site == null) {
-            site = File(dir, "docs-site/index.html").takeIf { it.isFile }
+        while (dir != null) {
+            val candidate = File(dir, path)
+            if (candidate.isFile) return candidate
             dir = dir.parentFile
         }
-        assertThat(site).describedAs("docs-site/index.html not found").isNotNull()
-        val anchor = WatchPairing.INSTALL_GUIDE_URL.substringAfter('#')
-        assertThat(site!!.readText()).contains("id=\"$anchor\"")
+        error("$path not found from ${System.getProperty("user.dir")}")
     }
 }

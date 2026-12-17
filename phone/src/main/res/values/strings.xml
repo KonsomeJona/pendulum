@@ -188,17 +188,20 @@
     <!--
       The installation button has two routes, switched by `WatchPairing.WATCH_APP_ON_PLAY`.
 
-      While Pendulum is not on Google Play (the case today), the button opens the installation guide
-      of the site on this phone: `market://details?id=com.pendulum` led to a listing that does not
-      exist. The two `install_` texts below are those of the Play route, kept for the day the
-      listing is live; they say nothing about the guide, because on that route there is none.
+      Both applications are on Google Play under the same package, so the button opens the watch's
+      Play listing (`install_` texts below); if no watch can be reached, it opens the same listing on
+      this phone (`install_opened_on_phone`). The `guide_` texts are those of the other route, for a
+      build made outside Play: they send the person to the installation guide of the site, which
+      describes both ways. Whichever way, the two halves must come from the same source — two
+      applications with different signatures never see each other over the Data Layer.
     -->
     <string name="onboarding_pairing_open_guide">Open the installation guide</string>
-    <string name="onboarding_pairing_guide_opened">The installation guide was opened in the browser. Pendulum is not on the Play Store: the watch application is installed with a computer, from the pendulum-watch APK at github.com/KonsomeJona/pendulum/releases, as the guide describes.</string>
-    <string name="onboarding_pairing_guide_failed">No browser could open the installation guide. It is at konsomejona.github.io/pendulum, under Install: the watch application is installed with a computer, from the pendulum-watch APK at github.com/KonsomeJona/pendulum/releases.</string>
+    <string name="onboarding_pairing_guide_opened">The installation guide was opened in the browser. It describes both ways to install the watch application: from the Play Store on the watch, or from the pendulum-watch APK of a GitHub release, with a computer. Take it from the same source as this phone application, or the two will not see each other.</string>
+    <string name="onboarding_pairing_guide_failed">No browser could open the installation guide. It is at konsomejona.github.io/pendulum, under Install. Take the watch application from the same source as this phone application — the Play Store on the watch, or the same GitHub release — or the two will not see each other.</string>
     <string name="onboarding_pairing_install_on_watch">Install on the watch</string>
-    <string name="onboarding_pairing_install_opened">A store page was opened on the watch: finish the installation there.</string>
-    <string name="onboarding_pairing_install_failed">The store page could not be opened on the watch. Open the Play Store on the watch and search for Pendulum.</string>
+    <string name="onboarding_pairing_install_opened">The Pendulum page of the Play Store was opened on the watch: finish the installation there.</string>
+    <string name="onboarding_pairing_install_opened_on_phone">The watch could not be reached, so the Pendulum page of the Play Store was opened on this phone instead. Install it on the watch from there, or open the Play Store on the watch and search for Pendulum.</string>
+    <string name="onboarding_pairing_install_failed">The store page could not be opened. Open the Play Store on the watch and search for Pendulum. If this phone application came from a GitHub release rather than from Play, take the watch application from the same release: the guide is at konsomejona.github.io/pendulum, under Install.</string>
     <string name="onboarding_pairing_auto_wait">This screen ticks itself as soon as the watch application answers. Nothing to press, and no need to stay on it.</string>
 
     <!-- State 3: capability found. -->
@@ -868,6 +871,7 @@
     <string name="settings_theme">Theme</string>
 
     <string name="settings_about">About</string>
+    <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_app_version">Application version</string>
     <string name="settings_algo_version">Algorithm version</string>
     <string name="settings_read_notice_again">Read the notice again</string>

@@ -39,11 +39,12 @@ is why the listings keep to what the application measures and say, near the top,
 The upload, once the declarations below are done, is:
 
 ```bash
-fastlane supply --aab pendulum-phone-<version>.aab --track internal
-fastlane supply --aab pendulum-wear-<version>.aab --track wear:internal
+fastlane supply --package_name me.takohi.pendulum --aab pendulum-phone-<version>.aab --track internal
+fastlane supply --package_name me.takohi.pendulum --aab pendulum-watch-<version>.aab --track wear:internal
 ```
 
-The watch application is a second AAB under the same `applicationId`; it goes to the Wear OS form
+The AAB names are those `release.yml` attaches to the GitHub release. The watch application is a
+second AAB under the same `applicationId`, `me.takohi.pendulum`; it goes to the Wear OS form
 factor track, named `wear:internal` in the Play Developer API. That name is from Google's API
 documentation and has not been exercised by an upload from this repository: check it against the
 Console before the first upload.
@@ -99,7 +100,9 @@ using it for credit decisions. It does not prescribe a fixed sentence to copy.
 **Foreground service** (`:wear`): type `health`, permission `FOREGROUND_SERVICE_HEALTH`, declared on
 `RecordingService`. It records the accelerometer for the whole night; the user starts it, and a
 notification stays visible while it runs. `HIGH_SAMPLING_RATE_SENSORS` is the permission that qualifies
-it without a runtime prompt. The phone has no foreground service.
+it without a runtime prompt. The phone has no foreground service. The Console asks, per foreground
+service type, for a description **and a short video** of the feature: record one showing a recording
+started from the watch and its notification before the first submission.
 
 **Other permissions in the merged manifests**: `POST_NOTIFICATIONS` (both), `WAKE_LOCK` and
 `RECEIVE_BOOT_COMPLETED` (watch: resume a recording after a reboot; phone: added by WorkManager),
@@ -115,10 +118,13 @@ Line by line:
 
 - **No `INTERNET` permission.** Measured on the merged release manifests of `:phone` and `:wear`
   after the changes of this branch: none. Neither application can open a connection of its own.
-  Re-check with `./gradlew :phone:processReleaseMainManifest :wear:processReleaseMainManifest` and
-  `grep -r INTERNET */build/intermediates/merged_manifests/release*/`.
+  CI checks it on every run: `ci.yml` merges both release manifests and
+  `tools/ci/verifier-manifestes.py` fails if either declares `INTERNET` or carries another package
+  than `me.takohi.pendulum`.
 - **Watch to phone: end-to-end encrypted.** The Wearable Data Layer carries the recording by Bluetooth
-  or, without Bluetooth, through Google's servers; Google's documentation states that data
+  — encrypted by the Bluetooth link, whose keys exist only on the two paired devices, as managed by
+  Google Play services; this is our reading, not a sentence of Google's — or, without Bluetooth,
+  through Google's servers; Google's documentation states that data
   transferred through Google Cloud is end-to-end encrypted
   (<https://developer.android.com/training/wearables/data/overview>). Play's definition is that
   "collect" means "transmitting data from your app off a user's device", and that user data sent off

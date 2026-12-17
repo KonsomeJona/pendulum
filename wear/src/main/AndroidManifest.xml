@@ -17,7 +17,8 @@
     <!-- DO NOT declare BODY_SENSORS: it is subject to while-in-use, it would break the restart
          from the background, and no body sensor is read.
          DO NOT declare INTERNET: its absence is a verifiable guarantee — nothing recorded here
-         can leave the watch/phone pair.
+         can leave the watch/phone pair except through Google Play services' Data Layer between
+         the two. CI checks it on the merged release manifest (`tools/ci/verifier-manifestes.py`).
          `ACCESS_NETWORK_STATE` is not declared here but is present in the merged manifest: the
          WorkManager library adds it. It is not the network permission; `INTERNET` is.
          DO NOT declare SCHEDULE_EXACT_ALARM: see Watchdog.kt, the trade-off is accepted.

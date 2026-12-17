@@ -9,6 +9,7 @@ import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.Wearable
+import com.pendulum.phone.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -79,26 +80,29 @@ object WatchPairing {
     /**
      * Store page opened **on the watch**. `market://` and not `https://play.google.com/...`: the
      * URI is resolved by the watch's Play Store, which is the only one able to install anything
-     * there.
+     * there. Derived from the application id, which both applications share (see
+     * `phone/build.gradle.kts`): the watch listing is the listing of this same package.
      */
-    private const val WATCH_STORE_LINK = "market://details?id=com.pendulum"
+    private val WATCH_STORE_LINK = "market://details?id=${BuildConfig.APPLICATION_ID}"
 
     /**
-     * **The single switch between the two installation routes.** `false` while `com.pendulum` is
-     * not published on Google Play.
-     *
-     * The "install on the watch" button used to open [WATCH_STORE_LINK] unconditionally, and the
-     * listing does not exist: the watch showed "item not found", and the person was left with
-     * "continue without a watch" as the only way forward. Until the listing is live, the button
-     * opens [INSTALL_GUIDE_URL] on this phone instead — the watch application is installed from a
-     * computer, and the guide says how.
-     *
-     * The day the Play listing of **both** applications is live (same `applicationId`, same
-     * signature, see `phone/build.gradle.kts`), set this to `true`: the button goes back to the
-     * store page on the watch, and its label and result texts follow, since the screen reads the
-     * route through [installRoute] and nothing else.
+     * The same listing as a web address, opened **on this phone** when no watch could be reached.
+     * The phone's Play Store opens it, and the person can install from there or from the watch.
      */
-    const val WATCH_APP_ON_PLAY = false
+    private val WEB_STORE_LINK = "https://play.google.com/store/apps/details?id=${BuildConfig.APPLICATION_ID}"
+
+    /**
+     * **The single switch between the two installation routes.** `true`: both applications are
+     * published on Google Play under the same package, and the button opens the watch's listing.
+     *
+     * It was `false` while the package had no listing: `market://details?id=…` then opened "item
+     * not found" on the watch, and the button sent the person to [INSTALL_GUIDE_URL] instead. The
+     * guide route stays for whoever builds the phone application outside Play and sets this back:
+     * an application installed from a GitHub release is not guaranteed to carry the Play signature,
+     * and two halves with different signatures never see each other over the Data Layer. The screen
+     * reads the route through [installRoute] and nothing else, so its label and result texts follow.
+     */
+    const val WATCH_APP_ON_PLAY = true
 
     /**
      * The installation section of the project site. It must match the `id="install"` of
@@ -112,28 +116,48 @@ object WatchPairing {
         /** The installation guide, in a browser **on this phone**. */
         data class GuideOnPhone(val url: String) : InstallRoute
 
-        /** The Play Store listing, **on the watch**. */
-        data class StoreOnWatch(val uri: String) : InstallRoute
+        /**
+         * The Play Store listing, **on the watch**; [fallbackUrl] is the same listing, opened on
+         * this phone when no watch could be reached.
+         */
+        data class StoreOnWatch(val uri: String, val fallbackUrl: String) : InstallRoute
     }
 
     /** The route for the current publication state. The parameter exists for the tests only. */
     fun installRoute(onPlay: Boolean = WATCH_APP_ON_PLAY): InstallRoute =
-        if (onPlay) InstallRoute.StoreOnWatch(WATCH_STORE_LINK)
+        if (onPlay) InstallRoute.StoreOnWatch(WATCH_STORE_LINK, WEB_STORE_LINK)
         else InstallRoute.GuideOnPhone(INSTALL_GUIDE_URL)
 
-    /**
-     * Follows [installRoute].
-     *
-     * @return `false` if nothing could be opened; the screen says so and gives the address.
-     */
-    suspend fun openInstallRoute(context: Context): Boolean = when (val route = installRoute()) {
-        is InstallRoute.GuideOnPhone -> openGuide(context, route.url)
-        is InstallRoute.StoreOnWatch -> openStoreOnWatch(context)
+    /** What pressing the installation button actually opened, so the screen says where to look. */
+    enum class InstallOutcome {
+        /** The guide in a browser, or the store page on the watch: the route's own target. */
+        OPENED,
+
+        /** The watch could not be reached; the store listing was opened on this phone instead. */
+        OPENED_ON_PHONE,
+
+        /** Nothing could be opened. */
+        FAILED,
     }
 
     /**
-     * Opens the guide in whatever browser the phone has. The application declares no `INTERNET`
-     * permission and needs none for this: the browser fetches the page, not Pendulum.
+     * Follows [installRoute]. On the store route, a watch that cannot be reached falls back to the
+     * web listing on this phone rather than to nothing.
+     */
+    suspend fun openInstallRoute(context: Context): InstallOutcome = when (val route = installRoute()) {
+        is InstallRoute.GuideOnPhone ->
+            if (openGuide(context, route.url)) InstallOutcome.OPENED else InstallOutcome.FAILED
+        is InstallRoute.StoreOnWatch -> when {
+            openStoreOnWatch(context, route.uri) -> InstallOutcome.OPENED
+            openGuide(context, route.fallbackUrl) -> InstallOutcome.OPENED_ON_PHONE
+            else -> InstallOutcome.FAILED
+        }
+    }
+
+    /**
+     * Opens an address on this phone — the guide, or the web listing, which the phone's Play
+     * Store takes over. The application declares no `INTERNET` permission and needs none for
+     * this: the browser or the store fetches the page, not Pendulum.
      * `runCatching` because a phone without any browser throws `ActivityNotFoundException`.
      */
     private fun openGuide(context: Context, url: String): Boolean = runCatching {
@@ -144,7 +168,7 @@ object WatchPairing {
         )
         true
     }.getOrElse {
-        Log.w(TAG, "installation guide not opened", it)
+        Log.w(TAG, "$url not opened on the phone", it)
         false
     }
 
@@ -234,7 +258,7 @@ object WatchPairing {
      * @return `false` if nothing could be opened. The caller must say so: announcing an opened page
      *   that is not open sends someone looking for a screen on their watch.
      */
-    private suspend fun openStoreOnWatch(context: Context): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun openStoreOnWatch(context: Context, uri: String): Boolean = withContext(Dispatchers.IO) {
         try {
             val nodes = Tasks.await(
                 Wearable.getNodeClient(context).connectedNodes, TIMEOUT_S, TimeUnit.SECONDS,
@@ -243,7 +267,7 @@ object WatchPairing {
 
             val intent = Intent(Intent.ACTION_VIEW)
                 .addCategory(Intent.CATEGORY_BROWSABLE)
-                .setData(Uri.parse(WATCH_STORE_LINK))
+                .setData(Uri.parse(uri))
 
             // Every paired watch, and not the first one: guessing which one the user will wear
             // tonight is not something that can be done correctly, and one store page opened too

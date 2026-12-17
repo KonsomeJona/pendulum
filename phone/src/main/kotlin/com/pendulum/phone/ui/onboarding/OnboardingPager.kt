@@ -71,7 +71,7 @@ import kotlinx.coroutines.launch
  *   application appears on the watch.
  * @param health `null` until Health Connect has been queried. An empty list of sources, on the
  *   other hand, is an answer.
- * @param installation last result of opening the store on the watch, consumed once.
+ * @param installation last result of pressing the installation button, consumed once.
  */
 @Immutable
 data class OnboardingUi(
@@ -79,7 +79,7 @@ data class OnboardingUi(
     val watch: WatchState,
     val health: HealthState?,
     val preferredSource: String?,
-    val installation: Boolean?,
+    val installation: WatchPairing.InstallOutcome?,
 )
 
 /**
@@ -362,7 +362,7 @@ private fun Requirement(title: String, body: String) {
 @Composable
 fun PairingPage(
     watch: WatchState,
-    installation: Boolean?,
+    installation: WatchPairing.InstallOutcome?,
     onOpenCompanion: () -> Boolean,
     onInstall: () -> Unit,
     onContinue: () -> Unit,
@@ -418,17 +418,20 @@ fun PairingPage(
                     // in front of a guide, or the reverse.
                     val guide = WatchPairing.installRoute() is WatchPairing.InstallRoute.GuideOnPhone
                     installation?.let {
+                        val opened = it != WatchPairing.InstallOutcome.FAILED
                         Spacer(Modifier.height(Spacing.s.dp))
                         Paragraph(
                             stringResource(
                                 when {
-                                    guide && it -> R.string.onboarding_pairing_guide_opened
+                                    guide && opened -> R.string.onboarding_pairing_guide_opened
                                     guide -> R.string.onboarding_pairing_guide_failed
-                                    it -> R.string.onboarding_pairing_install_opened
+                                    it == WatchPairing.InstallOutcome.OPENED_ON_PHONE ->
+                                        R.string.onboarding_pairing_install_opened_on_phone
+                                    opened -> R.string.onboarding_pairing_install_opened
                                     else -> R.string.onboarding_pairing_install_failed
                                 },
                             ),
-                            color = if (it) c.textSecondary else c.attention,
+                            color = if (opened) c.textSecondary else c.attention,
                         )
                     }
                 }

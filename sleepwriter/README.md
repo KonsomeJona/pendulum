@@ -33,7 +33,7 @@ arbitrate, therefore requires two genuinely distinct APKs.
 
 Same code, same manifest, same debug signature. The base `applicationId`
 (`com.pendulum.sleepwriter`) is deliberately different from that of `:phone` and `:wear`
-(`com.pendulum`, shared between them because the Wearable Data Layer only exchanges between
+(`me.takohi.pendulum`, shared between them because the Wearable Data Layer only exchanges between
 applications with the same identifier and the same signature).
 
 ---

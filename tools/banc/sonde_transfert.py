@@ -54,7 +54,7 @@ def list_chunks(serial):
     hand, happens after `run-as`, hence with the right identity.
     """
     out = subprocess.run(
-        [ADB, "-s", serial, "shell", "run-as", "com.pendulum", "ls", "-lR", "files/chunks"],
+        [ADB, "-s", serial, "shell", "run-as", "me.takohi.pendulum", "ls", "-lR", "files/chunks"],
         capture_output=True,
         timeout=30,
     ).stdout.decode("utf-8", "replace")

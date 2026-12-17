@@ -105,11 +105,11 @@ never took place.
 by the product — `IngestWorker` → `AnalyzeWorker` → … — is cancelled at every probe, and a probe
 that queries the database to find out whether the analysis ran prevents it from running by the very
 same gesture. Add to that the freezing of cached processes (`ActivityManager: freezing <pid>
-com.pendulum`) and the `RESTRICTED` standby bucket of an application nobody ever opens.
+me.takohi.pendulum`) and the `RESTRICTED` standby bucket of an application nobody ever opens.
 
 Practical consequence: **do not measure a WorkManager chain by instrumentation.** §12.5 tried
 three times, once with the bucket raised to `ACTIVE`, and did not get there. `cmd jobscheduler run
--f com.pendulum <id>` is no use either: the identifiers read in `dumpsys jobscheduler` are
+-f me.takohi.pendulum <id>` is no use either: the identifiers read in `dumpsys jobscheduler` are
 WorkManager's, not the `JobScheduler`'s, and it answers `Could not find job`.
 
 ## `am instrument` kills the process, so `apply()` is lost
@@ -123,9 +123,9 @@ Never launch a probe on a device that is recording.
 
 ## `sqlite3` does not exist on the phone
 
-`run-as com.pendulum sqlite3 …` returns `exec failed: No such file or directory`. Reading the
+`run-as me.takohi.pendulum sqlite3 …` returns `exec failed: No such file or directory`. Reading the
 database therefore goes through a probe that uses the product's `openHelper` (`BancDataLayer#base`),
-or through an `exec-out run-as com.pendulum cat databases/pendulum.db` fetched back and opened on
+or through an `exec-out run-as me.takohi.pendulum cat databases/pendulum.db` fetched back and opened on
 the host.
 
 ## The Fold corrupts `screencap`, and its work profile makes `pm list packages` fail
