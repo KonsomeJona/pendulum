@@ -84,9 +84,12 @@ and gives a ranked recommendation.
 
 ### First run
 
-1. On the phone: read the warning through — it does not scroll past until it has been read — then
-   grant Health Connect access to sleep sessions.
-2. Pair the watch. Both applications must be installed and the watch reachable.
+1. On the phone, the six setup steps, in this order: read the warning through — it cannot be passed
+   until it has been scrolled to the end and its four limits ticked — then what Pendulum needs, the
+   watch check (both applications installed and the watch reachable), where to wear the watch and
+   the strap hole, Health Connect access to sleep sessions, and the notification permission.
+2. The watch must already be paired with the phone in its companion application for step 3 to find
+   it.
 3. In the evening, fill in the evening record on the phone and seal it. **The watch will refuse to
    start recording until this is done**, by design: a night recorded without its context cannot be
    compared to any other night.

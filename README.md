@@ -58,8 +58,9 @@ and has not been tested. If you want to read or change the code, start at
    every fifteen minutes, so an interruption costs about twenty minutes rather than the whole night.
 5. **In the morning** you put the watch on its charger. (If you have not by 10:00, the watch stops
    on its own — see [the three ways to lose a night](#the-watch-and-the-three-ways-to-lose-a-night).)
-   The phone collects the rest, asks Health Connect for last night's sleep period, and scores the night. If the sleep period has not arrived
-   yet — it often arrives hours later — the result is marked provisional and recomputed on its own.
+   The phone collects the rest, asks Health Connect for last night's sleep period, and scores the
+   night. If the sleep period has not arrived yet — it often arrives hours later — the result is
+   marked provisional and recomputed on its own.
 
 <img src="docs/images/where-to-wear.svg" width="340" alt="Drawing: a watch worn on the front of the shin above the two ankle bones, with the same watch crossed out over the bones themselves; below, the same watch drawn three times with its button in a different position, showing that the orientation of the case is free.">
 
@@ -257,8 +258,11 @@ a unit test asserts that on the resource file itself. The reasoning behind each 
 
 ## Where the project stands
 
-**Pre-alpha.** All modules build. The two pure-JVM modules carry 238 unit tests and the two
-applications 395 more, plus twenty-six that need a real device or an emulator; the signal
+**Pre-alpha.** All five modules build. Counted as `@Test` annotations in the sources on
+17 December 2026 (not from a test run): the two pure-JVM modules carry 238 unit tests, three of them
+disabled on purpose because they are long measurements run by hand; the two applications carry 405
+more that run in every variant, plus 16 that run only in the debug build and 6 only in the release
+build; the bench module `sleepwriter` carries 8; and twenty-six need a real device or an emulator. The signal
 chain is exercised against synthetic nights with injected ground truth, by a harness that reports
 where it fails and not only where it passes ([`docs/07-validation.md`](docs/07-validation.md)).
 
@@ -306,7 +310,8 @@ pendulum/
 ├─ format/   Kotlin JVM   append-only chunk codec, CRC-protected, wire structures
 ├─ algo/     Kotlin JVM   integrity, timeline, DSP, detection, sleep mask, indices, synthetic truth
 ├─ wear/     Android      foreground capture service, incremental sync
-└─ phone/    Android      ingestion, Health Connect, storage, Compose UI
+├─ phone/    Android      ingestion, Health Connect, storage, Compose UI
+└─ sleepwriter/ Android   bench only, never published: writes test sleep sessions into Health Connect
 ```
 
 Everything testable on a JVM lives outside the Android modules. `algo` depends on nothing at all —
@@ -327,7 +332,8 @@ transfer protocol.
 
 ## Documentation
 
-Nineteen documents, and they are the substance of this project rather than an appendix to it. Start at
+Nineteen documents — the ten below, the eight working documents under `docs/workings/`, and the
+index — and they are the substance of this project rather than an appendix to it. Start at
 [`docs/README.md`](docs/README.md), which is a short index with three suggested reading orders.
 
 | Document | Contents |
