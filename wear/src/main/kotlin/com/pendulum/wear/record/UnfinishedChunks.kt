@@ -1,5 +1,6 @@
 package com.pendulum.wear.record
 
+import android.util.Log
 import com.pendulum.format.ChunkReader
 import com.pendulum.format.ChunkRepair
 import java.io.File
@@ -28,25 +29,45 @@ import java.io.FileOutputStream
  */
 object UnfinishedChunks {
 
-    /** Indices sealed and indices removed, in ascending order. */
-    data class Settled(val sealed: List<Int>, val discarded: List<Int>)
+    private const val TAG = "PendulumSettle"
 
-    fun settle(dir: File): Settled {
+    /**
+     * Indices sealed and indices removed, in ascending order; [failed]: the chunks whose sealed
+     * version could not be put in place, left exactly as they were (unsealed) for the next pass.
+     */
+    data class Settled(val sealed: List<Int>, val discarded: List<Int>, val failed: List<Int> = emptyList())
+
+    /**
+     * Runs under [SessionCustody]: two settles of the same directory never interleave, so the
+     * temporary file of one is never the victim of the other's purge or rename.
+     */
+    fun settle(dir: File): Settled = settle(dir) { from, to -> from.renameTo(to) }
+
+    internal fun settle(dir: File, rename: (File, File) -> Boolean): Settled =
+        SessionCustody.locked { settleLocked(dir, rename) }
+
+    private fun settleLocked(dir: File, rename: (File, File) -> Boolean): Settled {
         val sealed = ArrayList<Int>()
         val discarded = ArrayList<Int>()
+        val failed = ArrayList<Int>()
         // The leftover of a kill during a previous seal: the original file is still in place.
+        // Under the lock, so no other settle is writing it now.
         dir.listFiles { f -> f.name.endsWith(".pendulum.tmp") }?.forEach { it.delete() }
         val files = dir.listFiles { f -> f.name.endsWith(".pendulum") }
             ?.sortedBy { it.name }
-            ?: return Settled(sealed, discarded)
+            ?: return Settled(sealed, discarded, failed)
         for (f in files) {
             val idx = f.nameWithoutExtension.toIntOrNull() ?: continue
             val bytes = f.readBytes()
             val repaired = ChunkRepair.seal(bytes)
             when {
                 repaired != null -> {
-                    writeAtomically(f, repaired)
-                    sealed += idx
+                    if (writeAtomically(f, repaired, rename)) {
+                        sealed += idx
+                    } else {
+                        Log.w(TAG, "could not put the sealed ${f.name} in place: left unsealed")
+                        failed += idx
+                    }
                 }
                 !isComplete(bytes) -> {
                     f.delete()
@@ -54,7 +75,7 @@ object UnfinishedChunks {
                 }
             }
         }
-        return Settled(sealed, discarded)
+        return Settled(sealed, discarded, failed)
     }
 
     private fun isComplete(bytes: ByteArray): Boolean = try {
@@ -63,18 +84,25 @@ object UnfinishedChunks {
         false
     }
 
-    /** `tmp` + `fsync` + `rename`, as `SessionStore` writes its marker: a kill during the seal
-     *  leaves either the unsealed file or the sealed one, never half of each. */
-    private fun writeAtomically(target: File, bytes: ByteArray) {
+    /**
+     * `tmp` + `fsync` + `rename`: a kill during the seal leaves either the unsealed file or the
+     * sealed one, never half of each.
+     *
+     * When the `rename` fails the original is **never** deleted to make room (the fallback
+     * `SessionStore` uses for its marker): here the target is the only copy of the signal. The
+     * temporary is dropped and the chunk stays unsealed; the next pass tries again.
+     *
+     * @return true if the sealed version is in place.
+     */
+    private fun writeAtomically(target: File, bytes: ByteArray, rename: (File, File) -> Boolean): Boolean {
         val tmp = File(target.parentFile, target.name + ".tmp")
         FileOutputStream(tmp).use {
             it.write(bytes)
             it.flush()
             it.fd.sync()
         }
-        if (!tmp.renameTo(target)) {
-            target.delete()
-            tmp.renameTo(target)
-        }
+        if (rename(tmp, target)) return true
+        tmp.delete()
+        return false
     }
 }

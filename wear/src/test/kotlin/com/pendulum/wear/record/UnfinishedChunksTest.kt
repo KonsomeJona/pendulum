@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Collections
+import java.util.concurrent.CyclicBarrier
 
 /**
  * The chunks a dead writer left without their end marker (A3): sealed when they hold signal,
@@ -37,7 +39,7 @@ class UnfinishedChunksTest {
         tzOffsetMin = 60,
     )
 
-    private fun chunk(idx: Int, blocks: Int, finish: Boolean, cutBytes: Int = 0): File {
+    private fun chunk(idx: Int, blocks: Int, finish: Boolean, cutBytes: Int = 0, dir: File = this.dir): File {
         val out = ByteArrayOutputStream()
         val w = ChunkWriter(out, header(idx))
         repeat(blocks) { k ->
@@ -84,5 +86,57 @@ class UnfinishedChunksTest {
         chunk(0, blocks = 2, finish = true)
         assertThat(UnfinishedChunks.settle(dir)).isEqualTo(UnfinishedChunks.Settled(emptyList(), emptyList()))
         assertThat(UnfinishedChunks.settle(File(dir, "absent")).sealed).isEmpty()
+    }
+
+    @Test
+    @DisplayName("two settles racing on the same directory never lose a chunk (revue lot 1, constat 1)")
+    fun `concurrent settles`() {
+        // The catch-up and the crash close, or two catch-ups, settling the same crashed session.
+        // 200 rounds of 8 cut chunks, both threads released by the same barrier.
+        val lost = Collections.synchronizedList(ArrayList<String>())
+        repeat(200) { round ->
+            val d = File(dir, "r$round").apply { mkdirs() }
+            repeat(8) { chunk(it, blocks = 4, finish = false, cutBytes = 200, dir = d) }
+            val barrier = CyclicBarrier(2)
+            val threads = List(2) {
+                Thread {
+                    try {
+                        barrier.await()
+                        UnfinishedChunks.settle(d)
+                    } catch (e: Exception) {
+                        lost += "round $round: ${e.javaClass.simpleName} ${e.message}"
+                    }
+                }.apply { start() }
+            }
+            threads.forEach { it.join() }
+            for (i in 0 until 8) {
+                val f = File(d, "%05d.pendulum".format(i))
+                if (!f.exists()) {
+                    lost += "round $round: chunk $i gone"
+                    continue
+                }
+                val s = scan(f)
+                if (!s.complete || s.blockCount != 3) {
+                    lost += "round $round: chunk $i complete=${s.complete} blocks=${s.blockCount}"
+                }
+            }
+            if (d.listFiles()!!.any { it.name.endsWith(".tmp") }) lost += "round $round: tmp left"
+        }
+        assertThat(lost).isEmpty()
+    }
+
+    @Test
+    @DisplayName("a rename that fails keeps the original, unsealed, and reports it (revue lot 1, constat 1)")
+    fun `failed rename keeps the original`() {
+        val cut = chunk(0, blocks = 4, finish = false, cutBytes = 200)
+        val original = cut.readBytes()
+
+        val settled = UnfinishedChunks.settle(dir) { _, _ -> false }
+
+        assertThat(cut).exists()
+        assertThat(cut.readBytes()).isEqualTo(original)
+        assertThat(settled.sealed).isEmpty()
+        assertThat(settled.failed).containsExactly(0)
+        assertThat(dir.listFiles()!!.map { it.name }).noneMatch { it.endsWith(".tmp") }
     }
 }
