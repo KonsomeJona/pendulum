@@ -278,7 +278,7 @@
       something posts it.
     -->
     <string name="onboarding_notif_allowed">Notifications allowed</string>
-    <string name="onboarding_notif_granted">Allowed. Pendulum posts at most one notification, in the evening, when the watch asks for the evening form.</string>
+    <string name="onboarding_notif_granted">Allowed. On this phone, Pendulum posts at most one notification, in the evening, when the watch asks for the evening form.</string>
     <string name="onboarding_notif_denied">Refused. If the watch asks for the evening form and cannot open it on this phone by itself, nothing will tell you so. The measurement itself is unaffected, and this can be changed at any time in the system settings.</string>
 
         <string name="onboarding_notif_reason">Pendulum posts one kind of notification: in the evening, when the watch asks for the evening form and cannot open it on this phone by itself. Nothing is posted in the morning: open Pendulum to see that your night arrived.</string>
@@ -1774,7 +1774,7 @@
       `ui/ThresholdsTest.kt` checks word for word that the nuisance reference and the actigraphic
       gap are there: these are content assertions.
     -->
-    <string name="chart_threshold_15_legend">15/h — above this, periodic limb movements are usually counted as frequent in polysomnography (ICSD-3). Many physicians are not concerned below it. That threshold belongs to a sleep-laboratory measurement, not to this one: Pendulum detects only a fraction of the movements a laboratory scores, so its figure sits well below a laboratory index, and a point below the line is not reassuring. For a different ankle actigraph, the PAM-RL, one study found a matching threshold closer to 16/h (Aritake-Okada 2014, against polysomnography, 41 participants); that was measured on that device and has not been established for Pendulum.</string>
+    <string name="chart_threshold_15_legend">15/h — above this, periodic limb movements are usually counted as frequent in polysomnography (ICSD-3). Many physicians are not concerned below it. That threshold belongs to a sleep-laboratory measurement, not to this one: Pendulum detects only a fraction of the movements a laboratory scores, so its figure sits well below a laboratory index, and a figure below 15/h is not reassuring. For a different ankle actigraph, the PAM-RL, one study found a matching threshold closer to 16/h (Aritake-Okada 2014, against polysomnography, 41 participants); that was measured on that device and has not been established for Pendulum.</string>
 
     <string name="chart_hypnogram_unavailable">Hypnogram unavailable — accelerometer immobility mask used.</string>
 

@@ -288,8 +288,8 @@ Two things follow directly:
 
 1. **The 15/h threshold does not transfer.** It is defined on bilateral EMG, and an accelerometric
    index is not on its scale. Pendulum nevertheless shows it, because it is the number a physician
-   will ask about: the trend chart of the hourly count draws a dashed reference line at 15/h, labelled
-   as a polysomnography threshold (`chart_threshold_15_legend`); the trend screen places the interval
+   will ask about: no chart draws a line at 15/h (the trend chart is built with `reference = null`); a caption under
+   the trend chart names it as a polysomnography threshold (`chart_threshold_15_legend`); the trend screen places the interval
    above, below or across it with a sentence (`trend_above_threshold`, `trend_below_threshold`,
    `trend_spans_threshold`); and the number of nights asked for depends on that position
    (`Aggregate.requiredNights`: 3 above, 14 below, 7 across). The sentence for the position below the
