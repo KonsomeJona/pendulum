@@ -355,6 +355,8 @@ largest single error term in the whole system (see below).
 | Mattress-vibration parameters (amplitude, 0.05–0.4 s ring-down, 8–20 Hz) | Hypothesis, unmeasured |
 | `ankleOnlyFraction = 0.39` in the generator | Taken from Terrill's EMG-versus-accelerometer figure and transposed to a mechanism-level parameter |
 | Calibration fraction `f_cal = 0.12` (a movement counts if it reaches 12 % of a voluntary dorsiflexion) | Engineering choice |
+| Off-body detection: 60 s deviation below 5 mg **and** at most 1.25 × the median 1 s deviation on each axis, for 10 min | Engineering choice. The ratio separates a case at rest (pure sensor noise) from a slowly drifting leg; a leg holding within about 0.05° for ten minutes is still taken for a table (`07-validation.md` §4.6). How still a sleeping ankle holds is not measured |
+| Gross-body bar `40 × Θ_on / k_on`, i.e. 0.6 × the night's gain on a calibrated night, with the gain taken from the events that bar flags | Engineering choice, known to reject strong leg movements and to feed that rejection back into the gain; measured in `07-validation.md` §4.6, correction not applied |
 | AASM v3 numeric criteria | Triangulated from the official Summary of Updates, the AASM FAQ and the Sleep ISR help pages. **The v3 manual itself is paywalled and was not read.** |
 | Periodicity index formula: strict lower bound, inclusive upper bound, numerator in intervals | Reconstructed from three verbatim citations. Ferri 2006 was not read; both an interval-based and a movement-based form exist in Ferri's own papers, and they must never be mixed |
 
