@@ -102,13 +102,13 @@ class SessionCustodyTest {
     }
 
     /** A chunk with four blocks and no end marker: what a live writer has on disk. */
-    private fun chunkBeingWritten(d: File): File {
+    private fun chunkBeingWritten(d: File, idx: Int = 0, finish: Boolean = false): File {
         val n = 128
         val out = ByteArrayOutputStream()
         val w = ChunkWriter(
             out,
             ChunkHeader(
-                sessionUuid = ByteArray(16), chunkIndex = 0, nominalRateHz = 50,
+                sessionUuid = ByteArray(16), chunkIndex = idx, nominalRateHz = 50,
                 startWallMs = 1_700_000_000_000L, startElapsedRealtimeNs = 0L, firstEventTimestampNs = 0L,
                 sensorResolution = 0.0023956f, sensorMaxRange = 78.4532f, fifoMaxEventCount = 3000,
                 modeFlags = 0, tzOffsetMin = 0,
@@ -118,7 +118,8 @@ class SessionCustodyTest {
             val t0 = k * 3_000_000_000L
             w.writeBlock(FloatArray(n), FloatArray(n), FloatArray(n), n, t0, t0 + (n - 1) * 20_000_000L, 0)
         }
-        return File(d.apply { mkdirs() }, "00000.pendulum").apply { writeBytes(out.toByteArray()) }
+        if (finish) w.finish()
+        return File(d.apply { mkdirs() }, "%05d.pendulum".format(idx)).apply { writeBytes(out.toByteArray()) }
     }
 
     @Test
@@ -150,5 +151,21 @@ class SessionCustodyTest {
         assertThat(dead.length()).isLessThan(activeBytes.size.toLong() + 64)
         // No service, no marker: the morning catch-up seals everything left.
         assertThat(SessionCustody.settleOrphan(File(dir, "aa"), { null }, { false })!!.sealed).containsExactly(0)
+    }
+
+    @Test
+    @DisplayName("a resume counts the highest chunk on disk, not only the ones it sealed (revue lot 1, constat 6)")
+    fun `resume counts what is on disk`() {
+        // Killed between the close of chunk 3 (end marker written) and `onChunkClosed`: chunk 3
+        // is complete, the marker still says 2.
+        val d = File(dir, "aa")
+        for (i in 0..3) chunkBeingWritten(d, idx = i, finish = true)
+        val marker = Marker(crashed)
+
+        val resumed = SessionCustody.claimResume("aa", d, marker::read, marker::begin) { it }
+
+        assertThat(resumed!!.settled.sealed).isEmpty()
+        assertThat(resumed.marker.lastChunkIndex).isEqualTo(3)
+        assertThat(marker.m!!.lastChunkIndex).isEqualTo(3)
     }
 }

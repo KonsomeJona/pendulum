@@ -66,8 +66,12 @@ object SessionCustody {
         val m = readMarker()
         if (m == null || m.sessionHex != hex) return@locked null
         val settled = UnfinishedChunks.settle(dir)
+        // The highest chunk on disk, as the crash close counts it (revue lot 1, constat 6), and
+        // not only the ones sealed here: a kill between the close of chunk N (end marker
+        // written) and `onChunkClosed` leaves N complete and the marker at N - 1, and the total
+        // announced at the end of the night was then one short.
         val current = adapt(m).copy(
-            lastChunkIndex = maxOf(m.lastChunkIndex, settled.sealed.maxOrNull() ?: -1),
+            lastChunkIndex = maxOf(m.lastChunkIndex, ChunkStore.highestIndexOnDisk(dir)),
         )
         begin(current)
         writerHex = hex
