@@ -65,11 +65,13 @@ object SessionCustody {
 
     /**
      * A crash close decided under the lock but not yet announced to the phone: the session's
-     * marker as it was, and the total sealed. Kept durably (`SessionStore` on the watch) from the
+     * marker as it was, the total sealed, and the end of the night, fixed when the close is
+     * decided — not at each attempt, which gave two announcements of one night two different ends
+     * (revue lot 1c, constat 8). Kept durably (`SessionStore` on the watch) from the
      * moment the marker is cleared until the phone has been told, so that a failed announcement
      * is retried from it and never reopens the door to a resume.
      */
-    data class PendingClose(val marker: SessionMarker, val totalChunks: Int)
+    data class PendingClose(val marker: SessionMarker, val totalChunks: Int, val endWallMs: Long)
 
     interface PendingCloses {
         fun read(hex: String): PendingClose?
@@ -151,8 +153,9 @@ object SessionCustody {
         readMarker: () -> SessionMarker?,
         serviceRunning: () -> Boolean,
         pending: PendingCloses,
-        close: (marker: SessionMarker, totalChunks: Int) -> Unit,
+        close: (marker: SessionMarker, totalChunks: Int, endWallMs: Long) -> Unit,
         clearActive: () -> Unit,
+        nowMs: () -> Long = System::currentTimeMillis,
     ): CrashClose {
         var early: CrashClose? = null
         val toAnnounce: PendingClose? = try {
@@ -176,7 +179,7 @@ object SessionCustody {
                 // and counted in it: `lastChunkIndex` only covers the chunks closed before the crash.
                 UnfinishedChunks.settle(dir)
                 val last = maxOf(m.lastChunkIndex, ChunkStore.highestIndexOnDisk(dir))
-                PendingClose(m, last + 1).also {
+                PendingClose(m, last + 1, nowMs()).also {
                     pending.write(it)
                     clearActive()
                 }
@@ -187,7 +190,7 @@ object SessionCustody {
         }
         if (toAnnounce == null) return early ?: CrashClose.NOTHING
         return try {
-            close(toAnnounce.marker, toAnnounce.totalChunks)
+            close(toAnnounce.marker, toAnnounce.totalChunks, toAnnounce.endWallMs)
             pending.remove(hex)
             CrashClose.CLOSED
         } catch (e: Exception) {

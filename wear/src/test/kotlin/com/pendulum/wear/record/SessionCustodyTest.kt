@@ -64,7 +64,7 @@ class SessionCustodyTest {
         // `RecordingService.isRunning` is still false here: it is only set at the end of the start.
         val outcome = SessionCustody.closeCrashed(
             "aa", dir, marker::read, serviceRunning = { false }, pending = pending,
-            close = { _, _ -> announced = true }, clearActive = marker::clear,
+            close = { _, _, _ -> announced = true }, clearActive = marker::clear,
         )
 
         assertThat(outcome).isEqualTo(SessionCustody.CrashClose.WRITER_ALIVE)
@@ -83,7 +83,7 @@ class SessionCustodyTest {
         val closer = thread {
             outcome = SessionCustody.closeCrashed(
                 "aa", dir, marker::read, serviceRunning = { false }, pending = pending,
-                close = { _, total ->
+                close = { _, total, _ ->
                     announcedTotal = total
                     announcing.countDown()
                     release.await(10, TimeUnit.SECONDS)
@@ -122,12 +122,13 @@ class SessionCustodyTest {
         val marker = Marker(crashed)
         val first = SessionCustody.closeCrashed(
             "aa", dir, marker::read, serviceRunning = { false }, pending = pending,
-            close = { _, _ -> throw IllegalStateException("Data Layer timeout") },
+            close = { _, _, _ -> throw IllegalStateException("Data Layer timeout") },
             clearActive = marker::clear,
         )
         assertThat(first).isEqualTo(SessionCustody.CrashClose.FAILED)
         assertThat(marker.m).isNull()
-        assertThat(pending.map["aa"]).isEqualTo(SessionCustody.PendingClose(crashed, 3))
+        assertThat(pending.map["aa"]!!.marker).isEqualTo(crashed)
+        assertThat(pending.map["aa"]!!.totalChunks).isEqualTo(3)
 
         // Not resumed, with the marker gone…
         assertThat(SessionCustody.claimResume("aa", dir, marker::read, pending.map::containsKey, marker::begin) { it }).isNull()
@@ -138,7 +139,7 @@ class SessionCustodyTest {
         val announced = ArrayList<Pair<String, Int>>()
         val retry = SessionCustody.closeCrashed(
             "aa", dir, marker::read, serviceRunning = { false }, pending = pending,
-            close = { m, total -> announced += m.sessionHex to total },
+            close = { m, total, _ -> announced += m.sessionHex to total },
             clearActive = marker::clear,
         )
         assertThat(retry).isEqualTo(SessionCustody.CrashClose.CLOSED)
@@ -156,7 +157,7 @@ class SessionCustodyTest {
         val closer = thread {
             SessionCustody.closeCrashed(
                 "aa", dir, marker::read, serviceRunning = { false }, pending = pending,
-                close = { _, _ ->
+                close = { _, _, _ ->
                     // `putDataItem` waiting on GMS: up to 60 s on a watch.
                     announcing.countDown()
                     release.await(10, TimeUnit.SECONDS)
@@ -264,5 +265,30 @@ class SessionCustodyTest {
         assertThat(SessionCustody.writerHex).isEqualTo("bb")
         SessionCustody.detach("bb")
         assertThat(SessionCustody.writerHex).isNull()
+    }
+
+    @Test
+    @DisplayName("the end of a crashed night is fixed when the close is decided, not at each attempt (revue lot 1c, constat 8)")
+    fun `end fixed at the decision`() {
+        val marker = Marker(crashed)
+        var clock = 10_000L
+        val first = SessionCustody.closeCrashed(
+            "aa", dir, marker::read, serviceRunning = { false }, pending = pending,
+            close = { _, _, _ -> throw IllegalStateException("Data Layer timeout") },
+            clearActive = marker::clear,
+            nowMs = { clock },
+        )
+        assertThat(first).isEqualTo(SessionCustody.CrashClose.FAILED)
+
+        clock = 50_000L // the retry, hours of backoff later
+        val announcedEnd = ArrayList<Long>()
+        val retry = SessionCustody.closeCrashed(
+            "aa", dir, marker::read, serviceRunning = { false }, pending = pending,
+            close = { _, _, end -> announcedEnd += end },
+            clearActive = marker::clear,
+            nowMs = { clock },
+        )
+        assertThat(retry).isEqualTo(SessionCustody.CrashClose.CLOSED)
+        assertThat(announcedEnd).containsExactly(10_000L)
     }
 }

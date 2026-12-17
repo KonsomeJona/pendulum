@@ -109,14 +109,21 @@ class SessionStore(context: Context) {
             // a resume is refused as long as the file exists (`isClosePending`).
             return try {
                 val o = JSONObject(f.readText())
-                SessionCustody.PendingClose(markerFromJson(o.getJSONObject("marker")), o.getInt("totalChunks"))
+                SessionCustody.PendingClose(
+                    markerFromJson(o.getJSONObject("marker")),
+                    o.getInt("totalChunks"),
+                    o.getLong("endWallMs"),
+                )
             } catch (e: Exception) {
                 null
             }
         }
 
         override fun write(p: SessionCustody.PendingClose) {
-            val o = JSONObject().put("marker", markerToJson(p.marker)).put("totalChunks", p.totalChunks)
+            val o = JSONObject()
+                .put("marker", markerToJson(p.marker))
+                .put("totalChunks", p.totalChunks)
+                .put("endWallMs", p.endWallMs)
             writeAtomically(File(pendingClosesDir, "${p.marker.sessionHex}.json"), o.toString())
         }
 

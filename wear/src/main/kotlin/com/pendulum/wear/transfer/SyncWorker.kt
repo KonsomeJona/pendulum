@@ -132,11 +132,11 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             readMarker = store::readMarker,
             serviceRunning = { RecordingService.isRunning },
             pending = store.pendingCloses,
-            close = { marker, totalChunks ->
+            close = { marker, totalChunks, endWallMs ->
                 DataLayerTransfer.closeSession(
                     ctx = ctx,
                     marker = marker,
-                    endWallMs = System.currentTimeMillis(),
+                    endWallMs = endWallMs,
                     totalChunks = totalChunks,
                     reason = StopReason.CRASH,
                 )

@@ -65,7 +65,7 @@ class SyncWorkPolicyTest {
             readMarker = { marker },
             serviceRunning = { false },
             pending = pending,
-            close = { _, _ -> throw IllegalStateException("Data Layer timeout") },
+            close = { _, _, _ -> throw IllegalStateException("Data Layer timeout") },
             clearActive = { marker = null },
         )
 
