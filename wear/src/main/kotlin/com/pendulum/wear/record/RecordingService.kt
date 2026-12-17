@@ -298,6 +298,7 @@ class RecordingService : Service() {
                 hex = existing.sessionHex,
                 dir = sessionStore.sessionDir(existing.sessionHex),
                 readMarker = sessionStore::readMarker,
+                closing = sessionStore::isClosePending,
                 begin = sessionStore::begin,
             ) { it.copy(modeFlags = m.modeFlags, nominalRateHz = m.rateHz) }
             if (resumed == null) {

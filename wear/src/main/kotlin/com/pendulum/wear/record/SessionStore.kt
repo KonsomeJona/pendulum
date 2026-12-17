@@ -45,17 +45,7 @@ class SessionStore(context: Context) {
     fun readMarker(): SessionMarker? {
         if (!markerFile.exists()) return null
         return try {
-            val o = JSONObject(markerFile.readText())
-            SessionMarker(
-                sessionHex = o.getString("sessionHex"),
-                startWallMs = o.getLong("startWallMs"),
-                plannedStopWallMs = o.getLong("plannedStopWallMs"),
-                lastChunkIndex = o.getInt("lastChunkIndex"),
-                modeFlags = o.getInt("modeFlags"),
-                nominalRateHz = o.getInt("nominalRateHz"),
-                zoneId = o.getString("zoneId"),
-                stopAtLocalMinutes = o.getInt("stopAtLocalMinutes"),
-            )
+            markerFromJson(JSONObject(markerFile.readText()))
         } catch (e: Exception) {
             // An unreadable marker is an absent marker: a night is not resumed on the strength of
             // a file we do not understand.
@@ -78,17 +68,65 @@ class SessionStore(context: Context) {
     }
 
     private fun writeMarker(m: SessionMarker) {
-        val o = JSONObject()
-            .put("sessionHex", m.sessionHex)
-            .put("startWallMs", m.startWallMs)
-            .put("plannedStopWallMs", m.plannedStopWallMs)
-            .put("lastChunkIndex", m.lastChunkIndex)
-            .put("modeFlags", m.modeFlags)
-            .put("nominalRateHz", m.nominalRateHz)
-            .put("zoneId", m.zoneId)
-            .put("stopAtLocalMinutes", m.stopAtLocalMinutes)
-        writeAtomically(markerFile, o.toString())
+        writeAtomically(markerFile, markerToJson(m).toString())
     }
+
+    private fun markerToJson(m: SessionMarker): JSONObject = JSONObject()
+        .put("sessionHex", m.sessionHex)
+        .put("startWallMs", m.startWallMs)
+        .put("plannedStopWallMs", m.plannedStopWallMs)
+        .put("lastChunkIndex", m.lastChunkIndex)
+        .put("modeFlags", m.modeFlags)
+        .put("nominalRateHz", m.nominalRateHz)
+        .put("zoneId", m.zoneId)
+        .put("stopAtLocalMinutes", m.stopAtLocalMinutes)
+
+    private fun markerFromJson(o: JSONObject) = SessionMarker(
+        sessionHex = o.getString("sessionHex"),
+        startWallMs = o.getLong("startWallMs"),
+        plannedStopWallMs = o.getLong("plannedStopWallMs"),
+        lastChunkIndex = o.getInt("lastChunkIndex"),
+        modeFlags = o.getInt("modeFlags"),
+        nominalRateHz = o.getInt("nominalRateHz"),
+        zoneId = o.getString("zoneId"),
+        stopAtLocalMinutes = o.getInt("stopAtLocalMinutes"),
+    )
+
+    // --- crash closes decided but not yet announced ---
+
+    private val pendingClosesDir = File(filesDir, "pending_crash_closes")
+
+    /**
+     * `pending_crash_closes/<hex>.json`: the crash closes `SessionCustody.closeCrashed` has
+     * decided (marker cleared, directory sealed) and not yet announced to the phone. Outside
+     * `chunks/`, so that the catch-up's purge of an emptied session directory never takes it.
+     */
+    val pendingCloses: SessionCustody.PendingCloses = object : SessionCustody.PendingCloses {
+        override fun read(hex: String): SessionCustody.PendingClose? {
+            val f = File(pendingClosesDir, "$hex.json")
+            if (!f.exists()) return null
+            // Unreadable: the close is decided again from the marker if there is still one, and
+            // a resume is refused as long as the file exists (`isClosePending`).
+            return try {
+                val o = JSONObject(f.readText())
+                SessionCustody.PendingClose(markerFromJson(o.getJSONObject("marker")), o.getInt("totalChunks"))
+            } catch (e: Exception) {
+                null
+            }
+        }
+
+        override fun write(p: SessionCustody.PendingClose) {
+            val o = JSONObject().put("marker", markerToJson(p.marker)).put("totalChunks", p.totalChunks)
+            writeAtomically(File(pendingClosesDir, "${p.marker.sessionHex}.json"), o.toString())
+        }
+
+        override fun remove(hex: String) {
+            File(pendingClosesDir, "$hex.json").delete()
+        }
+    }
+
+    /** True while a crash close of [hex] is decided and not yet announced: never resume it. */
+    fun isClosePending(hex: String): Boolean = File(pendingClosesDir, "$hex.json").exists()
 
     // --- metrics sidecar ---
 

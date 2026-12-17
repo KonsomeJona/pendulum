@@ -40,9 +40,29 @@ object SessionCustody {
         writerHex = marker.sessionHex
     }
 
-    /** Every exit of the service. */
+    /**
+     * Every exit of the service. **Without the lock** (revue lot 1b, constat 1): it is called from
+     * `onDestroy`, on the main thread, and must never wait behind a crash close. [writerHex] is
+     * volatile, and clearing it while someone holds the lock changes nothing they have decided:
+     * the crash close already chose under the lock, and the resume and the new night set it
+     * themselves.
+     */
     fun detach() {
-        locked { writerHex = null }
+        writerHex = null
+    }
+
+    /**
+     * A crash close decided under the lock but not yet announced to the phone: the session's
+     * marker as it was, and the total sealed. Kept durably (`SessionStore` on the watch) from the
+     * moment the marker is cleared until the phone has been told, so that a failed announcement
+     * is retried from it and never reopens the door to a resume.
+     */
+    data class PendingClose(val marker: SessionMarker, val totalChunks: Int)
+
+    interface PendingCloses {
+        fun read(hex: String): PendingClose?
+        fun write(p: PendingClose)
+        fun remove(hex: String)
     }
 
     data class Resumed(val marker: SessionMarker, val settled: UnfinishedChunks.Settled)
@@ -53,6 +73,10 @@ object SessionCustody {
      * session the phone was told is over (null) — then the directory is settled, the marker
      * rewritten and the writer declared, all before anyone else may look.
      *
+     * A session with a [PendingClose] is never resumed either, even if its marker is still there
+     * (the close failed between writing the pending close and clearing the marker): it is being
+     * announced as CRASH.
+     *
      * @param adapt what the resume changes in the marker (mode, rate), [SessionMarker.lastChunkIndex]
      *   excepted, which is decided here.
      */
@@ -60,11 +84,12 @@ object SessionCustody {
         hex: String,
         dir: File,
         readMarker: () -> SessionMarker?,
+        closing: (hex: String) -> Boolean,
         begin: (SessionMarker) -> Unit,
         adapt: (SessionMarker) -> SessionMarker,
     ): Resumed? = locked {
         val m = readMarker()
-        if (m == null || m.sessionHex != hex) return@locked null
+        if (m == null || m.sessionHex != hex || closing(hex)) return@locked null
         val settled = UnfinishedChunks.settle(dir)
         // The highest chunk on disk, as the crash close counts it (revue lot 1, constat 6), and
         // not only the ones sealed here: a kill between the close of chunk N (end marker
@@ -86,36 +111,75 @@ object SessionCustody {
         WRITER_ALIVE,
         CLOSED,
 
-        /** Sealing or announcing failed; the marker is still there, the close must be retried. */
+        /**
+         * Sealing or announcing failed and the close must be retried: either nothing was decided
+         * (the marker is still there) or the announcement failed (the [PendingClose] is).
+         */
         FAILED,
     }
 
     /**
-     * The close of a crashed session, decided and done under the lock: settle, announce
-     * `CRASH` with the total, clear the marker. A resume waiting on the lock then finds no
-     * marker and stops.
+     * The close of a crashed session (revue lot 1b, constat 1).
+     *
+     * **Under the lock**, the decision and everything on disk: the marker is re-read, the writer
+     * checked, the directory settled, the total counted, a [PendingClose] written and the marker
+     * cleared. From that instant the session can no longer be resumed — no marker, and
+     * [claimResume] refuses a session with a pending close — and a resume waiting on the lock
+     * finds nothing and stops.
+     *
+     * **Outside the lock**, the announcement to the phone. It used to be made under the lock, and
+     * `putDataItem` can wait on GMS for up to 60 s: for that long `onDestroy` (main thread, ANR)
+     * and the start of a night (recording thread) waited behind it. A failed announcement leaves
+     * the [PendingClose] in place and answers [CrashClose.FAILED]; the retry announces from it,
+     * whether or not the marker is still there.
      */
     fun closeCrashed(
         hex: String,
         dir: File,
         readMarker: () -> SessionMarker?,
         serviceRunning: () -> Boolean,
+        pending: PendingCloses,
         close: (marker: SessionMarker, totalChunks: Int) -> Unit,
         clearActive: () -> Unit,
-    ): CrashClose = locked {
-        val m = readMarker()
-        if (m == null || m.sessionHex != hex) return@locked CrashClose.NOTHING
-        if (writerHex != null || serviceRunning()) return@locked CrashClose.WRITER_ALIVE
-        try {
-            // The chunk being written at the crash is sealed before the total is announced, and
-            // counted in it: `lastChunkIndex` only covers the chunks closed before the crash.
-            UnfinishedChunks.settle(dir)
-            val last = maxOf(m.lastChunkIndex, ChunkStore.highestIndexOnDisk(dir))
-            close(m, last + 1)
-            clearActive()
-            CrashClose.CLOSED
+    ): CrashClose {
+        var early: CrashClose? = null
+        val toAnnounce: PendingClose? = try {
+            locked {
+                pending.read(hex)?.let { already ->
+                    // A previous attempt decided and sealed; only the announcement is left. Its
+                    // marker is cleared again in case that is what failed.
+                    if (readMarker()?.sessionHex == hex) clearActive()
+                    return@locked already
+                }
+                val m = readMarker()
+                if (m == null || m.sessionHex != hex) {
+                    early = CrashClose.NOTHING
+                    return@locked null
+                }
+                if (writerHex != null || serviceRunning()) {
+                    early = CrashClose.WRITER_ALIVE
+                    return@locked null
+                }
+                // The chunk being written at the crash is sealed before the total is announced,
+                // and counted in it: `lastChunkIndex` only covers the chunks closed before the crash.
+                UnfinishedChunks.settle(dir)
+                val last = maxOf(m.lastChunkIndex, ChunkStore.highestIndexOnDisk(dir))
+                PendingClose(m, last + 1).also {
+                    pending.write(it)
+                    clearActive()
+                }
+            }
         } catch (e: Exception) {
             Log.w(TAG, "could not close session $hex", e)
+            return CrashClose.FAILED
+        }
+        if (toAnnounce == null) return early ?: CrashClose.NOTHING
+        return try {
+            close(toAnnounce.marker, toAnnounce.totalChunks)
+            pending.remove(hex)
+            CrashClose.CLOSED
+        } catch (e: Exception) {
+            Log.w(TAG, "could not announce the close of session $hex, will retry", e)
             CrashClose.FAILED
         }
     }

@@ -115,15 +115,17 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
      * more", and guessing is not an acceptable answer.
      */
     private fun finalizeCrashedSession(ctx: Context, store: SessionStore, hex: String): SessionCustody.CrashClose =
-        // Decided and done under `SessionCustody`, against the resume: a resume that got there
-        // first (the watchdog does not ask BootReceiver) has declared itself the writer, even
-        // before `RecordingService.isRunning` is set; a resume that comes second finds no
-        // marker and stops.
+        // Decided under `SessionCustody`, against the resume: a resume that got there first
+        // (the watchdog does not ask BootReceiver) has declared itself the writer, even before
+        // `RecordingService.isRunning` is set; a resume that comes second finds no marker and
+        // stops. The announcement to the phone is made after the lock is released, from a
+        // pending close kept on disk until it has gone through.
         SessionCustody.closeCrashed(
             hex = hex,
             dir = store.sessionDir(hex),
             readMarker = store::readMarker,
             serviceRunning = { RecordingService.isRunning },
+            pending = store.pendingCloses,
             close = { marker, totalChunks ->
                 DataLayerTransfer.closeSession(
                     ctx = ctx,

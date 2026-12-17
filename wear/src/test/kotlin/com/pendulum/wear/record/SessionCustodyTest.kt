@@ -29,6 +29,16 @@ class SessionCustodyTest {
         fun clear() { m = null }
     }
 
+    /** `pending_crash_closes/`, in memory. */
+    private class Pending : SessionCustody.PendingCloses {
+        val map = java.util.concurrent.ConcurrentHashMap<String, SessionCustody.PendingClose>()
+        override fun read(hex: String) = map[hex]
+        override fun write(p: SessionCustody.PendingClose) { map[p.marker.sessionHex] = p }
+        override fun remove(hex: String) { map.remove(hex) }
+    }
+
+    private val pending = Pending()
+
     private val crashed = SessionMarker(
         sessionHex = "aa",
         startWallMs = 1_000L,
@@ -47,13 +57,13 @@ class SessionCustodyTest {
     @DisplayName("once the resume has claimed the session, the crash close leaves it alone, before isRunning is set")
     fun `resume first`() {
         val marker = Marker(crashed)
-        val resumed = SessionCustody.claimResume("aa", dir, marker::read, marker::begin) { it }
+        val resumed = SessionCustody.claimResume("aa", dir, marker::read, pending.map::containsKey, marker::begin) { it }
         assertThat(resumed).isNotNull
 
         var announced = false
         // `RecordingService.isRunning` is still false here: it is only set at the end of the start.
         val outcome = SessionCustody.closeCrashed(
-            "aa", dir, marker::read, serviceRunning = { false },
+            "aa", dir, marker::read, serviceRunning = { false }, pending = pending,
             close = { _, _ -> announced = true }, clearActive = marker::clear,
         )
 
@@ -63,42 +73,114 @@ class SessionCustodyTest {
     }
 
     @Test
-    @DisplayName("a crash close under way makes the resume wait, then give up instead of resurrecting the session")
+    @DisplayName("a crash close under way: the resume does not wait for the announcement, it gives up at once (revue lot 1b, constat 1)")
     fun `close first`() {
         val marker = Marker(crashed)
         val announcing = CountDownLatch(1)
         val release = CountDownLatch(1)
         var outcome: SessionCustody.CrashClose? = null
+        var announcedTotal = -1
         val closer = thread {
             outcome = SessionCustody.closeCrashed(
-                "aa", dir, marker::read, serviceRunning = { false },
-                close = { _, _ ->
+                "aa", dir, marker::read, serviceRunning = { false }, pending = pending,
+                close = { _, total ->
+                    announcedTotal = total
                     announcing.countDown()
-                    release.await(5, TimeUnit.SECONDS)
+                    release.await(10, TimeUnit.SECONDS)
                 },
                 clearActive = marker::clear,
             )
         }
-        assertThat(announcing.await(5, TimeUnit.SECONDS)).isTrue()
-
-        var resumed: SessionCustody.Resumed? = null
-        val resumeDone = CountDownLatch(1)
-        val resumer = thread {
-            resumed = SessionCustody.claimResume("aa", dir, marker::read, marker::begin) { it }
-            resumeDone.countDown()
-        }
         try {
-            // While the close is announcing CRASH to the phone, the resume does not get through.
-            assertThat(resumeDone.await(300, TimeUnit.MILLISECONDS)).isFalse()
+            assertThat(announcing.await(5, TimeUnit.SECONDS)).isTrue()
+            // Decided before the announcement: the marker is gone, the close is on record.
+            assertThat(marker.m).isNull()
+            assertThat(pending.map.keys).containsExactly("aa")
+
+            var resumed: SessionCustody.Resumed? = SessionCustody.Resumed(crashed, UnfinishedChunks.Settled(emptyList(), emptyList()))
+            val resumeDone = CountDownLatch(1)
+            thread {
+                resumed = SessionCustody.claimResume("aa", dir, marker::read, pending.map::containsKey, marker::begin) { it }
+                resumeDone.countDown()
+            }
+            assertThat(resumeDone.await(500, TimeUnit.MILLISECONDS)).`as`("resume while announcing").isTrue()
+            assertThat(resumed).isNull()
+            assertThat(marker.m).isNull()
         } finally {
             release.countDown()
             closer.join()
-            resumer.join()
         }
 
         assertThat(outcome).isEqualTo(SessionCustody.CrashClose.CLOSED)
-        assertThat(resumed).isNull()
+        assertThat(announcedTotal).isEqualTo(3)
+        assertThat(pending.map).isEmpty()
+    }
+
+    @Test
+    @DisplayName("a failed announcement is retried from the pending close, and the session is never resumed meanwhile (revue lot 1b, constat 1)")
+    fun `failed announcement`() {
+        val marker = Marker(crashed)
+        val first = SessionCustody.closeCrashed(
+            "aa", dir, marker::read, serviceRunning = { false }, pending = pending,
+            close = { _, _ -> throw IllegalStateException("Data Layer timeout") },
+            clearActive = marker::clear,
+        )
+        assertThat(first).isEqualTo(SessionCustody.CrashClose.FAILED)
         assertThat(marker.m).isNull()
+        assertThat(pending.map["aa"]).isEqualTo(SessionCustody.PendingClose(crashed, 3))
+
+        // Not resumed, with the marker gone…
+        assertThat(SessionCustody.claimResume("aa", dir, marker::read, pending.map::containsKey, marker::begin) { it }).isNull()
+        // …nor with a marker still there (the clear is what failed).
+        marker.m = crashed
+        assertThat(SessionCustody.claimResume("aa", dir, marker::read, pending.map::containsKey, marker::begin) { it }).isNull()
+
+        val announced = ArrayList<Pair<String, Int>>()
+        val retry = SessionCustody.closeCrashed(
+            "aa", dir, marker::read, serviceRunning = { false }, pending = pending,
+            close = { m, total -> announced += m.sessionHex to total },
+            clearActive = marker::clear,
+        )
+        assertThat(retry).isEqualTo(SessionCustody.CrashClose.CLOSED)
+        assertThat(announced).containsExactly("aa" to 3)
+        assertThat(marker.m).isNull()
+        assertThat(pending.map).isEmpty()
+    }
+
+    @Test
+    @DisplayName("while a crash close announces to the phone, detach and a new night do not wait for it (revue lot 1b, constat 1)")
+    fun `the announcement is made outside the lock`() {
+        val marker = Marker(crashed)
+        val announcing = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val closer = thread {
+            SessionCustody.closeCrashed(
+                "aa", dir, marker::read, serviceRunning = { false }, pending = pending,
+                close = { _, _ ->
+                    // `putDataItem` waiting on GMS: up to 60 s on a watch.
+                    announcing.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                },
+                clearActive = marker::clear,
+            )
+        }
+        try {
+            assertThat(announcing.await(5, TimeUnit.SECONDS)).isTrue()
+
+            // `onDestroy`, on the main thread.
+            val detached = CountDownLatch(1)
+            thread { SessionCustody.detach(); detached.countDown() }
+            assertThat(detached.await(500, TimeUnit.MILLISECONDS)).`as`("detach() while announcing").isTrue()
+
+            // A new night, on the recording thread.
+            val began = CountDownLatch(1)
+            val next = crashed.copy(sessionHex = "bb", lastChunkIndex = -1)
+            thread { SessionCustody.beginNew(next) {}; began.countDown() }
+            assertThat(began.await(500, TimeUnit.MILLISECONDS)).`as`("beginNew() while announcing").isTrue()
+        } finally {
+            release.countDown()
+            closer.join()
+        }
     }
 
     /** A chunk with four blocks and no end marker: what a live writer has on disk. */
@@ -162,7 +244,7 @@ class SessionCustodyTest {
         for (i in 0..3) chunkBeingWritten(d, idx = i, finish = true)
         val marker = Marker(crashed)
 
-        val resumed = SessionCustody.claimResume("aa", d, marker::read, marker::begin) { it }
+        val resumed = SessionCustody.claimResume("aa", d, marker::read, pending.map::containsKey, marker::begin) { it }
 
         assertThat(resumed!!.settled.sealed).isEmpty()
         assertThat(resumed.marker.lastChunkIndex).isEqualTo(3)

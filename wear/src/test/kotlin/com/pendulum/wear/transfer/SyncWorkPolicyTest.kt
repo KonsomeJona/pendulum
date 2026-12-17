@@ -48,6 +48,13 @@ class SyncWorkPolicyTest {
     @TempDir
     lateinit var dir: File
 
+    private val pending = object : SessionCustody.PendingCloses {
+        val map = HashMap<String, SessionCustody.PendingClose>()
+        override fun read(hex: String) = map[hex]
+        override fun write(p: SessionCustody.PendingClose) { map[p.marker.sessionHex] = p }
+        override fun remove(hex: String) { map.remove(hex) }
+    }
+
     @Test
     @DisplayName("a close that throws is retried, not consumed (revue lot 1, constat 5)")
     fun `a failed close is retried`() {
@@ -57,13 +64,15 @@ class SyncWorkPolicyTest {
             dir = dir,
             readMarker = { marker },
             serviceRunning = { false },
+            pending = pending,
             close = { _, _ -> throw IllegalStateException("Data Layer timeout") },
             clearActive = { marker = null },
         )
 
         assertThat(outcome).isEqualTo(SessionCustody.CrashClose.FAILED)
-        // The marker stays, so the retry has something to close.
-        assertThat(marker).isNotNull
+        // The pending close stays, so the retry has something to announce (revue lot 1b,
+        // constat 1: the marker itself is cleared before the announcement).
+        assertThat(pending.map.keys).containsExactly("aa")
         assertThat(SyncWorker.finalizeResult(outcome).javaClass).isEqualTo(Result.retry().javaClass)
     }
 
