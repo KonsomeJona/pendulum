@@ -156,6 +156,7 @@ class RecordingService : Service() {
         // or the finalisation seals it (`UnfinishedChunks`).
         if (!stopping) handler.post(::releaseOnDestroy)
         isRunning = false
+        SessionCustody.detach()
         recordThread.quitSafely()
         syncExecutor.shutdown()
         super.onDestroy()
@@ -289,17 +290,32 @@ class RecordingService : Service() {
         val stopAtMinutes = stopAtLocalMinutes()
         val current = if (resume && existing != null) {
             // The chunk being written when the process died has no end marker, and a chunk
-            // without one is never sent. No writer is attached to this directory yet: seal it
-            // now, and count it as closed so that the total announced at the end includes it.
-            val settled = UnfinishedChunks.settle(sessionStore.sessionDir(existing.sessionHex))
-            if (settled.sealed.isNotEmpty() || settled.discarded.isNotEmpty()) {
-                Log.i(TAG, "resume: sealed ${settled.sealed}, removed empty ${settled.discarded}")
+            // without one is never sent. No writer is attached to this directory yet: it is
+            // sealed now, the marker rewritten and this service declared its writer, in one step
+            // under `SessionCustody` — a crash close running at the same moment either sees the
+            // writer and leaves the night alone, or has already closed it and we stop here.
+            val resumed = SessionCustody.claimResume(
+                hex = existing.sessionHex,
+                dir = sessionStore.sessionDir(existing.sessionHex),
+                readMarker = sessionStore::readMarker,
+                begin = sessionStore::begin,
+            ) { it.copy(modeFlags = m.modeFlags, nominalRateHz = m.rateHz) }
+            if (resumed == null) {
+                Log.i(TAG, "resume abandoned: ${existing.sessionHex} was closed as CRASH meanwhile")
+                src.stop()
+                source = null
+                stopSelfClean()
+                return
             }
-            existing.copy(
-                modeFlags = m.modeFlags,
-                nominalRateHz = m.rateHz,
-                lastChunkIndex = maxOf(existing.lastChunkIndex, settled.sealed.maxOrNull() ?: -1),
-            )
+            val settled = resumed.settled
+            if (settled.sealed.isNotEmpty() || settled.discarded.isNotEmpty() || settled.failed.isNotEmpty()) {
+                Log.i(
+                    TAG,
+                    "resume: sealed ${settled.sealed}, removed empty ${settled.discarded}, " +
+                        "left unsealed ${settled.failed}",
+                )
+            }
+            resumed.marker
         } else {
             SessionMarker(
                 sessionHex = SessionStore.newSessionHex(),
@@ -310,10 +326,9 @@ class RecordingService : Service() {
                 nominalRateHz = m.rateHz,
                 zoneId = SessionStore.currentZoneId(),
                 stopAtLocalMinutes = stopAtMinutes,
-            )
+            ).also { SessionCustody.beginNew(it, sessionStore::begin) }
         }
         marker = current
-        sessionStore.begin(current)
 
         val cs = ChunkStore(
             sessionDir = sessionStore.sessionDir(current.sessionHex),
@@ -381,6 +396,7 @@ class RecordingService : Service() {
 
     private fun stopSelfClean() {
         isRunning = false
+        SessionCustody.detach()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

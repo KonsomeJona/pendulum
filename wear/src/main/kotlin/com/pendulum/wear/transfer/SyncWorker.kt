@@ -10,8 +10,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.pendulum.format.wire.StopReason
-import com.pendulum.wear.record.ChunkStore
 import com.pendulum.wear.record.RecordingService
+import com.pendulum.wear.record.SessionCustody
 import com.pendulum.wear.record.SessionStore
 import com.pendulum.wear.record.UnfinishedChunks
 import kotlinx.coroutines.Dispatchers
@@ -112,29 +112,27 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
      * the phone must be able to tell "the night is not over" from "the watch is not answering any
      * more", and guessing is not an acceptable answer.
      */
-    private fun finalizeCrashedSession(ctx: Context, store: SessionStore, hex: String) {
-        val marker = store.readMarker() ?: return
-        if (marker.sessionHex != hex) return
-        // A resume got there first (the watchdog does not ask BootReceiver): the night is alive.
-        if (RecordingService.isRunning) return
-        try {
-            // The chunk being written at the crash is sealed before the total is announced, and
-            // counted in it: `lastChunkIndex` only covers the chunks closed before the crash.
-            val dir = store.sessionDir(hex)
-            UnfinishedChunks.settle(dir)
-            val last = maxOf(marker.lastChunkIndex, ChunkStore.highestIndexOnDisk(dir))
-            DataLayerTransfer.closeSession(
-                ctx = ctx,
-                marker = marker,
-                endWallMs = System.currentTimeMillis(),
-                totalChunks = last + 1,
-                reason = StopReason.CRASH,
-            )
-            store.clearActive()
-        } catch (e: Exception) {
-            Log.w(TAG, "could not close session $hex", e)
-        }
-    }
+    private fun finalizeCrashedSession(ctx: Context, store: SessionStore, hex: String): SessionCustody.CrashClose =
+        // Decided and done under `SessionCustody`, against the resume: a resume that got there
+        // first (the watchdog does not ask BootReceiver) has declared itself the writer, even
+        // before `RecordingService.isRunning` is set; a resume that comes second finds no
+        // marker and stops.
+        SessionCustody.closeCrashed(
+            hex = hex,
+            dir = store.sessionDir(hex),
+            readMarker = store::readMarker,
+            serviceRunning = { RecordingService.isRunning },
+            close = { marker, totalChunks ->
+                DataLayerTransfer.closeSession(
+                    ctx = ctx,
+                    marker = marker,
+                    endWallMs = System.currentTimeMillis(),
+                    totalChunks = totalChunks,
+                    reason = StopReason.CRASH,
+                )
+            },
+            clearActive = store::clearActive,
+        )
 
     companion object {
         private const val TAG = "PendulumSync"
