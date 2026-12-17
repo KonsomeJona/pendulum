@@ -484,8 +484,9 @@ belongs on the floor, not on the factor.
 
 **`Θ_abs = 0.020 g`, range 0.010–0.050.** Not 0.05 g: 50 mg is the sensitivity threshold of the
 Actiwatch, the device that under-counts by 38 %; 15–30 mg is the range of the systems that work. A
-50 mg floor would kill small movements. Sicbaldi measures a typical sleep-movement magnitude of
-**377 ± 63 mg**; a 20 mg floor leaves a dynamic ratio of 19:1, a 50 mg floor only 7.5:1. The exact
+50 mg floor would kill small movements. Sicbaldi reports a mean magnitude of all movements during
+actigraphy-defined sleep of **377 ± 63 mg** (mean ± standard error, five sensors on 12 healthy adults,
+summed over the sensors a movement spans); a 20 mg floor leaves a dynamic ratio of 19:1, a 50 mg floor only 7.5:1. The exact
 value of 20 mg is an engineering choice bracketed by those published device thresholds, not itself a
 published figure.
 
@@ -1624,7 +1625,7 @@ and neither is optional.
 | AASM interval = 5–90 s (not 10–90) | **High** | Three independent sources including the AASM's own ISR help |
 | Ferri PI: 10–90 s, ≥ 3 intervals | **High** on the bounds, **medium** on strict versus inclusive | Ferri 2006 not read (paywalled); formula reconstructed from three verbatim citations |
 | PLMS energy is sub-6 Hz | **Medium** | **No spectral analysis of accelerometric PLMS is published.** Inferred from Athavale's filter (0.4/1.6 Hz, 87.9 % sensitivity) and the Actiwatch/PAM-RL divergence. The physical model recovers it independently |
-| Amplitudes in g at the ankle | **Medium-low** | No published measurement of a PLMS peak. Bracketed by Sicbaldi (15 mg floor, 377 ± 63 mg sleep movement) and commercial thresholds |
+| Amplitudes in g at the ankle | **Medium-low** | No published measurement of a PLMS peak. Bracketed by Sicbaldi (15 mg floor, 377 ± 63 mg mean magnitude of all sleep movements over five sensors) and commercial thresholds |
 | Mattress transmission | **None** | No published quantification whatsoever. Every value in that defence is a hypothesis to be measured |
 | Respiration at the ankle | **None** | Quantified at the trunk only. The 0.5 Hz corner is cheap insurance, not an answer to a measured problem |
 | Wrist/ankle mask bias | **Medium** | One study, n = 29, **children**. No adult wrist-versus-ankle validation found — and this is the largest single error term |

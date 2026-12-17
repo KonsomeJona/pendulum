@@ -48,7 +48,10 @@ Known, with reasonable confidence:
 - The inter-movement interval (IMI) distribution is **log-normal**, with a mode at **22–26 s** in
   RLS (Ferri), and a distinct secondary mode at **2–4 s** corresponding to sub-movements within a
   single event.
-- Typical movement magnitude at the ankle during sleep is **377 ± 63 mg** (Sicbaldi et al. 2025).
+- The mean magnitude of all movements during actigraphy-defined sleep is **377 ± 63 mg** (Sicbaldi
+  et al. 2025, Table 1: mean ± standard error, 12 healthy adults, five accelerometers on the wrists,
+  ankles and lower back, a movement spanning several of them summed over them). It is neither an
+  ankle figure nor the amplitude of a turn.
 
 Not known:
 
