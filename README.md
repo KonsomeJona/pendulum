@@ -18,9 +18,15 @@ night, and it cannot tell you what that means. That distinction is the whole des
 
 ## What this is, and what it is not
 
-> **It is** a real measurement. The accelerometer readings are real, the processing follows
-> published scoring rules, and the numbers mean something. Used over several nights, it can give
-> you a well-founded reason to book an appointment — or a well-founded reason not to worry.
+> **It is** a real measurement, with weaknesses that are measured rather than hidden. The
+> accelerometer readings are real. The published rules for the duration of a movement and for what
+> makes a series are applied to them, but the detection thresholds are this project's own choice,
+> because the published ones are defined on muscle activity (EMG), not on acceleration. On synthetic
+> nights where the truth is known, only about 6 % of the true index survives the chain, and the
+> rhythm is resolved on 2 nights out of 20
+> ([`docs/07-validation.md`](docs/07-validation.md#4-current-status-stated-plainly)). A high figure
+> over several nights is a reason to book an appointment. **A low figure is not a reason not to
+> worry**: it is what this chain produces even when the movements are numerous.
 >
 > **It is not** a medical device, an official health application, or a diagnosis. It has not been
 > reviewed or approved by any health authority, it is not affiliated with any medical body, and it
