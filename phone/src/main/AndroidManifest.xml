@@ -14,8 +14,9 @@
   require `INTERNET`; adding one would pull the permission up through manifest merging and
   silently remove the guarantee above.
 
-  `ACCESS_NETWORK_STATE` is not declared either: WorkManager only requires it for network
-  constraints, and no worker here sets any.
+  `ACCESS_NETWORK_STATE` is not declared here, yet it is in the merged manifest: the WorkManager
+  library adds it for network constraints, and no worker here sets any. It only lets the system
+  report whether a network is up; it opens no connection. The test of "no network" is `INTERNET`.
 
   ### Backup
   `allowBackup="false"` **and** the two rule files: see the KDoc of

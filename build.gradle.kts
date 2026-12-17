@@ -46,10 +46,11 @@ subprojects {
         extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
             lint {
                 disable += setOf(
-                    // `targetSdk` 35 under `compileSdk` 36 is the intended setting, not an
-                    // oversight: targeting 35 exempts the application from the Android 16
-                    // behaviour changes, which is exactly what is wanted of a foreground service
-                    // that must survive eight hours. To be revisited the day a store requires 36.
+                    // Applies to `:wear` only. The watch targets 35 under `compileSdk` 36 on purpose:
+                    // Play requires API 35 for Wear OS and 36 for phones, and targeting 35 exempts
+                    // the foreground service that must survive eight hours from the Android 16
+                    // behaviour changes. `:phone` targets 36, so this rule would not fire there
+                    // anyway. To be revisited the day Play requires 36 for Wear OS.
                     "OldTargetApi",
                 )
                 warningsAsErrors = false

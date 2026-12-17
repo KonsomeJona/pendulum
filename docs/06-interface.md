@@ -99,8 +99,8 @@ cannot be flicked past. No "Skip".
 4. **Sleep source.** Health Connect permission, then the list of sources actually found over the last
    seven days, with how many nights each covers and whether it provides stages or only a duration.
 5. **Notifications and measurement conditions.** The notification permission, and what it buys: the
-   phone posts two: in the evening, when the watch asks for the form to be opened (§2.2), and in
-   the morning, once per night, when the watch's closure arrives (§2.3). Neither carries a
+   phone posts two: in the evening, when the watch asks for the form to be opened (§2.2), and when
+   a night ends, once per night, when the watch's closure arrives (§2.3). Neither carries a
    result. Then the conditions to keep identical from night to night (same strap at the same hole,
    same leg, same position above the malleolus, same mattress), and a field recording the strap
    hole, which is replayed every evening.
