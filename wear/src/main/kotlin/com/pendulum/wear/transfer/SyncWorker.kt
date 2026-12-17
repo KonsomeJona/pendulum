@@ -49,8 +49,14 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
 
         if (finalizeHex != null) {
             // The close runs under its own unique work (see `uniqueWork`); the catch-up itself is
-            // handed to the shared one rather than run here, so that two workers never settle,
-            // push or delete the same files at the same time.
+            // handed to the shared one rather than run here, so that the close does not run a
+            // second catch-up of its own. That does not keep two catch-ups apart: `REPLACE`
+            // cancels the coroutine of the one running, but its blocking loop has no suspension
+            // point and runs on, so two catch-ups can push, apply acknowledgements and delete in
+            // the same directories at once (revue lot 1b, constat 8). What protects the files
+            // is `SessionCustody`'s lock, and only around sealing (`settle`), the one step that
+            // rewrites a chunk. Pushes and deletions are not under it: a push that loses its
+            // file to the other catch-up throws, and this worker answers `retry()` below.
             val outcome = finalizeCrashedSession(ctx, store, finalizeHex)
             enqueue(ctx)
             return@withContext finalizeResult(outcome)
