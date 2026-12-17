@@ -3,6 +3,7 @@ package com.pendulum.wear.record
 import android.content.SharedPreferences
 import android.util.Log
 import com.pendulum.format.wire.StopTime
+import com.pendulum.wear.time.Bench
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
@@ -36,14 +37,15 @@ import java.util.concurrent.TimeoutException
  *
  * The bench pushes the cut-off aside with its own key, [KEY_BENCH], which the phone never writes
  * and which wins over everything. It used to share the phone's key, and the first setting the phone
- * published overwrote it.
+ * published overwrote it. Read by a debug build only (`Bench.STOP_TIME_KEY`, revue lot refonte-2,
+ * constat 6): a release installed over a bench build keeps the preferences, key included.
  */
 object StopTimeSetting {
 
     /** The phone's last valid value, in the watch's preferences. */
     const val KEY_FROM_PHONE = "stop_at_minutes"
 
-    /** The bench's lever (`tools/banc`, `heureButoir -e minutes 1439`): any time of day. */
+    /** The bench's lever (`tools/banc`, `heureButoir -e minutes 1439`): any time of day, debug build only. */
     const val KEY_BENCH = "bench_stop_at_minutes"
 
     /**
@@ -86,8 +88,16 @@ object StopTimeSetting {
     /**
      * The stop time for a night starting now. [read] runs on [executor] and is waited for at most
      * [timeoutS] seconds; whatever it brings, now or later, goes through [received].
+     *
+     * @param benchKey whether [KEY_BENCH] is read: [Bench.STOP_TIME_KEY], false in a release build.
      */
-    fun resolve(read: () -> Int?, store: Store, executor: ExecutorService, timeoutS: Long = READ_TIMEOUT_S): Int {
+    fun resolve(
+        read: () -> Int?,
+        store: Store,
+        executor: ExecutorService,
+        timeoutS: Long = READ_TIMEOUT_S,
+        benchKey: Boolean = Bench.STOP_TIME_KEY,
+    ): Int {
         try {
             executor.submit(Callable { received(read(), store) }).get(timeoutS, TimeUnit.SECONDS)
         } catch (e: TimeoutException) {
@@ -98,7 +108,7 @@ object StopTimeSetting {
         return StopConditions.stopAtMinutes(
             fromPhone = null,
             stored = store.get(KEY_FROM_PHONE),
-            bench = store.get(KEY_BENCH),
+            bench = if (benchKey) store.get(KEY_BENCH) else null,
         )
     }
 }

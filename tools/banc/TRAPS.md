@@ -147,7 +147,8 @@ The consistency protected by `ScaleConsistencyTest` only holds for `SyntheticSou
 compresses sensor time by the same factor. On real hardware, push the cut-off time aside. The probe
 writes the bench's own key, `bench_stop_at_minutes`, which wins over the stop time set on the phone
 (kept under `stop_at_minutes`); before December 2026 it shared the phone's key, and the first setting
-the phone published overwrote it:
+the phone published overwrote it. Only a debug build reads it — the bench's build — so a release
+installed over it ignores a key left behind:
 
 ```bash
 bash tools/banc/datalayer.sh run wear $W heureButoir -e minutes 1439

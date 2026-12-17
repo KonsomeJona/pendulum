@@ -23,4 +23,11 @@ object Bench {
      * On the bench: `./gradlew -Ppendulum.banc.ignorer.chargeur=true :wear:assembleDebug`.
      */
     val IGNORE_CHARGER: Boolean = BuildConfig.BANC_IGNORER_CHARGEUR
+
+    /**
+     * Read the bench's own stop time, `bench_stop_at_minutes` (`StopTimeSetting.KEY_BENCH`). The
+     * bench installs a debug build and sets the key to push the cut-off aside; the release twin
+     * ignores it (revue lot refonte-2, constat 6).
+     */
+    const val STOP_TIME_KEY: Boolean = true
 }

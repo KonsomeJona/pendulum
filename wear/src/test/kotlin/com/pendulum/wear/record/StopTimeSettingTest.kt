@@ -10,8 +10,9 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The stop time a new night starts with, as `RecordingService` resolves it: the read of the
- * phone's setting, what the watch keeps of it, and the bench's key (revue lot refonte, constats 1,
- * 5 and 10, and "StopConditionsTest ne teste pas stopAtLocalMinutes").
+ * phone's setting and what the watch keeps of it (revue lot refonte, constats 1 and 10, and
+ * "StopConditionsTest ne teste pas stopAtLocalMinutes"). The bench's key depends on the build:
+ * `DebugBenchKeyTest`, `ReleaseBenchKeyTest`.
  */
 class StopTimeSettingTest {
 
@@ -75,17 +76,6 @@ class StopTimeSettingTest {
         assertThat(store.map[StopTimeSetting.KEY_FROM_PHONE]).isEqualTo(480)
         StopTimeSetting.received(420, store)
         assertThat(store.map[StopTimeSetting.KEY_FROM_PHONE]).isEqualTo(420)
-    }
-
-    @Test
-    @DisplayName("the bench's key wins over the phone's setting, and the phone never writes it (revue lot refonte, constat 5)")
-    fun `the bench key`() {
-        store.map[StopTimeSetting.KEY_BENCH] = 1439
-
-        assertThat(resolve { 450 }).isEqualTo(1439)
-        assertThat(store.map[StopTimeSetting.KEY_BENCH]).isEqualTo(1439)
-        store.map.remove(StopTimeSetting.KEY_BENCH)
-        assertThat(resolve { 450 }).isEqualTo(450)
     }
 
     @Test
