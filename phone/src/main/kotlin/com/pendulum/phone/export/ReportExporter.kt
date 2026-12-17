@@ -432,7 +432,7 @@ object ReportExporter {
      */
     private fun aggregateRow(r: Aggregate.Result, unit: String): String =
         "- Median: ${fmt(r.median)} $unit — ${ciLabel(r)} ${fmt(r.ciLow)}–${fmt(r.ciHigh)} $unit, " +
-            "n = ${r.nights} nights"
+            "n = ${r.nights} ${if (r.nights == 1) "night" else "nights"}"
 
     /**
      * One of the two dimensionless quality aggregates of the campaign, or the reason it is not
