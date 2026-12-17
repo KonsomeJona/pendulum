@@ -49,7 +49,12 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         val finalizeHex = inputData.getString(KEY_FINALIZE_SESSION)
 
         if (finalizeHex != null) {
+            // The close runs under its own unique work (see `uniqueWork`); the catch-up itself is
+            // handed to the shared one rather than run here, so that two workers never settle,
+            // push or delete the same files at the same time.
             finalizeCrashedSession(ctx, store, finalizeHex)
+            enqueue(ctx)
+            return@withContext Result.success()
         }
 
         // Listed **before** the marker is read. The service writes only into the directory of
@@ -135,16 +140,33 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         private const val TAG = "PendulumSync"
         const val UNIQUE_NAME = "pendulum-transfer"
         const val KEY_FINALIZE_SESSION = "finalize_session"
+        private const val FINALIZE_PREFIX = "pendulum-finalize-"
+
+        /** The unique work a request goes to, and what it does to the one already waiting. */
+        internal fun uniqueWork(finalizeSessionHex: String?): Pair<String, ExistingWorkPolicy> =
+            if (finalizeSessionHex == null) {
+                // REPLACE: a more recent catch-up carries as much as the one that was waiting,
+                // and two simultaneous catch-ups make no sense.
+                UNIQUE_NAME to ExistingWorkPolicy.REPLACE
+            } else {
+                // The close of a crashed session travels in the input data, and REPLACE drops
+                // the input of the request it replaces. On the shared name, a reboot below 30 %
+                // battery enqueued the close, the worker answered retry(), and the first
+                // acknowledgement from the phone replaced it with a plain catch-up: the session
+                // stayed OPEN on the phone until its watchdog called it STALE, with no
+                // totalChunks and no stopReason. One unique work per session, and KEEP: a
+                // second request for the same close adds nothing to the first.
+                FINALIZE_PREFIX + finalizeSessionHex to ExistingWorkPolicy.KEEP
+            }
 
         fun enqueue(ctx: Context, finalizeSessionHex: String? = null) {
             val data = Data.Builder().apply {
                 finalizeSessionHex?.let { putString(KEY_FINALIZE_SESSION, it) }
             }.build()
+            val (name, policy) = uniqueWork(finalizeSessionHex)
             WorkManager.getInstance(ctx).enqueueUniqueWork(
-                UNIQUE_NAME,
-                // REPLACE: a more recent request necessarily carries more information than the one
-                // that was waiting, and two simultaneous catch-ups make no sense.
-                ExistingWorkPolicy.REPLACE,
+                name,
+                policy,
                 OneTimeWorkRequestBuilder<SyncWorker>().setInputData(data).build(),
             )
         }

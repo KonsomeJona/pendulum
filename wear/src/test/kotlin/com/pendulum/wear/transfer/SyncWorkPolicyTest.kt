@@ -1,0 +1,42 @@
+package com.pendulum.wear.transfer
+
+import androidx.work.ExistingWorkPolicy
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+
+/**
+ * The close of a crashed session must survive the catch-ups enqueued after it (A5).
+ *
+ * Every request went to one unique work, `pendulum-transfer`, with `REPLACE`. The close of a
+ * crashed session travels in the request's input data: a reboot below 30 % battery enqueues it,
+ * the worker answers `retry()`, and the first acknowledgement from the phone enqueues a plain
+ * catch-up that replaces it — input data included. The session then stays OPEN on the phone
+ * until its watchdog calls it STALE, without `totalChunks` and without `stopReason`.
+ */
+class SyncWorkPolicyTest {
+
+    @Test
+    @DisplayName("a catch-up never lands on the unique work that carries a close")
+    fun `the close has its own unique work`() {
+        val (catchUp, _) = SyncWorker.uniqueWork(null)
+        val (close, _) = SyncWorker.uniqueWork("0123abcd")
+        assertThat(close).isNotEqualTo(catchUp)
+    }
+
+    @Test
+    @DisplayName("a second request to close the same session does not drop the first")
+    fun `the close is kept`() {
+        assertThat(SyncWorker.uniqueWork("0123abcd").second).isEqualTo(ExistingWorkPolicy.KEEP)
+        // Two crashed sessions are two closes, never one replacing the other.
+        assertThat(SyncWorker.uniqueWork("0123abcd").first)
+            .isNotEqualTo(SyncWorker.uniqueWork("4567ef01").first)
+    }
+
+    @Test
+    @DisplayName("the plain catch-up keeps replacing the one waiting")
+    fun `the catch-up still replaces`() {
+        assertThat(SyncWorker.uniqueWork(null))
+            .isEqualTo(SyncWorker.UNIQUE_NAME to ExistingWorkPolicy.REPLACE)
+    }
+}
