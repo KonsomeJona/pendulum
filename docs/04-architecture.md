@@ -479,8 +479,9 @@ Rules that hold the design together:
   `OPEN` night that no live service writes and no resume will take up: a newer night exists, this
   process stopped it, or it is the most recent and the resume conditions above refuse it now. The
   sweep runs before the catch-up's energy rule (charger or battery above 30 %), which holds back
-  only the transfer. A night past its time with no service behind it is handed over by the
-  watchdog, the one thing still running then: it enqueues the close and stops, where it used to
+  only the transfer. A night with no service behind it that the resume conditions refuse — past its
+  time, or the watch on its charger — is handed over by the watchdog, the one thing still running
+  then: it enqueues the close and stops, unless a new night has started meanwhile, where it used to
   leave the night `OPEN` until the next START. A new night no longer overwrites a crashed one.
 - **A stop never leaves a night to be resumed.** `closeOnStop` retries the move to `CLOSING`. When
   the disk refuses every attempt, the stop's close is kept in memory and the writer let go, under
