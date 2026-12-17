@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.model
 
+import com.pendulum.phone.ui.text.plural
 import androidx.compose.runtime.Immutable
 import com.pendulum.phone.ui.chart.TrendChartSpec
 import androidx.annotation.StringRes
@@ -347,7 +348,7 @@ sealed interface TrendUiState {
         /** The "provisional result" banner, as long as [requiredNights] is not reached. */
         val provisionalBanner: UiText?
             get() = if (rhythm.nights < requiredNights) {
-                text(R.string.trend_provisional_banner, rhythm.nights, requiredNights)
+                plural(R.plurals.trend_provisional_banner, requiredNights, rhythm.nights, requiredNights)
             } else {
                 null
             }

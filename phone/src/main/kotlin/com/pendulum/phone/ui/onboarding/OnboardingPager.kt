@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.onboarding
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -639,8 +640,9 @@ private fun SourceList(
             Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs.dp)) {
                 Text(source.packageName, style = PendulumType.body, color = c.textPrimary)
                 Text(
-                    stringResource(
-                        R.string.onboarding_sleep_coverage,
+                    pluralStringResource(
+                        R.plurals.onboarding_sleep_coverage,
+                        source.nights,
                         source.nights,
                         SleepSources.OBSERVED_DAYS,
                         stringResource(

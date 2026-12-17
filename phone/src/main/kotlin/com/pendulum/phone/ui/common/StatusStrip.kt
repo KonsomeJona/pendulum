@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.common
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,7 +51,7 @@ fun StatusStrip(
             val minutes = state.minutes
             Paragraph(
                 if (mb != null && minutes != null) {
-                    stringResource(R.string.waking_pending_body, mb, minutes)
+                    pluralStringResource(R.plurals.waking_pending_body, minutes, mb, minutes)
                 } else {
                     stringResource(R.string.waking_pending_body_unknown)
                 },
@@ -79,7 +80,7 @@ fun StatusStrip(
             Spacer(Modifier.height(Spacing.s.dp))
             // Three step labels and not one more. The technical log lives in Settings.
             Text(stringResource(state.step.label), style = PendulumType.body)
-            Text(stringResource(R.string.waking_analysis_remaining, state.secondsRemaining), style = PendulumType.caption)
+            Text(pluralStringResource(R.plurals.waking_analysis_remaining, state.secondsRemaining, state.secondsRemaining), style = PendulumType.caption)
         }
 
         // The NORMAL state at waking. No alert icon, no red, the word "provisional" in the title

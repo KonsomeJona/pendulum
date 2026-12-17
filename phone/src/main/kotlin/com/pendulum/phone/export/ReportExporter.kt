@@ -447,12 +447,12 @@ object ReportExporter {
         measured: Int,
         res: Resources,
     ): String {
-        val noun = res.getString(quantity.nightsNoun)
         return if (r == null) {
-            "- $title: not reported, $measured $noun for ${Aggregate.MIN_NIGHTS_AGGREGATE} required."
+            val counted = res.getQuantityString(quantity.nightsNoun, measured, measured)
+            "- $title: not reported, $counted for ${Aggregate.MIN_NIGHTS_AGGREGATE} required."
         } else {
             "- $title: median ${fmt(r.median)} — ${ciLabel(r)} ${fmt(r.ciLow)}–${fmt(r.ciHigh)}, " +
-                "n = ${r.nights} $noun"
+                "n = " + res.getQuantityString(quantity.nightsNoun, r.nights, r.nights)
         }
     }
 

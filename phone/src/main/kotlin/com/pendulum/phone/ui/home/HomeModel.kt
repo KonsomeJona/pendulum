@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.home
 
+import com.pendulum.phone.ui.text.plural
 import androidx.compose.runtime.Immutable
 import com.pendulum.phone.ui.model.TonightUi
 import com.pendulum.phone.ui.model.NightUi
@@ -228,8 +229,9 @@ object HomeMachine {
             historyLine = if (source.recordedNights == 0) {
                 text(R.string.home_history_empty)
             } else {
-                text(
-                    R.string.home_history_count,
+                plural(
+                    R.plurals.home_history_count,
+                    source.recordedNights,
                     source.recordedNights,
                     source.eligibleNights,
                 )

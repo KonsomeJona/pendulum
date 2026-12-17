@@ -38,7 +38,10 @@
     -->
     <string name="battery_line_unknown">Battery —</string>
     <string name="free_space_line">Free space %1$s</string>
-    <string name="pending_sync_line">%1$d chunks awaiting sync</string>
+    <plurals name="pending_sync_line">
+        <item quantity="one">%1$d chunk awaiting sync</item>
+        <item quantity="other">%1$d chunks awaiting sync</item>
+    </plurals>
     <string name="preflight_recheck">Check again</string>
     <string name="allow_notifications">Allow notifications</string>
     <string name="open_on_phone">Open on phone</string>
@@ -57,7 +60,10 @@
 
     <!-- Single screen: recording state. -->
     <string name="elapsed_hm">%1$d h %2$02d</string>
-    <string name="samples_line">%1$s samples</string>
+    <plurals name="samples_line">
+        <item quantity="one">%1$s sample</item>
+        <item quantity="other">%1$s samples</item>
+    </plurals>
     <string name="written_line">%1$s MB written</string>
     <string name="gaps_line">Gaps: %1$d</string>
     <string name="gaps_line_total">Gaps: %1$d (%2$s missing)</string>
@@ -74,7 +80,10 @@
     <string name="blocker_context_not_sealed">Fill in the evening form on the phone: the watch will not start until it is sealed.</string>
     <string name="blocker_notifications">Allow notifications, otherwise the system will stop the recording in the middle of the night.</string>
     <string name="blocker_no_accelerometer">Accelerometer unavailable. Restart the watch.</string>
-    <string name="blocker_storage_full">Storage full: %1$s free, 300 MB needed. Sync first (%2$s chunks waiting).</string>
+    <plurals name="blocker_storage_full">
+        <item quantity="one">Storage full: %1$s free, 300 MB needed. Sync first (%2$s chunk waiting).</item>
+        <item quantity="other">Storage full: %1$s free, 300 MB needed. Sync first (%2$s chunks waiting).</item>
+    </plurals>
 
     <!--
       The backlog cap, which is not the disk being full.
@@ -84,7 +93,10 @@
       one names the real limit and the real remedy: the nights are held here until the phone comes
       and collects them, and no space on the watch will change that.
     -->
-    <string name="blocker_backlog_at_cap">Nights already recorded are waiting for the phone (%1$s chunks). Open Pendulum on it, within Bluetooth range, before starting another.</string>
+    <plurals name="blocker_backlog_at_cap">
+        <item quantity="one">Nights already recorded are waiting for the phone (%1$s chunk). Open Pendulum on it, within Bluetooth range, before starting another.</item>
+        <item quantity="other">Nights already recorded are waiting for the phone (%1$s chunks). Open Pendulum on it, within Bluetooth range, before starting another.</item>
+    </plurals>
     <string name="blocker_fgs_refused">The watch refused to start the measurement service. Tap Check again, then Start; if it is refused again, restart the watch.</string>
     <!-- Bench build only: never reachable in a release, where the divider is 1. -->
     <string name="blocker_bench_scale">Bench build: wall time is divided by %1$s, but the real sensor is not. Rebuild without -Ppendulum.temps.diviseur, or start with the synthetic source.</string>
@@ -99,7 +111,10 @@
     -->
     <string name="warning_bench_charger">Bench build: the stop on charger is disabled. This recording is a test, not a night.</string>
     <string name="warning_no_wakeup_sensor">No wake-up sensor: wake lock mode, shorter battery life.</string>
-    <string name="warning_pending_sync">%1$s chunks from an earlier night are still waiting for the phone.</string>
+    <plurals name="warning_pending_sync">
+        <item quantity="one">%1$s chunk from an earlier night is still waiting for the phone.</item>
+        <item quantity="other">%1$s chunks from an earlier night are still waiting for the phone.</item>
+    </plurals>
 
     <!-- End of session. -->
     <string name="stopped_charging">Recording stopped: watch on the charger.</string>

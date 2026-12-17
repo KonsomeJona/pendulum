@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.common
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -197,7 +198,7 @@ fun MetricHeadline(
             stringResource(
                 if (result.ciCalibrated) R.string.trend_interval_and_n
                 else R.string.trend_interval_uncalibrated,
-                low, high, result.nights, stringResource(result.quantity.nightsNoun),
+                low, high, pluralStringResource(result.quantity.nightsNoun, result.nights, result.nights),
             ),
             style = PendulumType.bodyNum,
             color = c.textSecondary,

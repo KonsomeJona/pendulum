@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.settings
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -80,8 +81,9 @@ fun P1ReportScreen(
                 )
             }
             Text(
-                stringResource(
-                    R.string.p1_counts,
+                pluralStringResource(
+                    R.plurals.p1_counts,
+                    state.campaign.nightsExamined,
                     state.campaign.compliantNights,
                     state.campaign.nightsExamined,
                 ),

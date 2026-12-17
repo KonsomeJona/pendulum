@@ -320,6 +320,41 @@ internal object Resources {
             .also { require(it.isNotEmpty()) { "No string read from ${file.path}" } }
     }
 
+    private val pluralIds: Map<Int, String> by lazy {
+        com.pendulum.phone.R.plurals::class.java.declaredFields
+            .filter { it.type == Int::class.javaPrimitiveType }
+            .associate { field ->
+                field.isAccessible = true
+                (field.get(null) as Int) to field.name
+            }
+    }
+
+    /** `<plurals>` by name, then by quantity keyword (`one`, `other`). */
+    val pluralsByName: Map<String, Map<String, String>> by lazy {
+        val file = stringsFile()
+            ?: error("res/values/strings.xml cannot be found from ${System.getProperty("user.dir")}")
+        Regex("""<plurals name="([^"]+)"[^>]*>(.*?)</plurals>""", RegexOption.DOT_MATCHES_ALL)
+            .findAll(file.readText())
+            .associate { block ->
+                block.groupValues[1] to
+                    Regex("""<item quantity="([a-z]+)">(.*?)</item>""", RegexOption.DOT_MATCHES_ALL)
+                        .findAll(block.groupValues[2])
+                        .associate { it.groupValues[1] to unescape(it.groupValues[2]) }
+            }
+    }
+
+    /**
+     * The form `getQuantityString` picks **in English**, the only language of the application:
+     * `one` for exactly 1, `other` for everything else, 0 included ("0 nights"). A second
+     * language brings its own CLDR rules, which Android applies and this helper does not.
+     */
+    fun readPlural(@androidx.annotation.PluralsRes id: Int, quantity: Int): String {
+        val name = pluralIds[id] ?: error("No plurals name for identifier $id")
+        val forms = pluralsByName[name] ?: error("`$name` is referenced by the code and absent from strings.xml")
+        val keyword = if (quantity == 1) "one" else "other"
+        return forms[keyword] ?: error("`$name` has no `$keyword` form")
+    }
+
     /** The raw text of a resource, without substitution. */
     fun read(@androidx.annotation.StringRes id: Int): String {
         val name = byId[id] ?: error("No resource name for identifier $id")
@@ -336,6 +371,10 @@ internal object Resources {
                 val resolved = t.args.map { if (it is UiText) resolve(it) else it }
                 String.format(java.util.Locale.UK, read(t.id), *resolved.toTypedArray())
             }
+        is UiText.Plural -> {
+            val resolved = t.args.map { if (it is UiText) resolve(it) else it }
+            String.format(java.util.Locale.UK, readPlural(t.id, t.quantity), *resolved.toTypedArray())
+        }
     }
 
     /**
