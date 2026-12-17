@@ -62,6 +62,12 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             return@withContext finalizeResult(outcome)
         }
 
+        // Every crash close decided and not yet announced is relaunched (revue lot 1c,
+        // constat 5). Its own unique work is the only thing that retries it, and a work
+        // cancelled, purged, or consumed while its file stayed would leave the night OPEN on the
+        // phone for good. KEEP: a close already waiting or running is left as it is.
+        store.pendingCloses.hexes().forEach { enqueue(ctx, it) }
+
         // Listed **before** the marker is read. The service writes only into the directory of
         // the session the marker names, and writes the marker before it creates that directory;
         // so a directory in this list that is not the marker's has no writer, now or later, and

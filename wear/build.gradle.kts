@@ -173,6 +173,9 @@ dependencies {
 
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj.core)
+    // The real `org.json`, ahead of the android.jar stubs (which answer defaults here, see
+    // `isReturnDefaultValues`): `SessionStore`'s pending closes are tested on disk.
+    testImplementation("org.json:json:20240303")
     testRuntimeOnly(libs.junit.platform.launcher)
 
     // JUnit 4 and not 5: the Android orchestrator does not run the JUnit 5 platform. These

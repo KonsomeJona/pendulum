@@ -1,6 +1,7 @@
 package com.pendulum.wear.record
 
 import android.content.Context
+import android.util.Log
 import com.pendulum.format.wire.StopReason
 import com.pendulum.format.wire.sessionHexToBytes
 import com.pendulum.format.wire.toSessionHex
@@ -26,9 +27,9 @@ import java.util.UUID
  * at every update — a few kilobytes every minute, which is negligible next to the 300 B/s of the
  * signal.
  */
-class SessionStore(context: Context) {
+class SessionStore(private val filesDir: File) {
 
-    private val filesDir: File = context.filesDir
+    constructor(context: Context) : this(context.filesDir)
     private val markerFile = File(filesDir, "active_session.json")
 
     /** Root of the chunks: one subdirectory per session. */
@@ -105,8 +106,11 @@ class SessionStore(context: Context) {
         override fun read(hex: String): SessionCustody.PendingClose? {
             val f = File(pendingClosesDir, "$hex.json")
             if (!f.exists()) return null
-            // Unreadable: the close is decided again from the marker if there is still one, and
-            // a resume is refused as long as the file exists (`isClosePending`).
+            // Unreadable (revue lot 1c, constat 5): logged and deleted. Kept, it refused the
+            // resume for ever (`isClosePending`) while nothing could announce it. Deleted, the
+            // close is decided again from the marker if there is still one; if not, nothing
+            // here can say when the night was to stop (`plannedStopWallMs` is only in the
+            // marker), so nothing is announced and the phone's watchdog calls the night STALE.
             return try {
                 val o = JSONObject(f.readText())
                 SessionCustody.PendingClose(
@@ -115,6 +119,8 @@ class SessionStore(context: Context) {
                     o.getLong("endWallMs"),
                 )
             } catch (e: Exception) {
+                Log.w(TAG, "unreadable pending close $hex, dropped", e)
+                f.delete()
                 null
             }
         }
@@ -186,6 +192,8 @@ class SessionStore(context: Context) {
     }
 
     companion object {
+        private const val TAG = "PendulumStore"
+
         fun newSessionHex(): String {
             val uuid = UUID.randomUUID()
             val b = ByteArray(16)
