@@ -41,6 +41,14 @@ class SyncWorkPolicyTest {
     }
 
     @Test
+    @DisplayName("a close that carries a stop's reason replaces a close without one waiting for the same night (revue finale, constat 8)")
+    fun `the stop's close replaces`() {
+        assertThat(SyncWorker.uniqueWork("0123abcd", carriesStop = true))
+            .isEqualTo(SyncWorker.uniqueWork("0123abcd").first to ExistingWorkPolicy.REPLACE)
+        assertThat(SyncWorker.uniqueWork("0123abcd", carriesStop = false).second).isEqualTo(ExistingWorkPolicy.KEEP)
+    }
+
+    @Test
     @DisplayName("the plain catch-up keeps replacing the one waiting")
     fun `the catch-up still replaces`() {
         assertThat(SyncWorker.uniqueWork(null))
