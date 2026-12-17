@@ -46,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import com.pendulum.phone.R
 import com.pendulum.phone.data.PairingState
 import com.pendulum.phone.data.WatchState
+import com.pendulum.phone.data.WatchPairing
 import com.pendulum.phone.health.SleepReader
 import com.pendulum.phone.health.SleepSources
 import com.pendulum.phone.ui.HealthState
@@ -411,11 +412,21 @@ fun PairingPage(
                     }
                     Spacer(Modifier.height(Spacing.s.dp))
                     Paragraph(stringResource(R.string.onboarding_pairing_app_missing_body))
+                    // The label and both outcomes follow the route, so that flipping
+                    // `WatchPairing.WATCH_APP_ON_PLAY` cannot leave a button that says "store"
+                    // in front of a guide, or the reverse.
+                    val guide = WatchPairing.installRoute() is WatchPairing.InstallRoute.GuideOnPhone
                     installation?.let {
                         Spacer(Modifier.height(Spacing.s.dp))
                         Paragraph(
-                            if (it) stringResource(R.string.onboarding_pairing_install_opened)
-                            else stringResource(R.string.onboarding_pairing_install_failed),
+                            stringResource(
+                                when {
+                                    guide && it -> R.string.onboarding_pairing_guide_opened
+                                    guide -> R.string.onboarding_pairing_guide_failed
+                                    it -> R.string.onboarding_pairing_install_opened
+                                    else -> R.string.onboarding_pairing_install_failed
+                                },
+                            ),
                             color = if (it) c.textSecondary else c.attention,
                         )
                     }
@@ -424,7 +435,15 @@ fun PairingPage(
                     onClick = onInstall,
                     shape = PendulumShapes.button,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.onboarding_pairing_install_on_watch)) }
+                ) {
+                    Text(
+                        stringResource(
+                            if (WatchPairing.installRoute() is WatchPairing.InstallRoute.GuideOnPhone)
+                                R.string.onboarding_pairing_open_guide
+                            else R.string.onboarding_pairing_install_on_watch,
+                        ),
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.height(16.dp).width(16.dp))
                     Spacer(Modifier.width(Spacing.s.dp))

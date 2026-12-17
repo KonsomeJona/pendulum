@@ -84,6 +84,71 @@ object WatchPairing {
     private const val WATCH_STORE_LINK = "market://details?id=com.pendulum"
 
     /**
+     * **The single switch between the two installation routes.** `false` while `com.pendulum` is
+     * not published on Google Play.
+     *
+     * The "install on the watch" button used to open [WATCH_STORE_LINK] unconditionally, and the
+     * listing does not exist: the watch showed "item not found", and the person was left with
+     * "continue without a watch" as the only way forward. Until the listing is live, the button
+     * opens [INSTALL_GUIDE_URL] on this phone instead — the watch application is installed from a
+     * computer, and the guide says how.
+     *
+     * The day the Play listing of **both** applications is live (same `applicationId`, same
+     * signature, see `phone/build.gradle.kts`), set this to `true`: the button goes back to the
+     * store page on the watch, and its label and result texts follow, since the screen reads the
+     * route through [installRoute] and nothing else.
+     */
+    const val WATCH_APP_ON_PLAY = false
+
+    /**
+     * The installation section of the project site. It must match the `id="install"` of
+     * `docs-site/index.html`, which `WatchPairingTest` checks: a renamed anchor would land the
+     * person at the top of the page with nothing saying where to scroll.
+     */
+    const val INSTALL_GUIDE_URL = "https://konsomejona.github.io/pendulum/#install"
+
+    /** Where the installation button leads, and on which device it opens. */
+    sealed interface InstallRoute {
+        /** The installation guide, in a browser **on this phone**. */
+        data class GuideOnPhone(val url: String) : InstallRoute
+
+        /** The Play Store listing, **on the watch**. */
+        data class StoreOnWatch(val uri: String) : InstallRoute
+    }
+
+    /** The route for the current publication state. The parameter exists for the tests only. */
+    fun installRoute(onPlay: Boolean = WATCH_APP_ON_PLAY): InstallRoute =
+        if (onPlay) InstallRoute.StoreOnWatch(WATCH_STORE_LINK)
+        else InstallRoute.GuideOnPhone(INSTALL_GUIDE_URL)
+
+    /**
+     * Follows [installRoute].
+     *
+     * @return `false` if nothing could be opened; the screen says so and gives the address.
+     */
+    suspend fun openInstallRoute(context: Context): Boolean = when (val route = installRoute()) {
+        is InstallRoute.GuideOnPhone -> openGuide(context, route.url)
+        is InstallRoute.StoreOnWatch -> openStoreOnWatch(context)
+    }
+
+    /**
+     * Opens the guide in whatever browser the phone has. The application declares no `INTERNET`
+     * permission and needs none for this: the browser fetches the page, not Pendulum.
+     * `runCatching` because a phone without any browser throws `ActivityNotFoundException`.
+     */
+    private fun openGuide(context: Context, url: String): Boolean = runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    }.getOrElse {
+        Log.w(TAG, "installation guide not opened", it)
+        false
+    }
+
+    /**
      * The classification, isolated from any Android call so as to be testable.
      *
      * @param connectedNodes identifiers returned by `NodeClient.connectedNodes`.
@@ -169,7 +234,7 @@ object WatchPairing {
      * @return `false` if nothing could be opened. The caller must say so: announcing an opened page
      *   that is not open sends someone looking for a screen on their watch.
      */
-    suspend fun openStoreOnWatch(context: Context): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun openStoreOnWatch(context: Context): Boolean = withContext(Dispatchers.IO) {
         try {
             val nodes = Tasks.await(
                 Wearable.getNodeClient(context).connectedNodes, TIMEOUT_S, TimeUnit.SECONDS,

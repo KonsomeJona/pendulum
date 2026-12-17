@@ -697,7 +697,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
 
     fun installOnWatch() {
         viewModelScope.launch {
-            _installation.value = WatchPairing.openStoreOnWatch(getApplication())
+            _installation.value = WatchPairing.openInstallRoute(getApplication())
         }
     }
 

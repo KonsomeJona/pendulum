@@ -185,9 +185,20 @@
     <!-- State 2: watch paired, capability missing. -->
     <string name="onboarding_pairing_app_missing_title">Watch paired, Pendulum not answering on it</string>
     <string name="onboarding_pairing_app_missing_body">The watch is known to this phone, but the Pendulum watch application is not answering. Either it is not installed, or the watch is out of Bluetooth range right now.</string>
+    <!--
+      The installation button has two routes, switched by `WatchPairing.WATCH_APP_ON_PLAY`.
+
+      While Pendulum is not on Google Play (the case today), the button opens the installation guide
+      of the site on this phone: `market://details?id=com.pendulum` led to a listing that does not
+      exist. The two `install_` texts below are those of the Play route, kept for the day the
+      listing is live; they say nothing about the guide, because on that route there is none.
+    -->
+    <string name="onboarding_pairing_open_guide">Open the installation guide</string>
+    <string name="onboarding_pairing_guide_opened">The installation guide was opened in the browser. Pendulum is not on the Play Store: the watch application is installed with a computer, from the pendulum-watch APK at github.com/KonsomeJona/pendulum/releases, as the guide describes.</string>
+    <string name="onboarding_pairing_guide_failed">No browser could open the installation guide. It is at konsomejona.github.io/pendulum, under Install: the watch application is installed with a computer, from the pendulum-watch APK at github.com/KonsomeJona/pendulum/releases.</string>
     <string name="onboarding_pairing_install_on_watch">Install on the watch</string>
-    <string name="onboarding_pairing_install_opened">A store page was opened on the watch. Pendulum is not on the Play Store at the moment, so that page may say the app cannot be found. In that case, install the pendulum-watch APK from github.com/KonsomeJona/pendulum/releases with a computer, following the guide at konsomejona.github.io/pendulum under Install.</string>
-    <string name="onboarding_pairing_install_failed">The store page could not be opened on the watch. Pendulum is not on the Play Store: the watch application is installed with a computer, from the pendulum-watch APK at github.com/KonsomeJona/pendulum/releases. The step-by-step guide is at konsomejona.github.io/pendulum, under Install.</string>
+    <string name="onboarding_pairing_install_opened">A store page was opened on the watch: finish the installation there.</string>
+    <string name="onboarding_pairing_install_failed">The store page could not be opened on the watch. Open the Play Store on the watch and search for Pendulum.</string>
     <string name="onboarding_pairing_auto_wait">This screen ticks itself as soon as the watch application answers. Nothing to press, and no need to stay on it.</string>
 
     <!-- State 3: capability found. -->
