@@ -125,7 +125,9 @@ object WirePaths {
      *
      * The payload is the erasure instant, and the watch compares it with the **start** of each
      * session it holds: a night started after the erasure is not the phone's to disown, and the
-     * item may reach the watch hours late, after such a night has begun.
+     * item may reach the watch hours late, after such a night has begun. It also carries the nights
+     * the phone held at the erasure, disowned whatever their start, because the phone refuses
+     * those by identifier and the two sides must agree on them whatever their clocks say.
      */
     const val ERASE = "/pendulum/erase"
 
@@ -244,7 +246,15 @@ class WireFormatException(message: String) : IOException(message)
  *
  * @param erasedBeforeMs the instant of the erasure on the phone's wall clock. Every session
  *   whose `startWallMs` is earlier is disowned: its files and its items go, and if it is still
- *   being recorded it is stopped. A session started at or after this instant is left alone.
+ *   being recorded it is stopped. A session started at or after this instant is left alone,
+ *   unless it is in [hexes].
+ * @param hexes the nights the phone held when it erased, rows and chunk directories: disowned
+ *   whatever their start (revue lot refonte-2, constat 3). The phone refuses them by identifier,
+ *   with no clock involved; the watch compared only the start, on its own clock, so a night
+ *   started a few seconds before the erasure on a watch whose clock was ahead was kept on the
+ *   watch while the phone dropped its chunks without acknowledging them — kept there for good.
+ *   Appended after the instant and read only when present: an erasure put by the previous
+ *   version reads with no identifiers.
  *
  * Versioned and framed like every other structure of the protocol, and not the bare decimal
  * string the context item carries: the watch has to **read this number back** and act on it,
@@ -256,18 +266,28 @@ class WireFormatException(message: String) : IOException(message)
  * same thing, and this is not a command at all but a fact the phone states about itself — see
  * [WirePaths.ERASE].
  */
-data class Erasure(val erasedBeforeMs: Long) {
+data class Erasure(val erasedBeforeMs: Long, val hexes: Set<String> = emptySet()) {
 
-    fun encode(): ByteArray = WireWriter(16)
+    init {
+        require(hexes.size <= 0xFFFF) { "too many nights: ${hexes.size}" }
+    }
+
+    /** The identifiers sorted, so that the same erasure puts the same bytes. */
+    fun encode(): ByteArray = WireWriter(16 + 36 * hexes.size)
         .u8(WireProtocol.VERSION)
         .i64(erasedBeforeMs)
+        .i16(hexes.size)
+        .apply { hexes.sorted().forEach { str(it) } }
         .toByteArray()
 
     companion object {
         fun decode(bytes: ByteArray): Erasure {
             val r = WireReader(bytes)
             r.version("Erasure")
-            return Erasure(erasedBeforeMs = r.i64())
+            val before = r.i64()
+            if (r.atEnd()) return Erasure(before)
+            val n = r.u16()
+            return Erasure(before, (0 until n).mapTo(LinkedHashSet()) { r.str() })
         }
     }
 }
@@ -468,6 +488,9 @@ internal class WireReader(private val buf: ByteArray) {
         val n = u16()
         return IntArray(n) { i32() }
     }
+
+    /** True when everything has been read: a field appended by a later version is absent. */
+    fun atEnd(): Boolean = pos == buf.size
 
     /** Checks the version byte at the head of the payload. */
     fun version(what: String): Int {

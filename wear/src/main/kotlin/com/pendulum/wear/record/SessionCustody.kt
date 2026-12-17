@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicReference
  *                        │  ▲ claimResume (latest night, not stopped)           │ announceClose
  *                        │  └──────────┘                                       ▼
  *                        │                                                    CLOSED
- *                        └────────── disown (any state, started before T) ──▶ ERASED
+ *                        └── disown (any state, started before T or held by the phone) ──▶ ERASED
  * ```
  *
  * A night that is not `OPEN` is never resumed. `CLOSING` holds what its announcement says (the

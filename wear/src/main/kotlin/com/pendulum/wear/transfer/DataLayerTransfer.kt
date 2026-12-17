@@ -496,6 +496,9 @@ object DataLayerTransfer {
      * the session's `startWallMs` — from the marker for the active one, from the sidecar for the
      * others — against the instant on the phone's clock; the two clocks are a few seconds apart at
      * worst, and a session begun *during* the erasure on either reading is nothing anyone wants.
+     * The nights the phone held at the erasure come with it, and are disowned whatever their
+     * start: the phone refuses them by identifier, and a start read on a clock a few seconds ahead
+     * used to keep one of them here while the phone dropped its chunks.
      *
      * A directory that cannot be dated — no sidecar, so a session killed inside its first five
      * minutes and never finalised — is disowned: the alternative keeps, for ever, a file nothing
@@ -526,6 +529,7 @@ object DataLayerTransfer {
             erasedBeforeMs = erasure.erasedBeforeMs,
             startOf = { dir -> sidecarStart(File(dir, "sidecar.json")) },
             deleteItems = { hex -> deleteItemsOf(ctx, hex) },
+            erasedHexes = erasure.hexes,
         )
     }
 
@@ -552,6 +556,10 @@ object DataLayerTransfer {
      * @param deleteItems deletes every item of one night from the store. May throw; the first
      *   throw ends the store calls, never the file deletions.
      * @param liveWriter whether a live service writes this night now. Called under the lock.
+     * @param erasedHexes the nights the phone held when it erased: disowned whatever their start,
+     *   as the phone refuses them (revue lot refonte-2, constat 3). Compared by start alone, a
+     *   night started a few seconds before the erasure on a watch whose clock was ahead was kept
+     *   here while the phone dropped its chunks unacknowledged, and they stayed on the watch.
      */
     internal fun disownSessions(
         chunksRoot: File,
@@ -560,6 +568,7 @@ object DataLayerTransfer {
         startOf: (File) -> Long?,
         deleteItems: (String) -> Unit,
         liveWriter: (String) -> Boolean = { SessionCustody.writerHex == it },
+        erasedHexes: Set<String> = emptySet(),
     ): Disowned {
         val disowned = ArrayList<String>()
         var stopRecording = false
@@ -576,7 +585,7 @@ object DataLayerTransfer {
         (dirNames + stateNames).distinct().sorted().forEach { hex ->
             val dir = File(chunksRoot, hex)
             val outcome = try {
-                SessionCustody.locked { disownOne(hex, dir, nights, erasedBeforeMs, startOf, liveWriter) }
+                SessionCustody.locked { disownOne(hex, dir, nights, erasedBeforeMs, hex in erasedHexes, startOf, liveWriter) }
             } catch (e: Exception) {
                 Log.w(TAG, "night $hex could not be disowned", e)
                 Disowning.KEPT
@@ -597,6 +606,7 @@ object DataLayerTransfer {
         dir: File,
         nights: SessionCustody.Nights,
         erasedBeforeMs: Long,
+        heldByPhone: Boolean,
         startOf: (File) -> Long?,
         liveWriter: (String) -> Boolean,
     ): Disowning {
@@ -608,7 +618,7 @@ object DataLayerTransfer {
             null
         }
         val started = r?.marker?.startWallMs ?: if (dir.isDirectory) startOf(dir) else return Disowning.KEPT
-        if (started != null && started >= erasedBeforeMs) return Disowning.KEPT
+        if (!heldByPhone && started != null && started >= erasedBeforeMs) return Disowning.KEPT
         if (r?.state == NightState.ERASED && !dir.exists()) return Disowning.KEPT
         val alive = liveWriter(hex)
         if (alive) {

@@ -453,7 +453,7 @@ done. The per-night state replaces all of it.
                        │  ▲ claimResume                                       │ announceClose
                        │  └─────────┘                                         ▼
                        │                                                    CLOSED
-                       └──── disown, any state, night started before T ───▶ ERASED
+                       └── disown, any state, started before T or held by the phone ──▶ ERASED
 ```
 
 | State | Meaning | Written by (always under the `SessionCustody` lock, after re-reading the file) |
@@ -461,7 +461,7 @@ done. The per-night state replaces all of it.
 | `OPEN` | recorded, or waiting for a resume or a crash close | `beginNew` (new night), `claimResume` and `update` (the service's chunk index and mode, only while `OPEN` and only by its writer) |
 | `CLOSING` | close decided: total, end and `stopReason` fixed in the file | `beginClose` (the service's stop), `closeCrashed` (a night with no writer) |
 | `CLOSED` | the CLOSED header has been put | `announceClose`, only if the file still says `CLOSING` |
-| `ERASED` | the phone erased it: never resumed, never announced | `disownSessions`, whatever the state before |
+| `ERASED` | the phone erased it: never resumed, never announced | `disownSessions`, whatever the state before: a night started before the erasure instant, or one the phone held at the erasure (by identifier, as the phone refuses it) |
 
 Rules that hold the design together:
 
@@ -915,7 +915,7 @@ when a key is renamed, whereas here a layout change is rejected at the first byt
 | `/pendulum/chunk/<hex>/<idx:05d>` | watch → phone | `ChunkMeta` (idx, size, crc32, sampleCount, tFirstNs, tLastNs, flagsOr) plus the exact bytes of the chunk file |
 | `/pendulum/live/<hex>` | watch → phone, urgent | `LivePreview`: counters, battery, gaps, `syncBacklogged`, 900-byte envelope. **Replaced** each burst, never accumulated |
 | `/pendulum/ack/<hex>` | phone → watch, urgent | `Ack`: `ackedUpTo`, `bitmapBase`, `ackedBitmap`, `needResend` |
-| `/pendulum/erase` | phone → watch, urgent | `Erasure`: the instant of the erasure. Not per session — see below |
+| `/pendulum/erase` | phone → watch, urgent | `Erasure`: the instant of the erasure, and the nights the phone held then. Not per session — see below |
 | `/pendulum/sweep/<hex>` | watch → phone (channel) | bulk catch-up stream, specified but not yet implemented in `format` |
 
 The chunk index is zero-padded to five digits because lexicographic path order must coincide with
@@ -954,13 +954,17 @@ the night is back on the screen in the morning; the chunk items already in fligh
 any acknowledgement again, so the files behind them stay on the watch for good. The erasure is
 therefore an `Erasure` **item** and not a message — a message to a watch in a drawer is simply
 lost, and that is exactly the watch holding the most unsent chunks — carrying the instant of the
-erasure and nothing else. The watch compares it with the **start** of each session it holds and
-disowns those that began earlier: their files and their items go, and the session still being
+erasure and the identifiers of the nights the phone held at that instant. The watch compares the
+instant with the **start** of each session it holds and disowns those that began earlier, and the
+nights named in the item whatever their start, as the phone refuses them by identifier (a start
+read on a watch clock a few seconds ahead used to keep such a night on the watch while the phone
+dropped its chunks unacknowledged): their files and their items go, and the session still being
 recorded — whose stream the service holds open, so that deleting its directory would only have it
 recreated at the next rotation — keeps a tombstone instead, which makes it announce nothing and
 discard every chunk it is handed afterwards. It is then stopped through the ordinary stop path, so
 that the wake lock and the sensor are released where they always are. A session started *after* the
-instant is not the phone's to disown, because the order may arrive hours late. The phone clears
+instant and not named in the item is not the phone's to disown, because the order may arrive hours
+late. The phone clears
 every path family of the protocol from the replicated store at that moment, which is what makes
 "before T" precise, and it never lets the watch side block the local erasure: a watch that cannot be
 told is reported, not obeyed.

@@ -56,10 +56,13 @@ object DataEraser {
         val held = runCatching { PendulumDatabase.get(context).nightDao().allHexOldestFirst() }
             .onFailure { Log.w(TAG, "nights not listed before the erasure; the instant alone guards", it) }
             .getOrDefault(emptyList())
-        ErasureGuard.remember(context, erasedBeforeMs, (held + ChunkStore(context).listSessions()).toSet())
+        val hexes = (held + ChunkStore(context).listSessions()).toSet()
+        ErasureGuard.remember(context, erasedBeforeMs, hexes)
         val watchTold = ErasureOrder.execute(
             cancelWork = { WorkManager.getInstance(context).cancelAllWork() },
-            disownWatch = { WatchCommands.disown(context, erasedBeforeMs) },
+            // The same nights to the watch: it disowns them by identifier as the phone refuses
+            // them, whatever the two clocks say (revue lot refonte-2, constat 3).
+            disownWatch = { WatchCommands.disown(context, erasedBeforeMs, hexes) },
             deleteFiles = { ChunkStore(context).deleteAll() },
             eraseDatabase = { PendulumDatabase.get(context).eraseEverything() },
         )
