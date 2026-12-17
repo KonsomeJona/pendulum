@@ -146,11 +146,32 @@ class RecordingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        isRunning = false
         handler.removeCallbacksAndMessages(null)
+        // `finalizeSession` releases everything before it stops the service. When the system
+        // destroys the service any other way — the `stopSelf` of a refused `promoteToForeground`
+        // while a night was running — nothing did: the wake lock stayed held until the process
+        // died, the sensor kept delivering into a looper that had quit, and the open chunk was
+        // never `fsync`ed. Released on the recording thread, which owns the store, as the last
+        // message before `quitSafely`. The chunk is not closed: the marker stays, and the resume
+        // or the finalisation seals it (`UnfinishedChunks`).
+        if (!stopping) handler.post(::releaseOnDestroy)
+        isRunning = false
         recordThread.quitSafely()
         syncExecutor.shutdown()
         super.onDestroy()
+    }
+
+    private fun releaseOnDestroy() {
+        source?.stop()
+        source = null
+        offBodySensor?.let { getSystemService(SensorManager::class.java).unregisterListener(offBodyListener) }
+        offBodySensor = null
+        try {
+            store?.sync()
+        } catch (e: Exception) {
+            Log.e(TAG, "fsync on destroy failed", e)
+        }
+        releaseWakeLock()
     }
 
     /**
