@@ -302,7 +302,6 @@ class ChunkWriter(
     }
 }
 
-/** Reason why a byte range was rejected on read-back. */
 /**
  * The end-of-file marker (F-37) for exactly these counts. Shared by [ChunkWriter.finish] and
  * [ChunkRepair.seal], so that a sealed chunk carries the marker the writer itself would have
@@ -329,6 +328,7 @@ internal fun encodeFooter(
     return bytes
 }
 
+/** Reason why a byte range was rejected on read-back. */
 enum class DamageReason {
     /** Block magic missing where it was expected: outright desynchronisation. */
     BAD_MAGIC,
