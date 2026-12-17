@@ -52,9 +52,17 @@ class ChunkStore(
     private val elapsedNs: () -> Long = android.os.SystemClock::elapsedRealtimeNanos,
 ) {
 
-    /** Index of the next chunk to open. Carries the numbering on after a resume: never reset, the
-     *  `(sessionId, idx)` uniqueness on the phone side depends on it. */
-    var nextIndex: Int = startIndex
+    /**
+     * Index of the next chunk to open. Carries the numbering on after a resume: never reset, the
+     * `(sessionId, idx)` uniqueness on the phone side depends on it.
+     *
+     * **Never the index of a file already on disk.** `startIndex` comes from the marker's
+     * `lastChunkIndex`, which only moves when a chunk is closed: after a kill in the middle of
+     * chunk N it still says N - 1, while the partial file N holds up to five minutes of signal.
+     * [open] writes through a plain `FileOutputStream`, which truncates — so the numbering
+     * carries on after the highest chunk present instead.
+     */
+    var nextIndex: Int = maxOf(startIndex, highestIndexOnDisk(sessionDir) + 1)
         private set
 
     private var writer: ChunkWriter? = null
@@ -319,6 +327,13 @@ class ChunkStore(
     }
 
     private companion object {
+        /** Highest `NNNNN.pendulum` index in [dir], or -1 when there is none. */
+        fun highestIndexOnDisk(dir: File): Int =
+            dir.listFiles { f -> f.name.endsWith(".pendulum") }
+                ?.mapNotNull { it.nameWithoutExtension.toIntOrNull() }
+                ?.maxOrNull()
+                ?: -1
+
         /**
          * @see ChunkFormat.MAX_BURST_AGE_NS — the phone applies the same bound when it re-reads a
          * header written before the watch started correcting it. `BurstAgeBoundTest` ties the
