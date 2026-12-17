@@ -4,6 +4,7 @@ import android.util.Log
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.WearableListenerService
+import com.pendulum.format.ChunkReader
 import com.pendulum.format.wire.LivePreview
 import com.pendulum.format.wire.SessionHeader
 import com.pendulum.format.wire.SessionState
@@ -240,7 +241,9 @@ class PendulumListenerService : WearableListenerService() {
                 stopReason = h.stopReason,
                 endedAtMs = h.endWallMs ?: h.startWallMs,
                 nowMs = System.currentTimeMillis(),
-                erasedAtMs = PendulumPreferences(applicationContext).lastErasedAtMs(),
+                // The guard's instant, corrected for a clock wrong at the erasure (revue finale,
+                // constat 9); the stored date only for an erasure made before the guard existed.
+                erasedAtMs = erased?.beforeMs ?: PendulumPreferences(applicationContext).lastErasedAtMs(),
             )?.let { notice ->
                 // `runCatching`: a notification that cannot be posted must not abort the item
                 // whose row and analysis chain are already in place.
@@ -291,8 +294,16 @@ class PendulumListenerService : WearableListenerService() {
 
         // A chunk of a night the user erased is not written back to the disk the erasure emptied
         // (revue lot refonte, constat 3). Nor acknowledged: the erasure removed its item from the
-        // Data Layer, and the watch has disowned the night.
-        if (!ErasureGuard.admitChunk(meta.sessionHex, ErasureGuard.load(this@PendulumListenerService), store)) {
+        // Data Layer, and the watch has disowned the night. Dated by its own header, for a night
+        // whose header never comes (revue finale, constat 2).
+        val erased = ErasureGuard.load(this@PendulumListenerService)
+        val chunkStart = if (erased == null) null else runCatching { ChunkReader.header(bytes.inputStream()).startWallMs }.getOrNull()
+        val hasRow = erased != null && db.nightDao().find(meta.sessionHex) != null
+        if (!ErasureGuard.admitChunk(meta.sessionHex, chunkStart, hasRow, erased, System.currentTimeMillis(), store)) {
+            // Refused by its start: its later chunks are refused by identifier, without a clock.
+            if (erased != null && meta.sessionHex !in erased.hexes) {
+                ErasureGuard.rememberRefused(this@PendulumListenerService, meta.sessionHex)
+            }
             Log.i(TAG, "chunk ${meta.idx} of ${meta.sessionHex} belongs to an erased night: dropped")
             return@runBlocking null
         }

@@ -61,7 +61,7 @@ object DataEraser {
             .onFailure { Log.w(TAG, "nights not listed before the erasure; the instant alone guards", it) }
             .getOrDefault(emptyList())
         val hexes = (held + ChunkStore(context).listSessions()).toSet()
-        ErasureGuard.remember(context, erasedBeforeMs, hexes, elapsedAtMs)
+        ErasureGuard.remember(context, erasedBeforeMs, hexes, elapsedAtMs, ErasureGuard.bootCount(context))
         val watchTold = ErasureOrder.execute(
             cancelWork = { WorkManager.getInstance(context).cancelAllWork() },
             cancelNotifications = { Notifications.cancelMorning(context) },

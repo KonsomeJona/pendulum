@@ -513,13 +513,17 @@ Rules that hold the design together:
   withdrawn — is closed on the phone (`ErasureGuard`): it refuses a session header for a night it
   held when it erased (by identifier), or one that started more than ten minutes before its own
   last erasure (by start; the margin is for the watch's clock and the phone's, which are seconds
-  apart when the watch takes its time from the phone; until the phone reboots, the instant is
-  taken again as "now minus the time elapsed since the erasure", so a phone clock that was wrong at
-  the erasure and set right since gives the real instant). A refused night's chunks are removed and its
-  later chunks dropped on arrival; the ingestion also removes any chunk directory of a refused night
-  that is still there. A chunk directory with no session row for any other reason (a header still
-  on its way or lost, a database recreated empty) is kept: raw data is never deleted
-  automatically.
+  apart when the watch takes its time from the phone; within the boot of the erasure, identified by
+  `Settings.Global.BOOT_COUNT`, the instant is taken again as "now minus the time elapsed since the
+  erasure", so a phone clock that was ahead at the erasure and set right since gives the real
+  instant; the correction only ever moves the instant earlier, and after a reboot, or with no boot
+  count, the stored instant is kept). A refused night's chunks are removed and its later chunks
+  dropped on arrival; so is a chunk of a night with no row whose own header says it opened before the
+  erasure, since its night started earlier still. The ingestion also removes any chunk directory of
+  a refused night, or with no row and a first readable chunk opened before the erasure. The refused
+  identifiers add up from one erasure to the next. A chunk directory with no session row for any
+  other reason (a header still on its way or lost, a database recreated empty) is kept: raw data is
+  never deleted automatically.
 - `CLOSED` and `ERASED` files are kept until their directory is gone **and** thirty days have passed
   since the night started, so that an announcement still under way finds the tombstone, then
   removed by the catch-up.

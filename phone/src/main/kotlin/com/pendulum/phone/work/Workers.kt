@@ -99,11 +99,12 @@ class IngestWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) 
 
         // The chunks of a night the erasure refused, written before it was known to be refused
         // (revue lot refonte, constat 3). Only those: a directory with no row for any other
-        // reason is kept (revue lot refonte-2, constat 1). Done here because this worker runs
+        // reason is kept (revue lot refonte-2, constat 1), unless its chunks opened before the
+        // erasure (revue finale, constat 2). Done here because this worker runs
         // after every night; a failure leaves them for the next run.
         try {
-            val refused = ErasureGuard.load(applicationContext)?.hexes.orEmpty()
-            val purged = store.purgeErased(refused)
+            val rows = db.nightDao().allHexOldestFirst().toSet()
+            val purged = store.purgeErased(ErasureGuard.load(applicationContext), System.currentTimeMillis(), rows)
             if (purged.isNotEmpty()) Log.i(TAG, "chunk directories of erased nights removed: $purged")
         } catch (e: Exception) {
             Log.w(TAG, "chunk directories of erased nights not removed", e)

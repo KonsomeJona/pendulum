@@ -86,10 +86,42 @@ class ErasureGuardTest {
         val store = ChunkStore(dir)
         chunkOf("aa")
 
-        assertThat(ErasureGuard.admitChunk("aa", erased, store)).isFalse()
+        assertThat(ErasureGuard.admitChunk("aa", null, hasRow = false, erased, erasedAt + hour, store)).isFalse()
         assertThat(File(dir, "aa")).doesNotExist()
-        assertThat(ErasureGuard.admitChunk("dd", erased, store)).isTrue()
-        assertThat(ErasureGuard.admitChunk("dd", null, store)).isTrue()
+        assertThat(ErasureGuard.admitChunk("dd", null, hasRow = false, erased, erasedAt + hour, store)).isTrue()
+        assertThat(ErasureGuard.admitChunk("dd", null, hasRow = false, null, erasedAt + hour, store)).isTrue()
+    }
+
+    @Test
+    @DisplayName("a chunk with no header yet, of a night that opened before the erasure, is not kept (revue finale, constat 2)")
+    fun `a chunk dated before the erasure is dropped`() {
+        val store = ChunkStore(dir)
+        chunkOf("ee")
+
+        // Its header says it opened six hours before the erasure: the night started earlier still.
+        assertThat(ErasureGuard.admitChunk("ee", erasedAt - 6 * hour, hasRow = false, erased, erasedAt + hour, store)).isFalse()
+        assertThat(File(dir, "ee")).doesNotExist()
+    }
+
+    @Test
+    @DisplayName("a chunk is kept when nothing proves its night was erased: opened after, undated, or its night admitted")
+    fun `a chunk not proven erased is kept`() {
+        val store = ChunkStore(dir)
+        // Opened after the erasure, within the clock margin.
+        assertThat(ErasureGuard.admitChunk("ff", erasedAt - 2 * minute, hasRow = false, erased, erasedAt + hour, store)).isTrue()
+        // Its header unreadable.
+        assertThat(ErasureGuard.admitChunk("ff", null, hasRow = false, erased, erasedAt + hour, store)).isTrue()
+        // Its night has a row: the header was admitted, its data is never deleted on a clock.
+        val chunk = chunkOf("gg")
+        assertThat(ErasureGuard.admitChunk("gg", erasedAt - 6 * hour, hasRow = true, erased, erasedAt + hour, store)).isTrue()
+        assertThat(chunk).exists()
+    }
+
+    @Test
+    @DisplayName("a second erasure keeps the nights the first one refused (revue finale, constat 2)")
+    fun `the refused nights add up`() {
+        assertThat(ErasureGuard.nextHexes(previous = setOf("aa", "bb"), held = setOf("cc")))
+            .containsExactlyInAnyOrder("aa", "bb", "cc")
     }
 
     @Test
@@ -97,16 +129,21 @@ class ErasureGuardTest {
     fun `the guard is called from the listener`() {
         val listener = walkUpTo("src/main/kotlin/com/pendulum/phone/ingest/PendulumListenerService.kt")!!.readText()
         val onSession = listener.substringAfter("private fun onSession(").substringBefore("private fun offsetAt(")
-        val onChunk = listener.substringAfter("private fun onChunk(").substringBefore("db.nightDao().find(meta.sessionHex)")
+        val onChunk = listener.substringAfter("private fun onChunk(").substringBefore("val night = db.nightDao().find(meta.sessionHex)")
 
         assertThat(onSession).contains("ErasureGuard.admitSession(")
         assertThat(onSession.indexOf("ErasureGuard.admitSession(")).isLessThan(onSession.indexOf("insertIfAbsent("))
         assertThat(onChunk).contains("ErasureGuard.admitChunk(")
+        // The chunk's own header dates it (revue finale, constat 2).
+        assertThat(onChunk).contains("ChunkReader.header(")
+        // The morning notice compares with the corrected instant (revue finale, constat 9).
+        assertThat(onSession).contains("erasedAtMs = erased?.beforeMs")
         assertThat(onChunk.indexOf("ErasureGuard.admitChunk(")).isLessThan(onChunk.indexOf("store.write("))
 
         val workers = walkUpTo("src/main/kotlin/com/pendulum/phone/work/Workers.kt")!!.readText()
         assertThat(workers.substringAfter("class IngestWorker(").substringBefore("class AnalyzeWorker("))
             .contains(".purgeErased(")
+            .contains("allHexOldestFirst()")
             .doesNotContain(".purgeOrphans(")
     }
 

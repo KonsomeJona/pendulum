@@ -1,6 +1,7 @@
 package com.pendulum.phone.ingest
 
 import android.content.Context
+import com.pendulum.format.ChunkReader
 import java.io.File
 import java.util.zip.CRC32
 
@@ -65,21 +66,41 @@ class ChunkStore(private val root: File) {
     fun deleteSession(sessionHex: String): Boolean = sessionDir(sessionHex).deleteRecursively()
 
     /**
-     * Removes the directories of the nights the erasure refused, [refused] being
-     * `ErasureGuard`'s identifiers, and nothing else (revue lot refonte, constat 3; revue lot
-     * refonte-2, constat 1). Those chunks belong to a night the user erased; `ErasureGuard` already
-     * drops them as they arrive, and this catches the ones written before the night was known to
-     * be refused.
+     * Removes the directories of the nights the erasure refused, and nothing else (revue lot
+     * refonte, constat 3; revue lot refonte-2, constat 1). Those chunks belong to a night the user
+     * erased; `ErasureGuard` already drops them as they arrive, and this catches the ones written
+     * before the night was known to be refused. A directory goes when:
+     *
+     *  - its night is among `ErasureGuard`'s identifiers; or
+     *  - it has no row and its first readable chunk opened before the erasure, as
+     *    `ErasureGuard.refuses` reads it (revue finale, constat 2). A chunk opens after its night
+     *    starts, so that night's header would be refused by the same comparison; it may never come
+     *    (removed from the Data Layer by the erasure, disowned by the watch), and its chunks were
+     *    left with no row for good.
      *
      * Not "every directory with no session row". A row can be missing for other reasons: a header
      * still on its way, a header lost, a database recreated empty after it was found corrupt. The
      * raw chunks are the only copy of the night, and the rescore of the whole campaign depends on
-     * them, so a directory nothing claims is kept for a later recovery.
+     * them, so a directory nothing proves erased — a row, a chunk opened after the erasure, no
+     * chunk whose header can be read — is kept for a later recovery.
      *
+     * @param rows the nights that have a session row.
      * @return the directories removed.
      */
-    fun purgeErased(refused: Set<String>): List<String> =
-        listSessions().filter { hex -> hex in refused && deleteSession(hex) }
+    fun purgeErased(erased: ErasureGuard.Erased?, nowMs: Long, rows: Set<String>): List<String> {
+        if (erased == null) return emptyList()
+        return listSessions().filter { hex ->
+            val proven = hex in erased.hexes || (hex !in rows && firstChunkStartWallMs(hex)
+                ?.let { ErasureGuard.refuses(hex, it, erased, nowMs) } == true)
+            proven && deleteSession(hex)
+        }
+    }
+
+    /** `startWallMs` of the first chunk of [sessionHex] whose header reads, null if none does. */
+    fun firstChunkStartWallMs(sessionHex: String): Long? =
+        listChunkFiles(sessionHex).firstNotNullOfOrNull { f ->
+            runCatching { f.inputStream().buffered().use { ChunkReader.header(it).startWallMs } }.getOrNull()
+        }
 
     /**
      * Erases **every** raw chunk. This is the disk half of the "delete everything" button:
