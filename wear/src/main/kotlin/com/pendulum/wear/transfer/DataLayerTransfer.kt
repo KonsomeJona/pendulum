@@ -518,7 +518,7 @@ object DataLayerTransfer {
             ?.forEach { dir ->
                 val hex = dir.name
                 val isActive = active != null && active.sessionHex == hex
-                val started = if (isActive && active != null) active.startWallMs else startOf(dir)
+                val started = if (isActive) active.startWallMs else startOf(dir)
                 if (started != null && started >= erasedBeforeMs) return@forEach
 
                 if (isActive && recording) {
