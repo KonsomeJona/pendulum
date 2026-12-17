@@ -82,7 +82,7 @@ surface EMG of the anterior tibialis muscle.
 |---|---|---|
 | Onset of a limb movement | EMG rises **8 µV above resting EMG** | Same |
 | Offset | **start** of a period lasting **≥ 0.5 s** during which EMG does not exceed **2 µV above resting** | Same |
-| Duration of a candidate movement (CLM) | **0.5–10 s** | **≥ 0.5 s**, no upper bound (see below) |
+| Duration of a candidate movement (CLM) | **0.5–10 s** | **0.5–10 s** (rule 3.3.1); a longer movement is not a CLM and **ends the sequence** (see below) |
 | Morphology | no rule | must contain a **≥ 0.5 s** period whose **median** amplitude exceeds the offset threshold (rule 3.2.1-d, new in 2016) |
 | Series length | **≥ 4** consecutive CLM | **≥ 4** CLM (= 3 intervals) |
 | Inter-movement interval, onset to onset | **5–90 s** | **10–90 s** |
