@@ -97,10 +97,19 @@ object Notifications {
      * it. A **separate channel** from the evening one, at default importance: the evening one is a
      * heads-up because the user is standing in front of a watch that refuses to start; this one
      * is news that can wait in the shade, and the user can silence it without losing the evening
-     * reminder.
+     * reminder. Channels are created when the first notification is posted ([createChannels]), not
+     * at start-up: until then the system settings list neither of them, and there is nothing to
+     * silence.
+     *
+     * Posted whenever the watch closes a night, whatever the hour or the reason — a manual stop at
+     * 23:00, a recording that ended at 2 a.m. — not only in the morning; and not at all when the
+     * closure reaches the phone more than a day after the night ended ([MorningNotice.MAX_AGE_MS]).
      *
      * A single identifier: if two nights arrive together (a phone off for two days), the second
-     * replaces the first rather than stacking announcements, and the night list shows both.
+     * replaces the first rather than stacking announcements, and the night list shows both. The
+     * replacement **alerts again** (no `setOnlyAlertOnce`): with it, a night that arrived while
+     * yesterday's notification was still in the shade — the user opened the app from the launcher,
+     * which does not dismiss it — would have been a silent update, the crash variant included.
      *
      * @param nightKey `yyyy-MM-dd`, the evening the night attaches to.
      */
@@ -109,12 +118,13 @@ object Notifications {
         if (!canNotify(ctx)) return
         createChannels(ctx)
 
-        // The night screen, through the deep link `MainActivity` declares on `night/{hex}`. The
-        // intent is **explicit** (component set): no intent filter is needed for it, so this
-        // address is not exposed to other applications or to the browser.
+        // The night screen, through the address `MainActivity` follows on `night/{hex}`. The
+        // intent is **explicit** (component set), so no intent filter is needed and the browser
+        // cannot open it. That does not make the address private: `MainActivity` is exported, and
+        // any application can send it the same data. See [NightLink].
         val intent = Intent(
             Intent.ACTION_VIEW,
-            nightLink(sessionHex).toUri(),
+            NightLink.of(sessionHex).toUri(),
             ctx,
             MainActivity::class.java,
         )
@@ -148,16 +158,18 @@ object Notifications {
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setContentIntent(pending)
-                .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
                 .build(),
         )
     }
 
-    /** The deep link of a night's screen. Must match the `navDeepLink` of `MainActivity`. */
-    fun nightLink(sessionHex: String): String = "$NIGHT_LINK_PREFIX$sessionHex"
-
-    const val NIGHT_LINK_PREFIX = "pendulum://night/"
+    /**
+     * Withdraws the morning notification, if it is still in the shade. "Erase everything" calls
+     * it: tapping it afterwards would open a night that no longer exists.
+     */
+    fun cancelMorning(ctx: Context) {
+        NotificationManagerCompat.from(ctx).cancel(MORNING_ID)
+    }
 
     /**
      * `POST_NOTIFICATIONS` has been a runtime permission since Android 13, and `minSdk` is 30:

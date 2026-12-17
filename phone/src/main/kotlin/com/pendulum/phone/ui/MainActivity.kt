@@ -43,7 +43,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navDeepLink
 import androidx.compose.runtime.DisposableEffect
-import com.pendulum.phone.notify.Notifications
+import com.pendulum.phone.notify.NightLink
 import com.pendulum.phone.R
 import com.pendulum.phone.data.WatchPairing
 import com.pendulum.phone.export.P1GateExporter
@@ -129,6 +129,16 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
+ * Takes a night address out of the activity's intent once it has been acted on or deliberately
+ * ignored, so that a later read of `intent` (a `NavHost` composed afterwards) does not replay it.
+ */
+private fun ComponentActivity.consumeNightLink() {
+    if (NightLink.sessionOf(intent?.data?.toString()) != null) {
+        intent = android.content.Intent(intent).setData(null)
+    }
+}
+
+/**
  * The portal: the onboarding, or the application.
  *
  * ### What it repairs
@@ -156,6 +166,13 @@ fun PendulumPortal() {
         PendulumNavHost()
         return
     }
+
+    // `PendulumNavHost` is not composed during the onboarding, so a night link that started the
+    // activity is not followed. Without this it would stay in the activity's intent, and the
+    // NavHost composed when the onboarding ends would read it and jump to a night the user never
+    // asked for.
+    val host = LocalContext.current as? ComponentActivity
+    LaunchedEffect(host) { host?.consumeNightLink() }
 
     val watch by vm.watch.collectAsStateWithLifecycle()
     val health by vm.health.collectAsStateWithLifecycle()
@@ -330,12 +347,25 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
     // which `NavHost` does not read — it only reads the intent that created the activity. Without
     // this listener, the morning notification would open the application on whatever screen was
     // last shown instead of the night.
+    //
+    // It navigates to the night itself rather than handing the intent to
+    // `NavController.handleDeepLink`: that call rebuilds the task and restarts the activity when
+    // the intent carries `FLAG_ACTIVITY_NEW_TASK`, which a notification's usually does, and the
+    // screen the user was on would be lost. It also acts only on a night address
+    // ([NightLink.sessionOf]): the activity is exported, so other intents can reach this listener.
     val activity = LocalContext.current as? ComponentActivity
     DisposableEffect(activity, nav) {
-        val listener = androidx.core.util.Consumer<android.content.Intent> { nav.handleDeepLink(it) }
+        val listener = androidx.core.util.Consumer<android.content.Intent> { intent ->
+            NightLink.sessionOf(intent.data?.toString())?.let { hex ->
+                nav.navigate("night/$hex") { launchSingleTop = true }
+            }
+        }
         activity?.addOnNewIntentListener(listener)
         onDispose { activity?.removeOnNewIntentListener(listener) }
     }
+    // The intent that started the activity has been read by the `NavHost` below by the time this
+    // runs; leaving the night address in it would replay it if the host were composed again.
+    LaunchedEffect(activity) { activity?.consumeNightLink() }
 
     Scaffold(
         bottomBar = {
@@ -606,13 +636,14 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                 }
             }
             // The deep link is the morning notification's way in (`Notifications.nightReceived`).
-            // Its intent is explicit, so no intent filter in the manifest exposes this address.
+            // The manifest declares no intent filter for it, but the activity is exported, so
+            // another application can send the same address: `NightLink` bounds what is followed.
             // The screen keeps the result masked until "reveal": arriving from a notification
             // changes nothing to guard rail 2.
             composable(
                 "night/{hex}",
                 deepLinks = listOf(
-                    navDeepLink { uriPattern = "${Notifications.NIGHT_LINK_PREFIX}{hex}" },
+                    navDeepLink { uriPattern = "${NightLink.PREFIX}{hex}" },
                 ),
             ) { entry ->
                 val hex = entry.arguments?.getString("hex").orEmpty()
