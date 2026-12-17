@@ -13,7 +13,6 @@ import com.pendulum.format.wire.StopReason
 import com.pendulum.wear.record.RecordingService
 import com.pendulum.wear.record.SessionCustody
 import com.pendulum.wear.record.SessionStore
-import com.pendulum.wear.record.UnfinishedChunks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -80,14 +79,17 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             } catch (e: Exception) {
                 Log.w(TAG, "could not re-apply the ack of $hex", e)
             }
-            if (hex != activeHex) {
-                // A chunk left without its end marker by a dead writer would otherwise never be
-                // sent, never acknowledged and never deleted. See `UnfinishedChunks`.
-                try {
-                    UnfinishedChunks.settle(dir)
-                } catch (e: Exception) {
-                    Log.w(TAG, "could not settle the unfinished chunks of $hex", e)
-                }
+            // A chunk left without its end marker by a dead writer would otherwise never be
+            // sent, never acknowledged and never deleted. See `UnfinishedChunks`; who may be
+            // sealed is decided by `SessionCustody.settleOrphan`.
+            try {
+                SessionCustody.settleOrphan(
+                    dir = dir,
+                    readMarkerHex = { store.readMarker()?.sessionHex },
+                    serviceRunning = { RecordingService.isRunning },
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "could not settle the unfinished chunks of $hex", e)
             }
             val files = dir.listFiles { f: File -> f.name.endsWith(".pendulum") } ?: emptyArray()
             if (files.isEmpty()) {

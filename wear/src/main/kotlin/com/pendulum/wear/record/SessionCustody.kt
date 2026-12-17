@@ -115,4 +115,30 @@ object SessionCustody {
             CrashClose.FAILED
         }
     }
+
+    /**
+     * The catch-up's seal of [dir], decided under the lock: a directory is settled only when no
+     * writer can be attached to it (revue lot 1, constat 3).
+     *
+     * "Not the marker's session" used to be enough. But `readMarker()` answers null on any
+     * failure — an I/O error, or the instant inside `SessionStore.writeAtomically`'s fallback
+     * between `delete` and `rename` — and a null marker then made **every** directory fair game,
+     * the one being written included: an end marker in the middle of the live chunk, the reader
+     * stopping there, the phone acknowledging, the watch deleting while the writer kept
+     * appending. So when a writer is alive and the marker cannot name its session, nothing is
+     * sealed at all; the next catch-up will.
+     *
+     * @return what was settled, or null when the directory was left alone.
+     */
+    fun settleOrphan(
+        dir: File,
+        readMarkerHex: () -> String?,
+        serviceRunning: () -> Boolean,
+    ): UnfinishedChunks.Settled? = locked {
+        val markerHex = readMarkerHex()
+        val writer = writerHex
+        if (markerHex == null && (writer != null || serviceRunning())) return@locked null
+        if (dir.name == markerHex || dir.name == writer) return@locked null
+        UnfinishedChunks.settle(dir)
+    }
 }

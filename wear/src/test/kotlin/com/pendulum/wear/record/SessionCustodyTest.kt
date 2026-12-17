@@ -1,10 +1,13 @@
 package com.pendulum.wear.record
 
+import com.pendulum.format.ChunkHeader
+import com.pendulum.format.ChunkWriter
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -96,5 +99,56 @@ class SessionCustodyTest {
         assertThat(outcome).isEqualTo(SessionCustody.CrashClose.CLOSED)
         assertThat(resumed).isNull()
         assertThat(marker.m).isNull()
+    }
+
+    /** A chunk with four blocks and no end marker: what a live writer has on disk. */
+    private fun chunkBeingWritten(d: File): File {
+        val n = 128
+        val out = ByteArrayOutputStream()
+        val w = ChunkWriter(
+            out,
+            ChunkHeader(
+                sessionUuid = ByteArray(16), chunkIndex = 0, nominalRateHz = 50,
+                startWallMs = 1_700_000_000_000L, startElapsedRealtimeNs = 0L, firstEventTimestampNs = 0L,
+                sensorResolution = 0.0023956f, sensorMaxRange = 78.4532f, fifoMaxEventCount = 3000,
+                modeFlags = 0, tzOffsetMin = 0,
+            ),
+        )
+        repeat(4) { k ->
+            val t0 = k * 3_000_000_000L
+            w.writeBlock(FloatArray(n), FloatArray(n), FloatArray(n), n, t0, t0 + (n - 1) * 20_000_000L, 0)
+        }
+        return File(d.apply { mkdirs() }, "00000.pendulum").apply { writeBytes(out.toByteArray()) }
+    }
+
+    @Test
+    @DisplayName("marker unreadable while the service runs: the catch-up seals no directory at all (revue lot 1, constat 3)")
+    fun `unreadable marker with a live writer`() {
+        val live = chunkBeingWritten(File(dir, "bb"))
+        val before = live.readBytes()
+
+        val settled = SessionCustody.settleOrphan(
+            File(dir, "bb"),
+            readMarkerHex = { null },
+            serviceRunning = { true },
+        )
+
+        assertThat(settled).isNull()
+        assertThat(live.readBytes()).isEqualTo(before)
+    }
+
+    @Test
+    @DisplayName("the catch-up still seals a dead session's directory, never the marker's or the writer's (revue lot 1, constat 3)")
+    fun `orphans only`() {
+        val dead = chunkBeingWritten(File(dir, "cc"))
+        val active = chunkBeingWritten(File(dir, "aa"))
+        val activeBytes = active.readBytes()
+
+        assertThat(SessionCustody.settleOrphan(File(dir, "aa"), { "aa" }, { true })).isNull()
+        assertThat(active.readBytes()).isEqualTo(activeBytes)
+        assertThat(SessionCustody.settleOrphan(File(dir, "cc"), { "aa" }, { true })!!.sealed).containsExactly(0)
+        assertThat(dead.length()).isLessThan(activeBytes.size.toLong() + 64)
+        // No service, no marker: the morning catch-up seals everything left.
+        assertThat(SessionCustody.settleOrphan(File(dir, "aa"), { null }, { false })!!.sealed).containsExactly(0)
     }
 }
