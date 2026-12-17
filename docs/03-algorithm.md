@@ -1521,7 +1521,7 @@ these are its only parameters anywhere.
 | `offBodyMinSec` | 600 | s | 300–1200 | *Interpretation* — minimum off-body stretch, from the same scenario | n/a |
 | `offBodyTrimFraction` | 0.02 | — | 0.01–0.05 | Engineering choice — 1.2 s per minute: a knock or a notification buzz is set aside, a series of leg movements is not | n/a |
 | `offBodyParts` | 3 | — | 2–4 | Engineering choice — 20 s parts average out a 0.2–0.3 Hz sway of the support | n/a |
-| `offBodyDriftG` | 1/2048 | g | 0.5–2 LSB | Engineering choice — largest change of orientation between the parts of a window and between consecutive windows for a case at rest; `07-validation.md` §4.6 | n/a |
+| `offBodyDriftG` | 1/2048 | g | 0.5–2 LSB | Engineering choice — largest change of orientation between the parts of a window and between consecutive windows for a case at rest; widened to one native step of a coarser sensor, read from the chunk headers; `07-validation.md` §4.6 | n/a |
 
 ### 8.2 Envelope and noise floor
 

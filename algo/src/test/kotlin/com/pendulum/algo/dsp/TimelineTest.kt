@@ -244,6 +244,60 @@ class TimelineTest {
     }
 
     /**
+     * Revue finale, constat 4. A sensor whose native step is coarser than the format's (4 mg here,
+     * against 1/2048 g = 0.49 mg) and whose noise is smaller than that step: at rest on an
+     * orientation that falls between two native levels, its samples take one level or the other at
+     * random, and the median of a third of a window jumps by a whole native step from one third to
+     * the next. Under a bound of one format step the table is never found; under one native step,
+     * read from the chunk header, it is.
+     */
+    @Test
+    fun `a watch on the table is off-body with a sensor whose native step is coarse`() {
+        val stepG = 0.004
+        val blocks = coarseTableBlocks(minutes = 15, stepG = stepG, noiseG = 0.0005, seed = 21)
+
+        val atFormatStep = TimelineBuilder.build(blocks, fs)
+        assertThat(atFormatStep.offBody.sumOf { it.length } / fs).`as`("off-body seconds, bound of one format step").isEqualTo(0.0)
+
+        val cfg = TimelineConfig().forSensorResolution((stepG * 9.80665).toFloat())
+        val atNativeStep = TimelineBuilder.build(blocks, fs, cfg)
+        assertThat(atNativeStep.offBody.sumOf { it.length } / fs).`as`("off-body seconds, bound of one native step").isGreaterThan(600.0)
+    }
+
+    @Test
+    fun `the off-body bound is one native step rounded up to the format, never below one format step`() {
+        // 4 mg = 8.19 format steps: nine.
+        assertThat(TimelineConfig().forSensorResolution((0.004 * 9.80665).toFloat()).offBodyDriftG).isEqualTo(9.0 / 2048.0)
+        // A resolution finer than the format (the 0.0024 m/s2 of a common 8 g sensor), none, or nonsense: one format step.
+        assertThat(TimelineConfig().forSensorResolution(0.0023956f).offBodyDriftG).isEqualTo(1.0 / 2048.0)
+        assertThat(TimelineConfig().forSensorResolution(null).offBodyDriftG).isEqualTo(1.0 / 2048.0)
+        assertThat(TimelineConfig().forSensorResolution(Float.NaN).offBodyDriftG).isEqualTo(1.0 / 2048.0)
+        assertThat(TimelineConfig().forSensorResolution(0f).offBodyDriftG).isEqualTo(1.0 / 2048.0)
+    }
+
+    /**
+     * [minutes] of a case at rest whose x axis sits half-way between two native levels of
+     * [stepG]: white noise of [noiseG], quantised to [stepG] by the sensor, then to the format.
+     */
+    private fun coarseTableBlocks(minutes: Int, stepG: Double, noiseG: Double, seed: Long): List<SimpleBlock> {
+        val rnd = java.util.Random(seed)
+        val lsb = 1.0 / 2048.0
+        fun q(v: Double) = Math.round(Math.round(v / stepG) * stepG / lsb) * lsb
+        val n = 500
+        val spanNs = Math.round((n - 1) * 1e9 / fs)
+        var t = 1_000_000_000L
+        val out = ArrayList<SimpleBlock>()
+        repeat(minutes * 6) {
+            val x = FloatArray(n) { q(stepG / 2 + rnd.nextGaussian() * noiseG).toFloat() }
+            val y = FloatArray(n) { q(rnd.nextGaussian() * noiseG).toFloat() }
+            val z = FloatArray(n) { q(1.0 + rnd.nextGaussian() * noiseG).toFloat() }
+            out.add(SimpleBlock(t, t + spanNs, 0, x, y, z))
+            t += spanNs + (1e9 / fs).toLong()
+        }
+        return out
+    }
+
+    /**
      * [minutes] of a case at rest on a table, quantised to the format: white noise of [noiseG] per
      * axis, one 20 mg knock of 0.3 s per minute (vertical, half-sine), a 1 mg RMS sway at 0.23 Hz,
      * a phone notification (two 0.4 s buzzes of 20 mg RMS) every four minutes, and an offset that

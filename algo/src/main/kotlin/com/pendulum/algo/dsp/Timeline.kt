@@ -155,7 +155,35 @@ data class TimelineConfig(
      * no real night measures how still a sleeping ankle holds. Choice argued, not published.
      */
     val offBodyDriftG: Double = 1.0 / BlockFlags.LSB_PER_G,
-)
+) {
+    /**
+     * This configuration with `offBodyDriftG` widened to one native step of the sensor that
+     * recorded the night, rounded up to the format's step, and never below one format step
+     * (revue finale, constat 4).
+     *
+     * The bound of one format step assumes the sensor's noise spans that step, so that the median
+     * of a third of a window moves smoothly. A sensor whose own step is coarser (± 16 g on 14 bits
+     * is about 2 mg) and whose noise is smaller than it puts a case at rest between two of its
+     * levels: the median jumps by a whole native step from one third to the next, and the table
+     * was never found — table time counted as worn, a diluted index. The step is the sensor's
+     * resolution, which the watch writes into every chunk header. A coarser bound also lets a
+     * stiller leg pass for a table; that is the price of a coarser sensor, not of this rule.
+     *
+     * @param resolutionMs2 `Sensor.getResolution()` in m/s², as the chunk header carries it;
+     *   null, zero or not finite leaves the configuration as it is.
+     */
+    fun forSensorResolution(resolutionMs2: Float?): TimelineConfig {
+        if (resolutionMs2 == null || !resolutionMs2.isFinite() || resolutionMs2 <= 0f) return this
+        val lsb = 1.0 / BlockFlags.LSB_PER_G
+        val steps = kotlin.math.ceil(resolutionMs2 / G_IN_MS2 / lsb - 1e-6)
+        return copy(offBodyDriftG = max(offBodyDriftG, steps * lsb))
+    }
+
+    private companion object {
+        /** Standard gravity, the unit `Sensor.getResolution()` is divided by to give g. */
+        const val G_IN_MS2 = 9.80665
+    }
+}
 
 /**
  * Step 0 — timeline reconstruction.

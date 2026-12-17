@@ -92,6 +92,10 @@ object NightAnalyzer {
      *   of the start of the night.
      * @param baselineGainG gain reference of the reference night, to detect a strap tightened
      *   differently. `null` on the first night of a campaign.
+     * @param sensorResolutionMs2 the accelerometer's resolution read from the chunk headers: it
+     *   widens the off-body bound for a sensor coarser than the format (revue finale, constat 4).
+     *   A property of the recording, not a setting: the same night always gets the same bound,
+     *   and for a sensor at least as fine as the format it changes nothing.
      */
     fun analyze(
         blocks: List<SampleBlock>,
@@ -101,10 +105,14 @@ object NightAnalyzer {
         diary: DiaryWindow?,
         baselineGainG: Float?,
         params: AnalysisParams = AnalysisParams.DEFAULT,
+        sensorResolutionMs2: Float? = null,
     ): Result {
+        val preprocess = params.preprocess.copy(
+            timeline = params.preprocess.timeline.forSensorResolution(sensorResolutionMs2),
+        )
         // --- Pass 0: only to obtain gravity ------------------------------------------------
         val pass0 = Preprocess.run(
-            blocks, nominalRateHz.toDouble(), params.preprocess,
+            blocks, nominalRateHz.toDouble(), preprocess,
             sessionClosedCleanly = sessionClosedCleanly,
         )
         val postures = PostureDetector.detect(pass0.gravity, pass0.timeline.segments, params.posture)
@@ -112,7 +120,7 @@ object NightAnalyzer {
 
         // --- Pass 1: noise floor cut at the posture boundaries -----------------------------
         val pass1 = Preprocess.run(
-            blocks, nominalRateHz.toDouble(), params.preprocess, postureBoundaries,
+            blocks, nominalRateHz.toDouble(), preprocess, postureBoundaries,
             calibration = null, sessionClosedCleanly = sessionClosedCleanly,
         )
 
@@ -136,7 +144,7 @@ object NightAnalyzer {
 
         // --- Pass 2: calibrated thresholds --------------------------------------------------
         val pre = Preprocess.run(
-            blocks, nominalRateHz.toDouble(), params.preprocess, postureBoundaries,
+            blocks, nominalRateHz.toDouble(), preprocess, postureBoundaries,
             calibration = calibration, sessionClosedCleanly = sessionClosedCleanly,
         )
         val clms = ClmDetector.detect(

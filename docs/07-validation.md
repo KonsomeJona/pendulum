@@ -980,6 +980,10 @@ The criterion now in place (`Timeline.stillMedians`), on each axis and each 60 s
    stays below 5 mg — a knock or a notification buzz is set aside, a series of leg movements is not;
 2. the medians of the three 20 s thirds agree to within one quantisation step of the format
    (1/2048 g = 0.49 mg, 0.028° of tilt), and so do the medians of two consecutive still windows.
+   For a sensor whose own step is coarser, as its chunk headers record it, the bound is one native
+   step rounded up to the format's (4 mg gives 9 format steps, 4.4 mg): at rest between two of its
+   levels, such a sensor's medians jump by a whole step, and under 0.49 mg the table was never found
+   (`TimelineTest`, a 4 mg sensor with 0.5 mg of noise).
 
 A median barely moves under a brief transient, and 20 s average out a 0.2–0.3 Hz sway; what a leg has
 and a case at rest has not is a slow change of orientation. None of the constants is published; the

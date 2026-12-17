@@ -104,6 +104,7 @@ object AnalysisRunner {
             diary = diary,
             baselineGainG = baselineGain,
             params = params,
+            sensorResolutionMs2 = night.sensorResolutionMs2,
         )
 
         persist(db, session, night, result, params, hcPackage = hcSnapshot?.selectedPackage)
