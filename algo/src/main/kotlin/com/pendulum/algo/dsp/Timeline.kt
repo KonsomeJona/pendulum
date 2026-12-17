@@ -119,27 +119,42 @@ data class TimelineConfig(
     val integrity: IntegrityConfig = IntegrityConfig(),
     /** INTERPRETATION — analysis window for absolute immobility for the off-body. */
     val offBodyWinSec: Double = 60.0,
-    /** INTERPRETATION — below this standard deviation on the three axes, nothing moves at all. */
+    /**
+     * INTERPRETATION — below this deviation on the three axes, nothing moves at all. Read once the
+     * `offBodyTrimFraction` of samples farthest from the window's median are set aside.
+     */
     val offBodySdG: Float = 0.005f,
     /** INTERPRETATION — minimum duration of an off-body stretch, modelled on test T8. */
     val offBodyMinSec: Double = 600.0,
     /**
-     * Sub-window over which the sensor's own noise is measured, for the off-body test. One second:
-     * 50 samples at the target rate, enough for a standard deviation to within ~10 %, and short
-     * enough that a slow postural drift (time scale of minutes) contributes nothing to it. Choice
-     * argued, not published.
+     * Share of each window set aside before its deviation is compared to `offBodySdG`: 2 %, that
+     * is 1.2 s per minute. A knock on the table (a few tenths of a second) or a phone notification
+     * buzzing beside the watch (two pulses, under a second) is set aside; a series of leg
+     * movements, which fills several seconds of every minute, is not. Choice argued, not published.
      */
-    val offBodyShortWinSec: Double = 1.0,
+    val offBodyTrimFraction: Double = 0.02,
     /**
-     * Largest ratio "deviation over the window / median deviation over 1 s sub-windows" that still
-     * reads as pure sensor noise. For stationary noise the ratio is 1, give or take a few percent
-     * (60 sub-windows of 50 samples); 1.25 leaves that margin many times over, and means a worn leg
-     * passes for a watch on the table only if its slow drift stays below 0.75 times the sensor
-     * noise — about 0.6 to 1.1 mg, 0.03 to 0.06 degree of tilt for the generator's 0.75-1.5 mg of
-     * noise — instead of 5 mg (0.29 degree) before. Choice argued, not published: no real night
-     * measures how still a sleeping ankle holds.
+     * Number of equal parts of a window whose medians must agree to within `offBodyDriftG`: three
+     * parts of 20 s. Twenty seconds hold four to six periods of a 0.2-0.3 Hz sway of the support,
+     * which the median averages out, and 1 000 samples, which pin the median to a few hundredths
+     * of a milli-g. Choice argued, not published.
      */
-    val offBodyNoiseRatio: Double = 1.25,
+    val offBodyParts: Int = 3,
+    /**
+     * Largest change of orientation, on each axis, that a case at rest may show: between the
+     * medians of the parts of a window, and between the medians of two consecutive still windows.
+     * One quantisation step of the format, 1/2048 g = 0.49 mg, a tilt of 0.028 degree.
+     *
+     * Why that size. The median of 1 000 samples of 0.75-1.5 mg sensor noise is known to within
+     * 0.03-0.06 mg, so one step leaves the case at rest a margin of about ten times its own
+     * statistical noise; it also absorbs the residue of a slow sway of the support and a case that
+     * cools after leaving the ankle, provided its offset moves less than about 0.5 mg per minute
+     * (a hypothesis: the thermal coefficient of the MEMS was not measured). A leg drifting by 0.1
+     * degree RMS — whether its time constant is 2 or 10 minutes — moves farther than that within a
+     * minute or two most of the time. Measured on the generator in `docs/07-validation.md` §4.6;
+     * no real night measures how still a sleeping ankle holds. Choice argued, not published.
+     */
+    val offBodyDriftG: Double = 1.0 / BlockFlags.LSB_PER_G,
 )
 
 /**
@@ -318,7 +333,7 @@ object TimelineBuilder {
         val blindZones = mergeSegments(blind)
 
         // --- Off-body ---------------------------------------------------------------------
-        val offBody = detectOffBody(signal, accepted, t0Ns, segments, cfg)
+        val offBody = detectOffBody(signal, segments, cfg)
 
         // --- Analysable time ---------------------------------------------------------------
         val analysable = BooleanArray(n)
@@ -418,12 +433,16 @@ object TimelineBuilder {
      * Off-body — INTERPRETATION.
      *
      * The specification only defines off-body by its test scenario (T8: "watch on the table for
-     * 10 min, constant gravity + noise only"). Two sources are therefore combined:
+     * 10 min, constant gravity + noise only"). Off-body is an **absolute immobility** detection:
+     * over windows of `offBodyWinSec`, each of the three axes is indistinguishable from the
+     * sensor's own noise (see [isStill]), and this lasts at least `offBodyMinSec`.
      *
-     *  1. the block's `FLAG_OFF_BODY` flag, when the watch set it itself;
-     *  2. an **absolute immobility** detection: over windows of `offBodyWinSec`, each of the three
-     *     axes is indistinguishable from the sensor's own noise (see [isStill]), and this lasts
-     *     at least `offBodyMinSec`.
+     * The block's `FLAG_OFF_BODY` flag is deliberately **not** read. The watch sets it from its
+     * off-body sensor, which relies on optical and capacitive sensing designed for the wrist; at
+     * the ankle its behaviour is undocumented and most likely reads "not worn" permanently
+     * (`docs/04-architecture.md`, stop conditions). The recording side logs the flag and never
+     * acts on it; trusting it here would remove a whole night from the analysable time on the
+     * word of that sensor (audit finding R1, 2026-12-18). It stays in the blocks for diagnosis.
      *
      * The threshold is deliberately far lower than that of the immobility mask (§3.6): a sleeping
      * ankle is never totally immobile — breathing, micro-adjustments, tone — whereas a watch left
@@ -433,12 +452,9 @@ object TimelineBuilder {
      */
     private fun detectOffBody(
         signal: TriAxial,
-        accepted: List<SampleBlock>,
-        t0Ns: Long,
         segments: List<Segment>,
         cfg: TimelineConfig,
     ): List<Segment> {
-        val n = signal.n
         val fs = signal.fsHz
         val win = Numeric.samples(cfg.offBodyWinSec, fs)
         val minSamples = Numeric.samples(cfg.offBodyMinSec, fs)
@@ -446,10 +462,18 @@ object TimelineBuilder {
 
         for (seg in segments) {
             var runStart = -1
+            // Medians of the previous window, when it passed the within-window test: a case at
+            // rest keeps its orientation from one minute to the next as well as within one.
+            var prev: DoubleArray? = null
             var w = seg.fromIdx
             while (w < seg.toIdx) {
                 val hi = min(seg.toIdx, w + win)
-                val still = isStill(signal, w, hi, cfg)
+                val med = stillMedians(signal, w, hi, cfg)
+                var still = med != null
+                if (med != null && prev != null) {
+                    for (a in 0 until 3) if (abs(med[a] - prev[a]) > cfg.offBodyDriftG) still = false
+                }
+                prev = med
                 if (still) {
                     if (runStart < 0) runStart = w
                 } else {
@@ -461,80 +485,97 @@ object TimelineBuilder {
             if (runStart >= 0 && seg.toIdx - runStart >= minSamples) candidates.add(Segment(runStart, seg.toIdx))
         }
 
-        // Hardware flag: we trust the watch to say "not worn", never to say "worn" (the absence of
-        // a flag proves nothing, the off-body sensor is optional).
-        for (b in accepted) {
-            if ((b.flags and BlockFlags.OFF_BODY) == 0) continue
-            val from = (((b.tFirstNs - t0Ns).toDouble() * fs / 1e9).toInt()).coerceIn(0, n)
-            val to = (((b.tLastNs - t0Ns).toDouble() * fs / 1e9).toInt() + 1).coerceIn(0, n)
-            if (to > from) candidates.add(Segment(from, to))
-        }
         return mergeSegments(candidates)
     }
 
     /**
-     * A window is "still" when, on each of the three axes, it is indistinguishable from the
-     * sensor's own noise. Two conditions, both required:
+     * A window is "still" when, on each of the three axes, it looks like a case at rest: the
+     * sensor's own noise around a fixed orientation. Two conditions, both required:
      *
-     *  1. the standard deviation over the window is below `offBodySdG` (5 mg) — the original
-     *     criterion, kept as an upper bound;
-     *  2. it is no larger than `offBodyNoiseRatio` times the median standard deviation over short
-     *     sub-windows of `offBodyShortWinSec` — the noise of the sensor itself, measured on the
-     *     night rather than assumed.
+     *  1. the deviation over the window, once the `offBodyTrimFraction` of samples farthest from
+     *     its median are set aside, is below `offBodySdG` (5 mg) — nothing moves at all;
+     *  2. the medians of its `offBodyParts` parts agree to within `offBodyDriftG` (one
+     *     quantisation step) — the orientation does not drift. [detectOffBody] applies the same
+     *     bound between consecutive windows.
      *
      * Condition 1 alone confused a watch on a table with a leg asleep and holding still: 5 mg is
-     * a tilt drift of 0.29 degree, and the generator's quiet nights only escaped it through a
-     * postural drift of 0.8 degree that no measurement supports (audit finding S2). What separates
-     * the two physically is not the size of the movement but its **spectrum**: a case resting on
-     * a table holds its orientation to the noise of the MEMS, so the variance over 60 s is the
-     * variance over 1 s; a leg, however still, drifts slowly, and that drift adds variance over
-     * 60 s that a 1 s window does not see. Condition 2 reads exactly that difference, and is
-     * insensitive to the noise level of the particular sensor, to the low-pass of its own filter
-     * and to the interpolation of the resampling, which scale both terms alike.
+     * a tilt drift of 0.29 degree (audit finding S2). What a leg has and a case at rest has not is
+     * a slow drift of its orientation, over minutes; condition 2 reads that drift on medians,
+     * which a brief transient barely moves and a sway of a few tenths of a hertz averages out.
      *
-     * A window whose deviation is below one quantisation step of the format (1/2048 g) is still
-     * on that axis whatever the ratio: nothing below that step is recorded at all, and a ratio of
-     * two quantisation-limited figures is meaningless.
+     * The previous form of condition 2 (2026-12-18, morning) compared the plain deviation over 60 s
+     * with the median deviation over 1 s. It was blind to a drift whose time constant is long
+     * against a minute, and a single 20 mg knock per minute or a 1 mg sway of the support was
+     * enough for a watch on a table never to be found (audit findings R2 and R3, measured in
+     * `docs/07-validation.md` §4.6).
+     *
+     * What remains: a leg that holds its orientation to within a few hundredths of a degree for
+     * ten minutes is, to an accelerometer, a case on a table; and a stationary vibration of the
+     * leg under 5 mg (a tremor) is not told apart from a vibrating support.
+     *
+     * @return the median of each axis over the window when it is still, `null` otherwise.
      */
-    private fun isStill(s: TriAxial, from: Int, to: Int, cfg: TimelineConfig): Boolean {
-        if (to - from < 2) return false
-        val shortWin = Numeric.samples(cfg.offBodyShortWinSec, s.fsHz).coerceAtLeast(2)
+    private fun stillMedians(s: TriAxial, from: Int, to: Int, cfg: TimelineConfig): DoubleArray? {
+        val parts = cfg.offBodyParts.coerceAtLeast(1)
+        if (to - from < 2 * parts) return null
         val axes = arrayOf(s.x, s.y, s.z)
-        for (a in axes) {
-            val sd = sdOf(a, from, to)
-            if (sd.isNaN() || sd >= cfg.offBodySdG) return false
-            if (sd < QUANTUM_G) continue
-            val shorts = ArrayList<Double>((to - from) / shortWin + 1)
-            var k = from
-            while (k + shortWin <= to) {
-                val v = sdOf(a, k, k + shortWin)
-                if (!v.isNaN()) shorts.add(v)
-                k += shortWin
+        val out = DoubleArray(3)
+        for ((ai, a) in axes.withIndex()) {
+            val v = finiteValues(a, from, to)
+            if (v.size < 2 * parts) return null
+            val sorted = v.copyOf().also { it.sort() }
+            val m = medianOfSorted(sorted, 0, sorted.size)
+            val sd = trimmedSd(v, m, cfg.offBodyTrimFraction)
+            if (sd.isNaN() || sd >= cfg.offBodySdG) return null
+            var lo = Double.POSITIVE_INFINITY
+            var hi = Double.NEGATIVE_INFINITY
+            val len = v.size / parts
+            for (p in 0 until parts) {
+                val part = v.copyOfRange(p * len, if (p == parts - 1) v.size else (p + 1) * len)
+                part.sort()
+                val pm = medianOfSorted(part, 0, part.size)
+                lo = min(lo, pm); hi = max(hi, pm)
             }
-            if (shorts.isEmpty()) return false
-            shorts.sort()
-            val m = shorts.size / 2
-            val noise = if (shorts.size % 2 == 1) shorts[m] else 0.5 * (shorts[m - 1] + shorts[m])
-            if (sd > cfg.offBodyNoiseRatio * noise) return false
+            if (hi - lo > cfg.offBodyDriftG) return null
+            out[ai] = m
         }
-        return true
+        return out
     }
 
-    /** Standard deviation of [a] over `[from, to)`, NaN samples skipped; NaN below two samples. */
-    private fun sdOf(a: FloatArray, from: Int, to: Int): Double {
+    /** The finite samples of [a] over `[from, to)`, in order; holes (NaN) are skipped. */
+    private fun finiteValues(a: FloatArray, from: Int, to: Int): DoubleArray {
+        var cnt = 0
+        for (i in from until to) if (!a[i].isNaN()) cnt++
+        val out = DoubleArray(cnt)
+        var k = 0
+        for (i in from until to) { val x = a[i]; if (!x.isNaN()) out[k++] = x.toDouble() }
+        return out
+    }
+
+    private fun medianOfSorted(v: DoubleArray, from: Int, to: Int): Double {
+        val n = to - from
+        val m = from + n / 2
+        return if (n % 2 == 1) v[m] else 0.5 * (v[m - 1] + v[m])
+    }
+
+    /**
+     * Standard deviation of [v] once the [trim] share of samples farthest from [median] are set
+     * aside. NaN below two samples kept.
+     */
+    private fun trimmedSd(v: DoubleArray, median: Double, trim: Double): Double {
+        val dev = DoubleArray(v.size) { abs(v[it] - median) }
+        dev.sort()
+        val keep = ((1.0 - trim) * v.size).toInt().coerceIn(2, v.size)
+        val cutoff = dev[keep - 1]
         var sum = 0.0; var sum2 = 0.0; var cnt = 0
-        for (i in from until to) {
-            val v = a[i]
-            if (v.isNaN()) continue
-            sum += v; sum2 += v.toDouble() * v; cnt++
+        for (x in v) {
+            if (abs(x - median) > cutoff) continue
+            sum += x; sum2 += x * x; cnt++
         }
         if (cnt < 2) return Double.NaN
         val mean = sum / cnt
         return sqrt(max(0.0, sum2 / cnt - mean * mean))
     }
-
-    /** One quantisation step of the format, in g ([BlockFlags.LSB_PER_G]). */
-    private const val QUANTUM_G: Double = 1.0 / BlockFlags.LSB_PER_G
 
     private fun emptyTimeline(cfg: TimelineConfig, fs: FsEstimate, integrity: IntegrityReport) = Timeline(
         signal = TriAxial(cfg.targetFsHz, 0L, FloatArray(0), FloatArray(0), FloatArray(0)),

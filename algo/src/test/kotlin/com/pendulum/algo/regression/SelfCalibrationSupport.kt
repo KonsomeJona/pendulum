@@ -96,15 +96,51 @@ internal fun strongLegNight(seed: Long): SynthNight = NightSynth.generate(
     seed,
 )
 
-/** Nominal night of a sleeper whose leg holds still: slow drift reduced, no respiratory artefact. */
-internal fun quietSleeperNight(seed: Long, wanderDeg: Double): SynthNight = NightSynth.generate(
+/**
+ * Nominal night of a sleeper whose leg holds still: slow drift reduced to [wanderDeg] RMS with a
+ * time constant of [tauSec], no respiratory artefact; the 12 minutes off-body on a realistic table
+ * when [realisticTable] (`DistractorSpec.withRealisticTable`).
+ */
+internal fun quietSleeperNight(
+    seed: Long,
+    wanderDeg: Double,
+    tauSec: Double = 120.0,
+    realisticTable: Boolean = false,
+): SynthNight = NightSynth.generate(
     NightSpec(
         durationH = 8.0,
         trueSeries = listOf(SeriesSpec(nSeries = 34, clmPerSeries = 9, imiMeanSec = 22.0, imiCvPct = 22.0)),
         isolatedClmPerHour = 6.0,
-        distractors = DistractorSpec.ALL.copy(respiratory = false),
-        noise = NoiseSpec(wanderDeg = wanderDeg),
+        distractors = DistractorSpec.ALL.copy(respiratory = false).let { if (realisticTable) it.withRealisticTable() else it },
+        noise = NoiseSpec(wanderDeg = wanderDeg, wanderTauSec = tauSec),
     ),
     seed,
 )
 
+/**
+ * The nominal night with almost no turns: 0 to 3 posture changes instead of 15 to 40. A gain taken
+ * from turns only has next to nothing to stand on there (review finding R7: what does it fall back
+ * to?). The gross body movements without reorientation stay.
+ */
+internal fun fewTurnsNight(seed: Long): SynthNight =
+    nominalNight(seed, distractors = DistractorSpec.ALL.copy(postureCountMin = 0, postureCountMax = 3))
+
+/**
+ * The negative night (true index ~2/h) under a worst case for a high gross-body bar: 80 to 120
+ * short gross body movements (2 to 5 s) of 0.29 to 0.57 g, that is 200 to 400 mg on the coarse
+ * envelope (the generator puts the envelope peak at 0.7 x the peak), the range where leg movements
+ * and gross body movements overlap. Bounds what a bar raised above them would count as legs.
+ */
+internal fun negativeWorstNight(seed: Long): SynthNight = NightSynth.generate(
+    NightSpec(
+        durationH = 8.0,
+        trueSeries = listOf(SeriesSpec(nSeries = 4, clmPerSeries = 5, imiMeanSec = 24.0, imiCvPct = 25.0)),
+        isolatedClmPerHour = 1.0,
+        distractors = DistractorSpec.ALL.copy(
+            grossBodyCountMin = 80, grossBodyCountMax = 120,
+            grossBodyDurMinSec = 2.0, grossBodyDurMaxSec = 5.0,
+            grossBodyAmpMinG = 0.29, grossBodyAmpMaxG = 0.57,
+        ),
+    ),
+    seed,
+)
