@@ -49,6 +49,7 @@ class SessionCustodyTest {
     fun noWriterLeft() {
         SessionCustody.detach(SessionCustody.writerHex, instanceA)
         SessionCustody.detach(SessionCustody.writerHex, instanceB)
+        SessionCustody.forgetStops()
     }
 
     private fun resume(hex: String, token: Any, giveUp: Boolean = false) =
@@ -309,7 +310,21 @@ class SessionCustodyTest {
             "aa", dir, nights, put = { announcedEnd += it.close!!.endWallMs }, nowMs = { clock },
         )
         assertThat(retry).isEqualTo(SessionCustody.CrashClose.CLOSED)
-        assertThat(announcedEnd).containsExactly(10_000L)
+        // No file in the directory: the end falls back on the start (revue lot refonte, constat 8).
+        assertThat(announcedEnd).containsExactly(1_000L)
+    }
+
+    @Test
+    @DisplayName("the end of a crashed night is its last write on disk, not the moment the work ran (revue lot refonte, constat 8)")
+    fun `crash end is the last write`() {
+        nights.open(crashed)
+        chunkBeingWritten(dir, idx = 2).setLastModified(7_000L)
+        File(dir, "sidecar.json").apply { writeText("{}") }.setLastModified(8_000L)
+
+        // The close runs hours later (battery threshold, backoff): the night must not end then.
+        SessionCustody.closeCrashed("aa", dir, nights, put = record, nowMs = { 50_000L })
+
+        assertThat(nights.map["aa"]!!.close!!.endWallMs).isEqualTo(8_000L)
     }
 
     @Test
@@ -428,5 +443,108 @@ class SessionCustodyTest {
         assertThat(outcome).isEqualTo(SessionCustody.CrashClose.FAILED)
         assertThat(announced).isEmpty()
         assertThat(nights.state("aa")).isEqualTo(NightState.OPEN)
+    }
+
+    // --- revue lot refonte, constat 1: START, destroyed, START around beginNew ---
+
+    @Test
+    @DisplayName("an instance destroyed during its start gives up its new night under the lock, and never closes the night the next instance records (revue lot refonte, constat 1)")
+    fun `a destroyed instance's new night`() {
+        // Instance A (destroyed while it waited) and instance B (live): B has opened "cc" and
+        // records into it.
+        val cc = crashed.copy(sessionHex = "cc", startWallMs = 5_000L, lastChunkIndex = -1)
+        assertThat(SessionCustody.beginNew(cc, instanceB, nights)).isEmpty()
+
+        // A comes out of its wait: `destroyed` is already true.
+        val bb = crashed.copy(sessionHex = "bb", startWallMs = 4_000L, lastChunkIndex = -1)
+        val left = SessionCustody.beginNew(bb, instanceA, nights, giveUp = { true })
+
+        assertThat(left).isNull()
+        assertThat(nights.map).doesNotContainKey("bb")
+        assertThat(SessionCustody.isWriter("cc", instanceB)).isTrue()
+        // B keeps writing, and a close of "cc" sees it alive.
+        assertThat(SessionCustody.update("cc", instanceB, nights) { it.copy(lastChunkIndex = 0) }).isTrue()
+        assertThat(SessionCustody.closeCrashed("cc", dir, nights, put = record)).isEqualTo(SessionCustody.CrashClose.WRITER_ALIVE)
+        assertThat(announced).isEmpty()
+        assertThat(nights.state("cc")).isEqualTo(NightState.OPEN)
+    }
+
+    @Test
+    @DisplayName("a new night never hands over for a crash close the night that has a live writer (revue lot refonte, constat 1)")
+    fun `the writer's night is not left behind`() {
+        val cc = crashed.copy(sessionHex = "cc", startWallMs = 5_000L, lastChunkIndex = -1)
+        SessionCustody.beginNew(cc, instanceB, nights)
+        nights.open(crashed) // "aa", a crashed night with no writer
+
+        val bb = crashed.copy(sessionHex = "bb", startWallMs = 6_000L, lastChunkIndex = -1)
+        val left = SessionCustody.beginNew(bb, instanceA, nights)
+
+        assertThat(left).containsExactly("aa")
+    }
+
+    // --- revue lot refonte, constat 2: a STOP never leaves a night that can be resumed ---
+
+    @Test
+    @DisplayName("a close that fails once is retried before the stop returns (revue lot refonte, constat 2)")
+    fun `the stop retries its close`() {
+        nights.open(crashed)
+        assertThat(resume("aa", instanceA)).isNotNull
+        var refusals = 1
+        nights.failWriteOf = { it.state == NightState.CLOSING && refusals-- > 0 }
+
+        val stopped = SessionCustody.closeOnStop("aa", instanceA, nights, NightClose(4, 3_000L, StopReason.USER))
+
+        assertThat(stopped).isInstanceOf(SessionCustody.StopClose.Closing::class.java)
+        assertThat(nights.state("aa")).isEqualTo(NightState.CLOSING)
+    }
+
+    @Test
+    @DisplayName("a stop whose close never reaches the disk: the night is let go, never resumed, and closed later with the stop's reason (revue lot refonte, constat 2)")
+    fun `the stop that cannot write its close`() {
+        nights.open(crashed)
+        assertThat(resume("aa", instanceA)).isNotNull
+        nights.failWrites = true
+
+        val stopped = SessionCustody.closeOnStop("aa", instanceA, nights, NightClose(4, 3_000L, StopReason.USER))
+
+        assertThat(stopped).isEqualTo(SessionCustody.StopClose.Unwritten)
+        // Let go before the close is enqueued: the work must not find it alive.
+        assertThat(SessionCustody.writerHex).isNull()
+        nights.failWrites = false
+        // A START_STICKY restart or the watchdog: the night stays stopped.
+        assertThat(resume("aa", instanceB)).isNull()
+        // The catch-up hands it over even though it is the most recent OPEN night and the clock
+        // would allow a resume.
+        assertThat(SessionCustody.sweep(nights, dirExists = { true }, nowMs = 2_000L, resumable = { true }))
+            .containsExactly("aa")
+        // And the close says what the stop decided, not CRASH.
+        assertThat(SessionCustody.closeCrashed("aa", dir, nights, put = record)).isEqualTo(SessionCustody.CrashClose.CLOSED)
+        assertThat(nights.map["aa"]!!.close).isEqualTo(NightClose(4, 3_000L, StopReason.USER))
+    }
+
+    @Test
+    @DisplayName("a night older than a newer one, whatever the newer one's state, is never resumed and is handed over to be closed (revue lot refonte, constat 2B)")
+    fun `an older night is never resumed`() {
+        nights.open(crashed) // "aa", left OPEN by a crash, start 1 000
+        nights.map["bb"] = NightRecord(crashed.copy(sessionHex = "bb", startWallMs = 5_000L), NightState.CLOSED)
+
+        assertThat(SessionCustody.latestOpen(nights)).isNull()
+        assertThat(resume("aa", instanceA)).isNull()
+        assertThat(SessionCustody.sweep(nights, dirExists = { true }, nowMs = 6_000L)).containsExactly("aa")
+    }
+
+    @Test
+    @DisplayName("the catch-up closes the most recent OPEN night when nothing writes it and it can no longer be resumed, and leaves it when it can (revue lot refonte, constat 2)")
+    fun `the latest night is swept when it cannot be resumed`() {
+        nights.open(crashed)
+
+        assertThat(SessionCustody.sweep(nights, dirExists = { true }, nowMs = 3_000L, resumable = { false }))
+            .containsExactly("aa")
+        assertThat(SessionCustody.sweep(nights, dirExists = { true }, nowMs = 1_500L, resumable = { true }))
+            .isEmpty()
+        // Written by a live service: never, whatever the clock says.
+        assertThat(resume("aa", instanceA)).isNotNull
+        assertThat(SessionCustody.sweep(nights, dirExists = { true }, nowMs = 3_000L, resumable = { false }))
+            .isEmpty()
     }
 }

@@ -369,13 +369,21 @@ class RecordingService : Service() {
                 stopAtLocalMinutes = stopAtMinutes,
             )
             val left = try {
-                SessionCustody.beginNew(fresh, token, sessionStore.nights)
+                SessionCustody.beginNew(fresh, token, sessionStore.nights, giveUp = { destroyed })
             } catch (e: Exception) {
                 // No state on disk, no night: a recording nothing could resume or close.
                 Log.e(TAG, "the new night could not be written down", e)
                 src.stop()
                 source = null
                 stopSelfClean()
+                return
+            }
+            if (left == null) {
+                // Destroyed while this start waited: nothing opened, and no `stopSelf` — by now
+                // it would stop the next instance (revue lot refonte, constat 1).
+                Log.i(TAG, "start abandoned: the service was destroyed before the night opened")
+                src.stop()
+                source = null
                 return
             }
             // Nights a dead service left OPEN: closed as CRASH, no longer overwritten.
@@ -794,19 +802,24 @@ class RecordingService : Service() {
             // OPEN → CLOSING under `SessionCustody`, with what the announcement says fixed now: a
             // failed announcement is retried by `SyncWorker` from this state, and says the same
             // thing. Null when the night was erased meanwhile: nothing is announced.
-            val closing = try {
-                SessionCustody.beginClose(
-                    m.sessionHex,
-                    token,
-                    sessionStore.nights,
-                    NightClose(lastClosedIdx + 1, System.currentTimeMillis(), reason),
-                )
-            } catch (e: Exception) {
-                // Still OPEN on disk: closed as CRASH by the catch-up, never resumed after this
-                // STOP (the watchdog is stopped below, and the close is enqueued now).
-                Log.w(TAG, "the close of ${m.sessionHex} could not be written down", e)
-                SyncWorker.enqueue(this, m.sessionHex)
-                null
+            val stop = SessionCustody.closeOnStop(
+                m.sessionHex,
+                token,
+                sessionStore.nights,
+                NightClose(lastClosedIdx + 1, System.currentTimeMillis(), reason),
+            )
+            val closing = when (stop) {
+                is SessionCustody.StopClose.Closing -> stop.record
+                SessionCustody.StopClose.NothingToAnnounce -> null
+                SessionCustody.StopClose.Unwritten -> {
+                    // Retried and still refused by the disk. This instance has already let go of
+                    // the night and `SessionCustody` holds the stop, so in this process it is not
+                    // resumed, the work enqueued now does not find it alive, and it closes the
+                    // night with this stop's reason. Only a reboot before that close is written
+                    // would see the night OPEN on disk (see `closeOnStop`).
+                    SyncWorker.enqueue(this, m.sessionHex)
+                    null
+                }
             }
             // We wait for the last burst: it is what turns "the watch died at 3 a.m." into "the
             // watch closed at 3 a.m. and sent everything".

@@ -382,17 +382,21 @@ does not exist, so neither does its verdict.
 
 Each night has its own state file, `nights/<hex>.json`, written atomically and durably (§2.8). It
 holds `{uuid, startWallMs, plannedStopWallMs, lastChunkIndex, modeFlags, nominalRateHz, zoneId,
-stopAtLocalMinutes, state}`. The night a resume takes up is the most recent `OPEN` one.
+stopAtLocalMinutes, state}`. The night a resume takes up is the most recent night, and only while it
+is `OPEN`.
 
 `BootReceiver` listens for `BOOT_COMPLETED` and `ACTION_MY_PACKAGE_REPLACED`. **Resume only if:**
 
 ```
-an OPEN night present
+the most recent night is OPEN
 && now < startWallMs + 14 h
 && now < plannedStopWallMs
-&& local time < stopAtLocalTime
 && !isCharging
 ```
+
+`plannedStopWallMs` already holds the cut-off as an absolute instant, computed at the start across
+midnight; a separate check on the local time of day finalised as CRASH a night started at 22:00 and
+rebooted at 23:30.
 
 Otherwise: do **not** resume, but **finalise** — move `/pendulum/session` to `CLOSED` with
 `stopReason = CRASH` and let `TransferWorker` push whatever is left. Testing only the 14-hour
@@ -466,14 +470,34 @@ Rules that hold the design together:
   pair, so an instance being destroyed cannot let go of the claim of the instance that resumed the
   same night after it. A claim replaces the previous one (there is one service), except from an
   instance already destroyed: `claimResume` reads `destroyed` under the lock and gives up.
-- **Only the most recent `OPEN` night can be resumed.** `beginNew` returns the other `OPEN` nights
-  and the service enqueues their crash close; the catch-up's `sweep` relaunches every `CLOSING`
-  night and every `OPEN` night left behind. A new night no longer overwrites a crashed one.
-- **Every transition re-reads the file under the lock and throws when the write does not reach
-  the disk** (`tmp` + `fsync` + `rename` + `fsync` of the directory). A read that fails with an
-  I/O error throws too; a file that reads but does not parse is set aside as `.unreadable`, never
+- **Only the most recent night can be resumed, and only while it is `OPEN`.** A night that a newer
+  one has followed is over, whatever its own file says: a crashed night whose close was still
+  waiting when the next night ended no longer becomes "the" night again. `beginNew` returns the
+  other `OPEN` nights, never the one that has a writer, and the service enqueues their crash close;
+  an instance destroyed during its start opens nothing (`beginNew` reads `destroyed` under the
+  lock, as `claimResume` does). The catch-up's `sweep` relaunches every `CLOSING` night and every
+  `OPEN` night that no live service writes and no resume will take up: a newer night exists, this
+  process stopped it, or it is the most recent and the resume conditions above refuse it now. A
+  new night no longer overwrites a crashed one.
+- **A stop never leaves a night to be resumed.** `closeOnStop` retries the move to `CLOSING`. When
+  the disk refuses every attempt, the stop's close is kept in memory and the writer let go, under
+  the lock, before the close is enqueued: in this process the night is no longer resumed nor taken
+  for alive, and the work closes it with the stop's own reason. A close that finds a live writer is
+  retried rather than consumed. What memory cannot carry is a reboot that comes before the close is
+  written: the file then still says `OPEN`.
+- **Every transition re-reads the file under the lock and throws when the file is not written or
+  not put in place** (`tmp` + `fsync` + `rename`, never a delete of the old file first). The `fsync`
+  of the directory that follows, and of `filesDir` when `nights/` is created, is **best effort**:
+  its failure is logged, not thrown. Opening a directory through `FileChannel` is not documented on
+  Android; thrown, a refusal there would fail every transition — no night could start or close —
+  for a guarantee that only matters on a power cut in the seconds after a write. A read that fails
+  with an I/O error throws too, except for a file removed between the listing and the read, which
+  is an absent night; a file that reads but does not parse is set aside as `.unreadable`, never
   deleted. A close whose `CLOSED` cannot be written answers `FAILED`, and WorkManager retries it
   with its backoff.
+- **A crashed night ends at its last write** in its directory (chunk or sidecar), read before the
+  seal, and not when the close runs: that can be hours later (battery, backoff), after the start of
+  the next night.
 - **The erasure decides each night under the lock**, from the file and the in-memory writer at
   that moment. A night with a live writer gets the tombstone file in its directory (the service is
   stopped and its later chunks discarded); every dated night gets `ERASED`.
@@ -482,13 +506,16 @@ Rules that hold the design together:
   landed is withdrawn. The window that leaves — the phone receiving the item before it is
   withdrawn — is closed on the phone: it refuses a session header whose night started before its
   own last erasure (`ErasureGuard`).
-- `CLOSED` and `ERASED` files are kept thirty days after their directory is gone, so that an
-  announcement still under way finds the tombstone, then removed by the catch-up.
+- `CLOSED` and `ERASED` files are kept until their directory is gone **and** thirty days have passed
+  since the night started, so that an announcement still under way finds the tombstone, then
+  removed by the catch-up.
 
 **Migration.** The first `SessionStore` built after the update moves `active_session.json` to an
 `OPEN` night and each `pending_crash_closes/<hex>.json` to a `CLOSING` one (a pending close wins
 over the marker of the same night), writing the new file before deleting the old one, so that a
-kill in between only repeats the step.
+kill in between only repeats the step. A pending close that cannot be parsed is moved to
+`nights/legacy-pending-<name>.unreadable`, so that the old directory can go and the migration does
+not run again at every start.
 
 ---
 

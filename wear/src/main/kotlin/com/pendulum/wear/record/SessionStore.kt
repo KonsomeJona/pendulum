@@ -9,6 +9,7 @@ import com.pendulum.wear.time.Durations
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -40,11 +41,15 @@ import java.util.UUID
  * at every update — a few kilobytes every minute, which is negligible next to the 300 B/s of the
  * signal.
  *
+ * @param readFile reads a state file. A parameter so that the tests can remove the file between
+ *   the check and the read, as the catch-up's sweep can.
  * @param syncDir makes a directory's entries durable after a rename or a delete. A parameter so
- *   that the tests can see it called; the default is [fsyncDir].
+ *   that the tests can see it called; the default is [fsyncDir]. Last, so that a test can pass it
+ *   as a trailing lambda.
  */
 class SessionStore(
     private val filesDir: File,
+    private val readFile: (File) -> String = { it.readText() },
     private val syncDir: (File) -> Unit = ::fsyncDir,
 ) {
 
@@ -67,7 +72,16 @@ class SessionStore(
             if (!f.exists()) return null
             // An I/O error is thrown, never taken for an absent night (revue lot 1d, constat
             // 3): a passing failure to read used to delete the file and lose the close it held.
-            val text = f.readText()
+            // A file removed between `exists()` and the read — the sweep retiring an old state,
+            // under the lock, while BootReceiver lists without it — is an absent night, nothing
+            // else (revue lot refonte, constat 6): thrown, it made `readMarker` answer "no night"
+            // and the night being recorded was not resumed after the reboot.
+            val text = try {
+                readFile(f)
+            } catch (e: FileNotFoundException) {
+                if (!f.exists()) return null
+                throw e
+            }
             return try {
                 recordFromJson(JSONObject(text))
             } catch (e: Exception) {
@@ -203,7 +217,14 @@ class SessionStore(
                     null
                 }
                 if (record == null) {
-                    setAside(f)
+                    // Out of the old directory, so that it can be removed: left inside, it kept
+                    // the directory alive and every construction of this class ran the migration
+                    // again, global lock and `fsync` included (revue lot refonte, constat 7).
+                    // Into `nights/`, where the listing skips anything not ending in `.json`.
+                    if (!nightsDir.isDirectory && !nightsDir.mkdirs()) throw IOException("could not create $nightsDir")
+                    if (!f.renameTo(File(nightsDir, "legacy-pending-${f.name}.unreadable"))) {
+                        throw IOException("could not set $f aside")
+                    }
                     return@forEach
                 }
                 nights.write(record)
@@ -274,7 +295,13 @@ class SessionStore(
      */
     private fun writeAtomically(target: File, content: String) {
         val dir = target.parentFile ?: throw IOException("no parent for $target")
-        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("could not create $dir")
+        if (!dir.isDirectory) {
+            if (!dir.mkdirs()) throw IOException("could not create $dir")
+            // The new directory's own entry, in its parent (revue lot refonte, constat 9): the
+            // first state written lands in a `nights/` that a power cut could otherwise take
+            // away with it.
+            dir.parentFile?.let(syncDir)
+        }
         val tmp = File(dir, target.name + ".tmp")
         FileOutputStream(tmp).use {
             it.write(content.toByteArray(Charsets.UTF_8))
@@ -282,12 +309,12 @@ class SessionStore(
             it.fd.sync()
         }
         if (!tmp.renameTo(target)) {
-            // Fallback: on a refused rename, an overwritten file is better than no file at all.
-            target.delete()
-            if (!tmp.renameTo(target)) {
-                tmp.delete()
-                throw IOException("could not put $target in place")
-            }
+            // No fallback that deletes the target first (revue lot refonte, constat 9): it left
+            // a moment with no state at all, which a kill would have made permanent. `rename`
+            // replaces the target atomically on Linux; when it refuses, the old state stays and
+            // the transition is reported as not made.
+            tmp.delete()
+            throw IOException("could not put $target in place")
         }
         syncDir(dir)
     }
@@ -315,8 +342,14 @@ class SessionStore(
 
 /**
  * `fsync` of a directory, which makes the creation, rename or deletion of its entries durable.
- * Linux lets a directory be opened read-only and forced; where it does not, the failure is logged
- * and the write stands — atomic, only not yet guaranteed against a power cut.
+ *
+ * **Its failure is logged, not thrown** (revue lot refonte, constat 9: the choice is stated here
+ * and in `docs/04-architecture.md` §2.8). Linux lets a directory be opened read-only and forced,
+ * but opening a directory through `FileChannel` is not something the Android API documents, and
+ * whether every ART version allows it has not been checked on a watch. Thrown, a refusal there
+ * would fail every transition — no night could start or close — for a guarantee that only
+ * matters on a power cut. Logged, the write stands: atomic (the `rename` is), and only not
+ * guaranteed to survive a power cut that follows within the next seconds.
  */
 internal fun fsyncDir(dir: File) {
     try {

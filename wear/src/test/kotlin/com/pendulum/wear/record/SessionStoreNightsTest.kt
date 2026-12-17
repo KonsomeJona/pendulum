@@ -55,7 +55,8 @@ class SessionStoreNightsTest {
         val store = SessionStore(filesDir)
         store.nights.write(NightRecord(night, NightState.OPEN))
         store.nights.write(NightRecord(night.copy(sessionHex = "bb", startWallMs = night.startWallMs + 86_400_000L), NightState.OPEN))
-        store.nights.write(NightRecord(night.copy(sessionHex = "cc", startWallMs = night.startWallMs + 2 * 86_400_000L), NightState.ERASED))
+        // Older than "bb": a newer night of any state would make "bb" a night left behind.
+        store.nights.write(NightRecord(night.copy(sessionHex = "cc", startWallMs = night.startWallMs + 43_200_000L), NightState.ERASED))
         File(filesDir, "nights/dd.json.tmp").writeText("{")
         File(filesDir, "nights/ee.json.unreadable").writeText("{")
 
@@ -108,9 +109,43 @@ class SessionStoreNightsTest {
         val store = SessionStore(filesDir) { synced += it.name }
 
         store.nights.write(NightRecord(night, NightState.OPEN))
-        assertThat(synced).containsExactly("nights")
+        // The first write creates `nights/`: its entry in `filesDir` is made durable too
+        // (revue lot refonte, constat 9).
+        assertThat(synced).containsExactly(filesDir.name, "nights")
+        store.nights.write(NightRecord(night, NightState.CLOSING, NightClose(1, 2L, StopReason.USER)))
         store.nights.remove(night.sessionHex)
-        assertThat(synced).containsExactly("nights", "nights")
+        assertThat(synced).containsExactly(filesDir.name, "nights", "nights", "nights")
+    }
+
+    @Test
+    @DisplayName("a state removed between the listing and the read is an absent night, not a failure that hides the night to resume (revue lot refonte, constat 6)")
+    fun `a state removed while it is read`() {
+        val writer = SessionStore(filesDir)
+        writer.nights.write(NightRecord(night.copy(sessionHex = "aa", startWallMs = night.startWallMs - 86_400_000L), NightState.CLOSED))
+        writer.nights.write(NightRecord(night, NightState.OPEN))
+        // The catch-up's sweep removes "aa" just after `exists()` said it was there.
+        val store = SessionStore(filesDir, readFile = { f ->
+            if (f.name == "aa.json") f.delete()
+            f.readText()
+        })
+
+        assertThat(store.nights.read("aa")).isNull()
+        writer.nights.write(NightRecord(night.copy(sessionHex = "aa", startWallMs = night.startWallMs - 86_400_000L), NightState.CLOSED))
+        assertThat(store.readMarker()).isEqualTo(night)
+    }
+
+    @Test
+    @DisplayName("an unreadable pending close is set aside out of the old directory, so the migration is not run again at every construction (revue lot refonte, constat 7)")
+    fun `migration is not replayed`() {
+        val pending = File(filesDir, "pending_crash_closes").apply { mkdirs() }
+        File(pending, "dd.json").writeText("{")
+        SessionStore(filesDir)
+
+        assertThat(pending).doesNotExist()
+        assertThat(File(filesDir, "nights/legacy-pending-dd.json.unreadable")).hasContent("{")
+        val synced = ArrayList<String>()
+        SessionStore(filesDir) { synced += it.name }
+        assertThat(synced).isEmpty()
     }
 
     @Test
@@ -146,7 +181,7 @@ class SessionStoreNightsTest {
         assertThat(store.readMarker()!!.sessionHex).isEqualTo("aa")
         assertThat(File(filesDir, "active_session.json")).doesNotExist()
         assertThat(File(pending, "bb.json")).doesNotExist()
-        assertThat(File(pending, "dd.json.unreadable")).exists()
+        assertThat(File(filesDir, "nights/legacy-pending-dd.json.unreadable")).exists()
         assertThat(store.nights.hexes()).containsExactlyInAnyOrder("aa", "bb", "cc")
     }
 

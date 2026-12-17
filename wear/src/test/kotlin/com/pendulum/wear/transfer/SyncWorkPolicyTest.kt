@@ -71,14 +71,20 @@ class SyncWorkPolicyTest {
     }
 
     @Test
-    @DisplayName("a close done, not needed, or left to a live writer ends the work (revue lot 1, constat 5)")
+    @DisplayName("a close done or not needed ends the work (revue lot 1, constat 5)")
     fun `the other outcomes end the work`() {
         for (o in listOf(
             SessionCustody.CrashClose.CLOSED,
             SessionCustody.CrashClose.NOTHING,
-            SessionCustody.CrashClose.WRITER_ALIVE,
         )) {
             assertThat(SyncWorker.finalizeResult(o).javaClass).`as`(o.name).isEqualTo(Result.success().javaClass)
         }
+    }
+
+    @Test
+    @DisplayName("a close that found a live writer is retried, not consumed: the writer may stop without closing (revue lot refonte, constat 2)")
+    fun `a live writer does not consume the close`() {
+        assertThat(SyncWorker.finalizeResult(SessionCustody.CrashClose.WRITER_ALIVE).javaClass)
+            .isEqualTo(Result.retry().javaClass)
     }
 }

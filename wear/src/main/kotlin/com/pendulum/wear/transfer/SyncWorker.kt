@@ -9,6 +9,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.pendulum.wear.record.BootReceiver
 import com.pendulum.wear.record.NightRecord
 import com.pendulum.wear.record.RecordingService
 import com.pendulum.wear.record.SessionCustody
@@ -38,14 +39,17 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         val bm = ctx.getSystemService(BatteryManager::class.java)
         val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
         val charging = bm?.isCharging ?: false
-        if (!charging && pct < 30) {
+        val store = SessionStore(ctx)
+        val finalizeHex = inputData.getString(KEY_FINALIZE_SESSION)
+
+        // The close is not held to the energy rule below (revue lot refonte, constat 2B): it is
+        // one small `putDataItem`, and while it waited for the battery a crashed night stayed
+        // OPEN on both sides, the phone's included.
+        if (finalizeHex == null && !charging && pct < 30) {
             // Retry rather than fail: the catch-up is never urgent, and it will take place on the
             // morning charger in any case.
             return@withContext Result.retry()
         }
-
-        val store = SessionStore(ctx)
-        val finalizeHex = inputData.getString(KEY_FINALIZE_SESSION)
 
         if (finalizeHex != null) {
             // The close runs under its own unique work (see `uniqueWork`); the catch-up itself is
@@ -67,10 +71,12 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         // good). Their own unique work is the only thing that retries them. KEEP: a close
         // already waiting or running is left as it is; a failed one waits out its backoff.
         try {
+            val now = System.currentTimeMillis()
             SessionCustody.sweep(
                 nights = store.nights,
                 dirExists = { store.sessionDir(it).exists() },
-                nowMs = System.currentTimeMillis(),
+                nowMs = now,
+                resumable = { BootReceiver.resumeAllowed(it, now, isCharging = charging) },
             ).forEach { enqueue(ctx, it) }
         } catch (e: Exception) {
             Log.w(TAG, "could not go over the night states", e)
@@ -175,9 +181,16 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
          * consumed the KEEP work, the session stayed OPEN on the phone and the marker on the
          * watch, the very loss the per-session work exists to prevent. The night is still OPEN
          * or CLOSING on disk, so the retry has everything it needs.
+         *
+         * A night found with a live writer is retried too (revue lot refonte, constat 2): the
+         * writer usually closes it itself, and the retry then finds it closed and ends; but a
+         * writer whose own close could not be written leaves it OPEN, and a work consumed here
+         * was the only thing that would ever have closed it.
          */
-        internal fun finalizeResult(outcome: SessionCustody.CrashClose): Result =
-            if (outcome == SessionCustody.CrashClose.FAILED) Result.retry() else Result.success()
+        internal fun finalizeResult(outcome: SessionCustody.CrashClose): Result = when (outcome) {
+            SessionCustody.CrashClose.FAILED, SessionCustody.CrashClose.WRITER_ALIVE -> Result.retry()
+            SessionCustody.CrashClose.CLOSED, SessionCustody.CrashClose.NOTHING -> Result.success()
+        }
 
         /** The unique work a request goes to, and what it does to the one already waiting. */
         internal fun uniqueWork(finalizeSessionHex: String?): Pair<String, ExistingWorkPolicy> =

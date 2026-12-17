@@ -4,6 +4,7 @@ import android.util.Log
 import com.pendulum.format.wire.StopReason
 import com.pendulum.wear.time.Durations
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -16,7 +17,7 @@ import java.util.concurrent.atomic.AtomicReference
  * ```
  *            beginNew                 beginClose (service) / closeCrashed (no writer)
  *   (none) ───────────▶ OPEN ─────────────────────────────────────────────▶ CLOSING
- *                        │  ▲ claimResume (no other writer, latest OPEN)        │ announceClose
+ *                        │  ▲ claimResume (latest night, not stopped)           │ announceClose
  *                        │  └──────────┘                                       ▼
  *                        │                                                    CLOSED
  *                        └────────── disown (any state, started before T) ──▶ ERASED
@@ -92,11 +93,20 @@ object SessionCustody {
         fun hexes(): List<String>
     }
 
-    /** The most recent `OPEN` night: the only one a resume may take up. Throws on an I/O error. */
+    /**
+     * The night a resume may take up: the most recent night **of any state**, when it is `OPEN`
+     * and has not been stopped by this process. Throws on an I/O error.
+     *
+     * Of any state, and not "the most recent `OPEN` one" (revue lot refonte, constat 2B): a night
+     * left `OPEN` by a crash, whose close was still waiting (battery threshold, backoff) when the
+     * next night ended, used to become the most recent `OPEN` night again, and a reboot or an
+     * update before its planned stop resumed it in the middle of the morning. A night that a newer
+     * one has followed is over, whatever its file says.
+     */
     fun latestOpen(nights: Nights): NightRecord? =
         nights.hexes().mapNotNull { nights.read(it) }
-            .filter { it.state == NightState.OPEN }
             .maxByOrNull { it.marker.startWallMs }
+            ?.takeIf { it.state == NightState.OPEN && !stops.containsKey(it.marker.sessionHex) }
 
     /**
      * A new night: its state written `OPEN` and its writer declared in one step.
@@ -105,10 +115,26 @@ object SessionCustody {
      * open by a service that died, and with one marker for all nights the new one used to
      * overwrite theirs: nothing would ever close them, and the phone kept them OPEN for good
      * (revue lot 1d, "une nouvelle nuit écrase le marqueur d'une nuit plantée").
+     *
+     * **Except the night that has a writer** (revue lot refonte, constat 1). An instance destroyed
+     * while its start waited (the read of the phone's settings, the lock) could come out of its
+     * wait after the next instance had opened its own night, hand that live night over to be
+     * closed as CRASH — its chunk sealed under the writer, a truncated total announced — and then
+     * take the writer from it. So [giveUp] is read here, under the lock, as `claimResume` reads
+     * it: a destroyed instance opens nothing (null). The writer's night is never in the list,
+     * whoever the writer is: a writer of another instance can only be one already destroyed and
+     * not yet released (two instances are never alive at once), and its night is closed by the
+     * catch-up once it has let go.
+     *
+     * @param giveUp true when the starting instance has been destroyed; `onDestroy` sets it
+     *   before the next instance can exist.
+     * @return the nights to close, or null when nothing was opened.
      */
-    fun beginNew(marker: SessionMarker, token: Any, nights: Nights): List<String> = locked {
+    fun beginNew(marker: SessionMarker, token: Any, nights: Nights, giveUp: () -> Boolean = { false }): List<String>? = locked {
+        if (giveUp()) return@locked null
+        val live = writerHex
         val others = nights.hexes()
-            .filter { it != marker.sessionHex }
+            .filter { it != marker.sessionHex && it != live }
             .filter { hex -> runCatching { nights.read(hex)?.state == NightState.OPEN }.getOrDefault(false) }
         nights.write(NightRecord(marker, NightState.OPEN))
         writer.set(Owner(marker.sessionHex, token))
@@ -179,7 +205,7 @@ object SessionCustody {
         giveUp: () -> Boolean = { false },
         adapt: (SessionMarker) -> SessionMarker,
     ): Resumed? = locked {
-        if (giveUp()) return@locked null
+        if (giveUp() || stops.containsKey(hex)) return@locked null
         val r = nights.read(hex)
         if (r == null || r.state != NightState.OPEN) return@locked null
         if (latestOpen(nights)?.marker?.sessionHex != hex) return@locked null
@@ -229,6 +255,63 @@ object SessionCustody {
         }
     }
 
+    /**
+     * Stops this process decided whose `CLOSING` could not be written: the night, and the close
+     * the service had decided. In memory, because the disk has just refused it; see [closeOnStop].
+     */
+    private val stops = ConcurrentHashMap<String, NightClose>()
+
+    sealed class StopClose {
+        /** The night is `CLOSING`: announce [record]. */
+        data class Closing(val record: NightRecord) : StopClose()
+
+        /** Erased, already closed, or no longer this instance's: nothing to announce. */
+        object NothingToAnnounce : StopClose()
+
+        /** The close never reached the disk: the caller enqueues it. */
+        object Unwritten : StopClose()
+    }
+
+    /**
+     * The service's stop (STOP, a stop condition, the erasure): [beginClose], retried.
+     *
+     * The stop must never leave a night that can be resumed (revue lot refonte, constat 2A).
+     * When `beginClose` threw, the service used to enqueue the close while it was **still the
+     * writer** — it only let go at `stopSelfClean`, after waiting up to 90 s for the last burst —
+     * so the work, run meanwhile, found the night alive and ended; the night stayed `OPEN`, the
+     * most recent one, never swept, and a reboot before its planned stop resumed a night the user
+     * had stopped.
+     *
+     * Now: [attempts] tries (a passing I/O error). When none reaches the disk, the close is kept
+     * in memory and the writer let go, under the lock, before the caller enqueues the close. From
+     * then on, in this process, the night is neither resumed ([claimResume], [latestOpen]) nor
+     * taken for alive, the catch-up's [sweep] hands it over, and [closeCrashed] closes it with the
+     * reason and total the stop decided, not CRASH. What memory cannot carry is a reboot: if the
+     * disk refuses every write until then, the file still says `OPEN`, and that file is all a
+     * reboot has to go on.
+     */
+    fun closeOnStop(hex: String, token: Any, nights: Nights, close: NightClose, attempts: Int = 3): StopClose {
+        var failure: Exception? = null
+        repeat(attempts) {
+            try {
+                val r = beginClose(hex, token, nights, close)
+                return if (r != null) StopClose.Closing(r) else StopClose.NothingToAnnounce
+            } catch (e: Exception) {
+                failure = e
+            }
+        }
+        Log.w(TAG, "the close of $hex could not be written down after $attempts attempts", failure)
+        locked {
+            if (isWriter(hex, token)) stops[hex] = close
+            Unit
+        }
+        detach(hex, token)
+        return StopClose.Unwritten
+    }
+
+    /** Tests only: the stops are process-wide, as the writer is. */
+    internal fun forgetStops() = stops.clear()
+
     enum class CrashClose {
         /** No state, or a state that is no longer to be announced (closed, erased). */
         NOTHING,
@@ -272,17 +355,21 @@ object SessionCustody {
                     NightState.CLOSING -> null
                     NightState.OPEN -> {
                         if (writerHex == hex) return@locked CrashClose.WRITER_ALIVE
+                        // The night ends at its last write on disk, read before the seal
+                        // rewrites the chunk (revue lot refonte, constat 8). The moment this work
+                        // runs can be hours later — the battery threshold, the backoff — and
+                        // used to give the night an end after the start of the next one.
+                        val start = r.marker.startWallMs
+                        val end = (lastWriteWallMs(dir) ?: start).coerceIn(start, maxOf(start, nowMs()))
                         // The chunk being written at the crash is sealed before the total is
                         // announced, and counted in it: `lastChunkIndex` only covers the chunks
                         // closed before the crash.
                         UnfinishedChunks.settle(dir)
                         val last = maxOf(r.marker.lastChunkIndex, ChunkStore.highestIndexOnDisk(dir))
-                        nights.write(
-                            r.copy(
-                                state = NightState.CLOSING,
-                                close = NightClose(last + 1, nowMs(), StopReason.CRASH),
-                            ),
-                        )
+                        // A stop whose own close could not be written says what it decided.
+                        val close = stops[hex] ?: NightClose(last + 1, end, StopReason.CRASH)
+                        nights.write(r.copy(state = NightState.CLOSING, close = close))
+                        stops.remove(hex)
                         null
                     }
                 }
@@ -293,6 +380,10 @@ object SessionCustody {
         }
         return decided ?: announceClose(hex, nights, put)
     }
+
+    /** The latest modification of a file of [dir], null when it holds none. */
+    private fun lastWriteWallMs(dir: File): Long? =
+        dir.listFiles { f -> f.isFile }?.maxOfOrNull { it.lastModified() }?.takeIf { it > 0 }
 
     /**
      * Announces a `CLOSING` night, then records it `CLOSED`. Idempotent: the header put is the
@@ -342,8 +433,13 @@ object SessionCustody {
      * The catch-up's pass over the night states, under the lock.
      *
      * @return the nights whose close must be (re)launched: every `CLOSING` one, and every `OPEN`
-     *   one that is neither the most recent nor written by a live service — a newer night has
-     *   started since, so nothing will ever resume it.
+     *   one that no live service writes and that no resume will take up — because a newer night
+     *   has started since, because this process stopped it ([closeOnStop]), or because it is the
+     *   most recent and [resumable] says the resume paths would refuse it now (revue lot
+     *   refonte, constat 2: the most recent `OPEN` night was never swept, so a stop whose close
+     *   could not be written left it `OPEN` for a reboot to resume).
+     * @param resumable the decision `BootReceiver` takes on the most recent night: not stale and
+     *   not on the charger.
      *
      * `CLOSED` and `ERASED` states older than [retentionMs] whose directory is gone are removed:
      * they are kept that long so that an announcement still under way finds the tombstone, and
@@ -354,6 +450,7 @@ object SessionCustody {
         dirExists: (String) -> Boolean,
         nowMs: Long,
         retentionMs: Long = Durations.ACTIVE.nightStateRetentionMs,
+        resumable: (SessionMarker) -> Boolean = { true },
     ): List<String> = locked {
         val records = nights.hexes().mapNotNull { hex ->
             try {
@@ -363,13 +460,16 @@ object SessionCustody {
                 null
             }
         }
-        val latest = records.filter { it.state == NightState.OPEN }.maxByOrNull { it.marker.startWallMs }
+        // The most recent night of any state, as `latestOpen` decides it.
+        val latest = records.maxByOrNull { it.marker.startWallMs }
         val toClose = ArrayList<String>()
         for (r in records) {
             val hex = r.marker.sessionHex
             when (r.state) {
                 NightState.CLOSING -> toClose += hex
-                NightState.OPEN -> if (r !== latest && writerHex != hex) toClose += hex
+                NightState.OPEN -> if (writerHex != hex) {
+                    if (r !== latest || stops.containsKey(hex) || !resumable(r.marker)) toClose += hex
+                }
                 NightState.CLOSED, NightState.ERASED ->
                     if (!dirExists(hex) && nowMs - r.marker.startWallMs > retentionMs) {
                         runCatching { nights.remove(hex) }
