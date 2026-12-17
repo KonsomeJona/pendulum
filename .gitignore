@@ -36,3 +36,11 @@ sessions/
 # Captures et APK de travail des revues d'interface (non versionnes).
 captures-ui/
 artefacts-test/
+
+# Public repository: no signing or publishing key is ever committed.
+*.jks
+*.p12
+keystore.properties
+fastlane/google-play-key.json
+*service-account*.json
+.env
