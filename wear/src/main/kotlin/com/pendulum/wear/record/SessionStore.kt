@@ -236,6 +236,14 @@ class SessionStore(
             if (!f.delete()) throw IOException("could not delete $f")
         }
         legacyPendingDir.listFiles()?.forEach { if (it.name.endsWith(".tmp")) it.delete() }
+        // Anything else left there — a pending close an earlier build of this branch set aside in
+        // place, `<hex>.json.unreadable` — goes out the same way (revue lot refonte-2, constat 8):
+        // the directory must end up empty, or the migration runs again at every construction.
+        legacyPendingDir.listFiles { f -> f.isFile }?.forEach { f ->
+            if (!nightsDir.isDirectory && !nightsDir.mkdirs()) throw IOException("could not create $nightsDir")
+            val name = "legacy-pending-${f.name}" + if (f.name.endsWith(".unreadable")) "" else ".unreadable"
+            if (!f.renameTo(File(nightsDir, name))) throw IOException("could not set $f aside")
+        }
         if (legacyPendingDir.list()?.isEmpty() != false) legacyPendingDir.delete()
 
         if (legacyMarker.exists()) {

@@ -525,7 +525,8 @@ Rules that hold the design together:
 **Migration.** The first `SessionStore` built after the update moves `active_session.json` to an
 `OPEN` night and each `pending_crash_closes/<hex>.json` to a `CLOSING` one (a pending close wins
 over the marker of the same night), writing the new file before deleting the old one, so that a
-kill in between only repeats the step. A pending close that cannot be parsed is moved to
+kill in between only repeats the step. A pending close that cannot be parsed, and any other file
+left in the old directory (one an earlier build set aside there), is moved to
 `nights/legacy-pending-<name>.unreadable`, so that the old directory can go and the migration does
 not run again at every start.
 
