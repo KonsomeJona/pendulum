@@ -498,9 +498,11 @@ Rules that hold the design together:
   is an absent night; a file that reads but does not parse is set aside as `.unreadable`, never
   deleted. A close whose `CLOSED` cannot be written answers `FAILED`, and WorkManager retries it
   with its backoff.
-- **A crashed night ends at its last write** in its directory (chunk or sidecar), read before the
-  seal, and not when the close runs: that can be hours later (battery, backoff), after the start of
-  the next night.
+- **A crashed night ends at its last block**, read in the chunks still on disk, or else at the
+  moment its writer closed its last chunk (kept in the night's state) once the chunks have been
+  acknowledged and deleted; never before the night's start, never after the start of the next
+  night. Not when the close runs, which can be hours later, and not at a file's modification
+  time, which the catch-up's seal changes.
 - **The erasure decides each night under the lock**, from the file and the in-memory writer at
   that moment. A night with a live writer gets the tombstone file in its directory (the service is
   stopped and its later chunks discarded); every dated night gets `ERASED`.

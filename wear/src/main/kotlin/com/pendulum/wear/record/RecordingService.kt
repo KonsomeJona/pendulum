@@ -702,8 +702,9 @@ class RecordingService : Service() {
     private fun onChunkClosed(idx: Int) {
         closedChunks++
         lastClosedIdx = idx
-        updateNight { it.copy(lastChunkIndex = idx) }
-        marker = marker?.copy(lastChunkIndex = idx)
+        val closedAt = System.currentTimeMillis()
+        updateNight { it.copy(lastChunkIndex = idx, lastWriteWallMs = closedAt) }
+        marker = marker?.copy(lastChunkIndex = idx, lastWriteWallMs = closedAt)
         writeSidecar(null, null)
         // One burst every three closed chunks, that is, a quarter of an hour. Going to one burst
         // per chunk would only multiply the cost by 1.7 — the fixed wake-up dominates the

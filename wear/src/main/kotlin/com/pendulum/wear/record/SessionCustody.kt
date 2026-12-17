@@ -1,6 +1,8 @@
 package com.pendulum.wear.record
 
 import android.util.Log
+import com.pendulum.format.ChunkHeader
+import com.pendulum.format.ChunkReader
 import com.pendulum.format.wire.StopReason
 import com.pendulum.wear.time.Durations
 import java.io.File
@@ -355,12 +357,12 @@ object SessionCustody {
                     NightState.CLOSING -> null
                     NightState.OPEN -> {
                         if (writerHex == hex) return@locked CrashClose.WRITER_ALIVE
-                        // The night ends at its last write on disk, read before the seal
-                        // rewrites the chunk (revue lot refonte, constat 8). The moment this work
-                        // runs can be hours later — the battery threshold, the backoff — and
-                        // used to give the night an end after the start of the next one.
-                        val start = r.marker.startWallMs
-                        val end = (lastWriteWallMs(dir) ?: start).coerceIn(start, maxOf(start, nowMs()))
+                        // The night ends at its last block (revue lot refonte, constat 8; revue lot
+                        // refonte-2, constat 4), not when this work runs — hours later, after the
+                        // start of the next night — and not at a file's modification time: the
+                        // catch-up's seal rewrites the chunk, and its acknowledgement can delete
+                        // it. See [crashEndWallMs].
+                        val end = crashEndWallMs(r.marker, dir, nights, nowMs())
                         // The chunk being written at the crash is sealed before the total is
                         // announced, and counted in it: `lastChunkIndex` only covers the chunks
                         // closed before the crash.
@@ -381,9 +383,53 @@ object SessionCustody {
         return decided ?: announceClose(hex, nights, put)
     }
 
-    /** The latest modification of a file of [dir], null when it holds none. */
-    private fun lastWriteWallMs(dir: File): Long? =
-        dir.listFiles { f -> f.isFile }?.maxOfOrNull { it.lastModified() }?.takeIf { it > 0 }
+    /**
+     * The end of a crashed night: its last block, read in the chunks still in [dir], or else the
+     * moment its writer closed its last chunk ([SessionMarker.lastWriteWallMs]) when the chunks
+     * have been acknowledged and deleted. Never before the night's start, never after the start of
+     * the next night, never after [nowMs]. The start when nothing says more.
+     */
+    private fun crashEndWallMs(m: SessionMarker, dir: File, nights: Nights, nowMs: Long): Long {
+        val start = m.startWallMs
+        val nextStart = nights.hexes()
+            .mapNotNull { runCatching { nights.read(it) }.getOrNull()?.marker?.startWallMs }
+            .filter { it > start }
+            .minOrNull()
+        val last = maxOf(lastBlockWallMs(dir) ?: 0L, m.lastWriteWallMs)
+        val upper = minOf(nowMs, nextStart ?: Long.MAX_VALUE)
+        return last.coerceIn(start, maxOf(start, upper))
+    }
+
+    /**
+     * The wall clock of the last sample of the highest chunk in [dir] that holds a block: the
+     * chunk's `startWallMs` dates its first sample, and the block timestamps are on the same
+     * sensor clock as that sample. Chunks are read from the highest index down, and the first one
+     * that yields a block ends the search. Null when no chunk holds one.
+     */
+    private fun lastBlockWallMs(dir: File): Long? {
+        val files = dir.listFiles { f -> f.name.endsWith(".pendulum") }
+            ?.sortedByDescending { it.name }
+            ?: return null
+        for (f in files) {
+            val wall = try {
+                var header: ChunkHeader? = null
+                var lastNs: Long? = null
+                f.inputStream().buffered().use { input ->
+                    ChunkReader.forEachBlock(input, onHeader = { header = it }) { b ->
+                        lastNs = maxOf(lastNs ?: b.tLastNs, b.tLastNs)
+                    }
+                }
+                val h = header
+                val ns = lastNs
+                if (h == null || ns == null) null else h.startWallMs + (ns - h.firstEventTimestampNs) / 1_000_000L
+            } catch (e: Exception) {
+                Log.w(TAG, "could not read the last block of ${f.name}", e)
+                null
+            }
+            if (wall != null) return wall
+        }
+        return null
+    }
 
     /**
      * Announces a `CLOSING` night, then records it `CLOSED`. Idempotent: the header put is the

@@ -310,21 +310,9 @@ class SessionCustodyTest {
             "aa", dir, nights, put = { announcedEnd += it.close!!.endWallMs }, nowMs = { clock },
         )
         assertThat(retry).isEqualTo(SessionCustody.CrashClose.CLOSED)
-        // No file in the directory: the end falls back on the start (revue lot refonte, constat 8).
+        // No chunk in the directory and no chunk closed: the end falls back on the start (revue lot
+        // refonte, constat 8). The other cases are in `CrashEndTest`.
         assertThat(announcedEnd).containsExactly(1_000L)
-    }
-
-    @Test
-    @DisplayName("the end of a crashed night is its last write on disk, not the moment the work ran (revue lot refonte, constat 8)")
-    fun `crash end is the last write`() {
-        nights.open(crashed)
-        chunkBeingWritten(dir, idx = 2).setLastModified(7_000L)
-        File(dir, "sidecar.json").apply { writeText("{}") }.setLastModified(8_000L)
-
-        // The close runs hours later (battery threshold, backoff): the night must not end then.
-        SessionCustody.closeCrashed("aa", dir, nights, put = record, nowMs = { 50_000L })
-
-        assertThat(nights.map["aa"]!!.close!!.endWallMs).isEqualTo(8_000L)
     }
 
     @Test

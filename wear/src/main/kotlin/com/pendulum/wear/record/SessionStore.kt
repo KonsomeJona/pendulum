@@ -158,6 +158,7 @@ class SessionStore(
         .put("nominalRateHz", m.nominalRateHz)
         .put("zoneId", m.zoneId)
         .put("stopAtLocalMinutes", m.stopAtLocalMinutes)
+        .put("lastWriteWallMs", m.lastWriteWallMs)
 
     private fun markerFromJson(o: JSONObject) = SessionMarker(
         sessionHex = o.getString("sessionHex"),
@@ -168,6 +169,9 @@ class SessionStore(
         nominalRateHz = o.getInt("nominalRateHz"),
         zoneId = o.getString("zoneId"),
         stopAtLocalMinutes = o.getInt("stopAtLocalMinutes"),
+        // Absent from a state written before it existed: unknown, and the crash close then
+        // reads the end from the chunks alone.
+        lastWriteWallMs = o.optLong("lastWriteWallMs", 0L),
     )
 
     // --- migration from the single marker ---
@@ -398,6 +402,13 @@ data class SessionMarker(
     val nominalRateHz: Int,
     val zoneId: String,
     val stopAtLocalMinutes: Int,
+    /**
+     * The wall clock when the writer closed its last chunk, 0 when it has closed none. What a
+     * crash close falls back on for the night's end once the chunks are gone: acknowledged and
+     * deleted, the directory released (revue lot refonte-2, constat 4). Written with
+     * [lastChunkIndex], in the same state write.
+     */
+    val lastWriteWallMs: Long = 0L,
 ) {
 
     /**
