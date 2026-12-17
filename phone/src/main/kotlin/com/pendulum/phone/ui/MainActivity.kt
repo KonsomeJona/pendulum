@@ -86,8 +86,20 @@ class MainActivity : ComponentActivity() {
 
     private val prefs by lazy { PendulumPreferences(applicationContext) }
 
+    /**
+     * Whether the night address that started this activity has been acted on or ignored.
+     *
+     * `consumeNightLink` strips the address from this instance's intent, but after a rotation or an
+     * unfold the system recreates the activity with the **original** intent. During the onboarding
+     * that replays the address into the `NavHost` composed when the onboarding ends, which jumps to
+     * a night nobody asked for. The state is therefore saved and applied again on recreation.
+     */
+    var nightLinkConsumed = false
+        private set
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState?.getBoolean(NIGHT_LINK_CONSUMED) == true) consumeNightLink()
         setContent {
             // The theme chosen in the settings, applied at the root.
             //
@@ -105,6 +117,18 @@ class MainActivity : ComponentActivity() {
             PendulumTheme(mode = themeMode(token)) {
                 PendulumPortal()
             }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(NIGHT_LINK_CONSUMED, nightLinkConsumed)
+    }
+
+    fun consumeNightLink() {
+        nightLinkConsumed = true
+        if (NightLink.sessionOf(intent?.data?.toString()) != null) {
+            intent = android.content.Intent(intent).setData(null)
         }
     }
 
@@ -128,15 +152,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/**
- * Takes a night address out of the activity's intent once it has been acted on or deliberately
- * ignored, so that a later read of `intent` (a `NavHost` composed afterwards) does not replay it.
- */
-private fun ComponentActivity.consumeNightLink() {
-    if (NightLink.sessionOf(intent?.data?.toString()) != null) {
-        intent = android.content.Intent(intent).setData(null)
-    }
-}
+private const val NIGHT_LINK_CONSUMED = "night_link_consumed"
 
 /**
  * The portal: the onboarding, or the application.
@@ -171,7 +187,7 @@ fun PendulumPortal() {
     // activity is not followed. Without this it would stay in the activity's intent, and the
     // NavHost composed when the onboarding ends would read it and jump to a night the user never
     // asked for.
-    val host = LocalContext.current as? ComponentActivity
+    val host = LocalContext.current as? MainActivity
     LaunchedEffect(host) { host?.consumeNightLink() }
 
     val watch by vm.watch.collectAsStateWithLifecycle()
@@ -353,7 +369,7 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
     // the intent carries `FLAG_ACTIVITY_NEW_TASK`, which a notification's usually does, and the
     // screen the user was on would be lost. It also acts only on a night address
     // ([NightLink.sessionOf]): the activity is exported, so other intents can reach this listener.
-    val activity = LocalContext.current as? ComponentActivity
+    val activity = LocalContext.current as? MainActivity
     DisposableEffect(activity, nav) {
         val listener = androidx.core.util.Consumer<android.content.Intent> { intent ->
             NightLink.sessionOf(intent.data?.toString())?.let { hex ->

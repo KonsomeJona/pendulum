@@ -6,10 +6,14 @@ package com.pendulum.phone.notify
  *
  * `MainActivity` is **exported** — it is the launcher activity — so the notification's explicit
  * intent does not keep this address private: any application can send the activity an intent with
- * the same data. What bounds it is here: a navigation happens only for an address of exactly this
- * shape, with a hexadecimal session identifier in it. Whatever else arrives in `intent.data` is
- * left alone. The screen it reaches still keeps the result masked until the user asks for it
- * (guard rail 2), so following the address reveals nothing.
+ * the same data. What bounds it here is the intent that arrives while the activity exists
+ * (`onNewIntent`): a navigation happens only for an address of exactly this shape, with a
+ * hexadecimal session identifier in it, and whatever else arrives in `intent.data` is left alone.
+ *
+ * It does **not** bound the intent that starts the activity: that one is read by the `navDeepLink`
+ * of the night destination, whose pattern accepts any value after the prefix. The screen it reaches
+ * loads a night by that key and shows nothing for a key that names no night, and keeps the result
+ * masked until the user asks for it (guard rail 2), so following the address reveals nothing.
  */
 object NightLink {
 

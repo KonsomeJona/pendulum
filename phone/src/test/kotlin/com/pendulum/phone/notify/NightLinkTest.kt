@@ -51,6 +51,18 @@ class NightLinkTest {
         assertThat(source).contains(".setAutoCancel(true)")
     }
 
+    @Test
+    fun `a night link consumed during the onboarding stays consumed after a recreation`() {
+        // `intent = Intent(intent).setData(null)` changes the instance only: after a rotation or
+        // an unfold the system hands the original intent back. The consumed state therefore has
+        // to go through the saved instance state. `Bundle` cannot be built on the JVM here, so
+        // this reads the source: the save, its restore and the key shared by both.
+        val source = sourceOf("../ui/MainActivity.kt")
+        assertThat(source).contains("override fun onSaveInstanceState")
+        assertThat(source).contains("putBoolean(NIGHT_LINK_CONSUMED")
+        assertThat(source).contains("getBoolean(NIGHT_LINK_CONSUMED")
+    }
+
     private fun sourceOf(name: String): String {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
         while (dir != null) {
