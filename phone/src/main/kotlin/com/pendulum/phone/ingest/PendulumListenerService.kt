@@ -8,6 +8,7 @@ import com.pendulum.format.wire.LivePreview
 import com.pendulum.format.wire.SessionHeader
 import com.pendulum.format.wire.SessionState
 import com.pendulum.format.wire.WirePaths
+import com.pendulum.phone.data.PendulumPreferences
 import com.pendulum.phone.db.ChunkEntity
 import com.pendulum.phone.db.NightSessionEntity
 import com.pendulum.phone.db.PendulumDatabase
@@ -229,6 +230,7 @@ class PendulumListenerService : WearableListenerService() {
                 stopReason = h.stopReason,
                 endedAtMs = h.endWallMs ?: h.startWallMs,
                 nowMs = System.currentTimeMillis(),
+                erasedAtMs = PendulumPreferences(applicationContext).lastErasedAtMs(),
             )?.let { notice ->
                 // `runCatching`: a notification that cannot be posted must not abort the item
                 // whose row and analysis chain are already in place.

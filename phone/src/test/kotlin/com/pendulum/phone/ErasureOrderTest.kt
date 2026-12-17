@@ -39,12 +39,14 @@ class ErasureOrderTest {
 
         ErasureOrder.execute(
             cancelWork = { steps += "work" },
+            cancelNotifications = { steps += "notifications" },
+            markErased = { steps += "mark" },
             disownWatch = { steps += "watch"; true },
             deleteFiles = { steps += "files" },
             eraseDatabase = { steps += "database" },
         )
 
-        assertThat(steps).containsExactly("work", "watch", "files", "database")
+        assertThat(steps).containsExactly("work", "notifications", "mark", "watch", "files", "database")
     }
 
     @Test
@@ -56,12 +58,36 @@ class ErasureOrderTest {
 
         val told = ErasureOrder.execute(
             cancelWork = { steps += "work" },
+            cancelNotifications = { steps += "notifications" },
+            markErased = { steps += "mark" },
             disownWatch = { steps += "watch"; false },
             deleteFiles = { steps += "files" },
             eraseDatabase = { steps += "database" },
         )
 
         assertThat(told).`as`("the caller must know the watch was not told").isFalse()
-        assertThat(steps).containsExactly("work", "watch", "files", "database")
+        assertThat(steps).containsExactly("work", "notifications", "mark", "watch", "files", "database")
+    }
+
+    @Test
+    fun `the morning notification is withdrawn and the erasure is dated before any data goes`() {
+        // Withdrawn: a notice already in the shade would open a night that no longer exists.
+        // Dated: the watch may re-put a closure item it still holds, which recreates the row, and
+        // the "already announced" memory is that row; `MorningNotice.decide` needs the date to
+        // keep a night that was erased from being announced a second time. Both happen while the
+        // phone still holds the data, like the watch step: a sequence cut after them is harmless.
+        val steps = mutableListOf<String>()
+
+        ErasureOrder.execute(
+            cancelWork = { steps += "work" },
+            cancelNotifications = { steps += "notifications" },
+            markErased = { steps += "mark" },
+            disownWatch = { steps += "watch"; true },
+            deleteFiles = { steps += "files" },
+            eraseDatabase = { steps += "database" },
+        )
+
+        assertThat(steps.indexOf("notifications")).isLessThan(steps.indexOf("files"))
+        assertThat(steps.indexOf("mark")).isLessThan(steps.indexOf("files"))
     }
 }

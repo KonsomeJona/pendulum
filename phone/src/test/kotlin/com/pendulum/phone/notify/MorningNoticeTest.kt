@@ -71,4 +71,31 @@ class MorningNoticeTest {
             MorningNotice.decide(null, SessionState.CLOSED, StopReason.USER, end, end + day),
         ).isEqualTo(MorningNotice.CLOSED)
     }
+
+    @Test
+    fun `a night that ended before the erasure is not announced again`() {
+        // "Erase everything" deletes the row, which is the memory of "already announced". The
+        // watch may still hold the closure item and re-put it; the row comes back with no stored
+        // state, and the night would be announced as news a second time.
+        assertThat(
+            MorningNotice.decide(
+                null, SessionState.CLOSED, StopReason.USER, end, end + 5 * minute,
+                erasedAtMs = end + minute,
+            ),
+        ).isNull()
+        // The night that ends after the erasure is a new one.
+        assertThat(
+            MorningNotice.decide(
+                null, SessionState.CLOSED, StopReason.USER, end, end + 5 * minute,
+                erasedAtMs = end - minute,
+            ),
+        ).isEqualTo(MorningNotice.CLOSED)
+        // Never erased: unchanged.
+        assertThat(
+            MorningNotice.decide(
+                null, SessionState.CLOSED, StopReason.USER, end, end + 5 * minute,
+                erasedAtMs = null,
+            ),
+        ).isEqualTo(MorningNotice.CLOSED)
+    }
 }

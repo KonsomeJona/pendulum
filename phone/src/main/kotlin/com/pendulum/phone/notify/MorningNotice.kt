@@ -50,6 +50,10 @@ enum class MorningNotice {
          * @param endedAtMs the end of the night on the watch's clock, or its start when the item
          *   carries no end.
          * @param nowMs the phone's clock.
+         * @param erasedAtMs when the user last chose "erase everything", `null` if never. That
+         *   erasure deletes the row this function reads [storedState] from, so a closure item the
+         *   watch still holds would come back as a night with no stored state and be announced a
+         *   second time. A night that ended before the erasure is one the user has deleted.
          * @return the notification to post, or `null` for none.
          */
         fun decide(
@@ -58,8 +62,10 @@ enum class MorningNotice {
             stopReason: StopReason?,
             endedAtMs: Long,
             nowMs: Long,
+            erasedAtMs: Long? = null,
         ): MorningNotice? {
             if (itemState != SessionState.CLOSED) return null
+            if (erasedAtMs != null && endedAtMs <= erasedAtMs) return null
             if (storedState == SessionState.CLOSED.name) return null
             if (nowMs - endedAtMs > MAX_AGE_MS) return null
             return if (stopReason == StopReason.CRASH) CRASH else CLOSED
