@@ -356,12 +356,12 @@ class SessionStore(
  * `fsync` of a directory, which makes the creation, rename or deletion of its entries durable.
  *
  * **Its failure is logged, not thrown** (revue lot refonte, constat 9: the choice is stated here
- * and in `docs/04-architecture.md` §2.8). Linux lets a directory be opened read-only and forced,
- * but opening a directory through `FileChannel` is not something the Android API documents, and
- * whether every ART version allows it has not been checked on a watch. Thrown, a refusal there
- * would fail every transition — no night could start or close — for a guarantee that only
- * matters on a power cut. Logged, the write stands: atomic (the `rename` is), and only not
- * guaranteed to survive a power cut that follows within the next seconds.
+ * and in `docs/04-architecture.md` §2.8). Linux lets a directory be opened read-only and forced;
+ * opening a directory through `FileChannel` is not part of the documented Android API, so a
+ * runtime may refuse it. Thrown, a refusal there would fail every transition — no night could
+ * start or close — for a guarantee that only matters on a power cut. Logged, the write stands:
+ * atomic (the `rename` is), and only not guaranteed to survive a power cut that follows within the
+ * next seconds.
  */
 internal fun fsyncDir(dir: File) {
     try {
