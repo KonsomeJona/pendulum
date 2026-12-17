@@ -408,7 +408,12 @@ class RecordingService : Service() {
             if (resume) {
                 SessionCustody.detach(current.sessionHex, token)
             } else {
-                SessionCustody.abandonNew(current.sessionHex, token, sessionStore.nights)
+                SessionCustody.abandonNew(
+                    current.sessionHex,
+                    token,
+                    sessionStore.nights,
+                    sessionStore.sessionDir(current.sessionHex),
+                )
             }
             return
         }

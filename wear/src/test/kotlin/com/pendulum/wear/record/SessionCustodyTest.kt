@@ -288,7 +288,7 @@ class SessionCustodyTest {
         // A is destroyed during its start; B reads "bb" as the night to resume and claims it.
         assertThat(resume("bb", instanceB)).isNotNull
 
-        SessionCustody.abandonNew("bb", instanceA, nights)
+        SessionCustody.abandonNew("bb", instanceA, nights, File(dir, "bb"))
 
         assertThat(nights.state("bb")).isEqualTo(NightState.OPEN)
         assertThat(SessionCustody.isWriter("bb", instanceB)).isTrue()
@@ -321,7 +321,7 @@ class SessionCustodyTest {
         val fresh = crashed.copy(sessionHex = "bb", lastChunkIndex = -1)
         SessionCustody.beginNew(fresh, instanceA, nights)
 
-        SessionCustody.abandonNew("bb", instanceA, nights)
+        SessionCustody.abandonNew("bb", instanceA, nights, File(dir, "bb"))
 
         assertThat(nights.map).doesNotContainKey("bb")
         assertThat(SessionCustody.writerHex).isNull()
@@ -332,7 +332,7 @@ class SessionCustodyTest {
     fun `abandon leaves another marker alone`() {
         nights.open(crashed)
 
-        SessionCustody.abandonNew("bb", instanceA, nights)
+        SessionCustody.abandonNew("bb", instanceA, nights, File(dir, "bb"))
 
         assertThat(nights.map["aa"]).isEqualTo(NightRecord(crashed, NightState.OPEN))
     }

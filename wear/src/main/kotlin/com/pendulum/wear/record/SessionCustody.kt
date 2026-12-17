@@ -163,13 +163,22 @@ object SessionCustody {
      * A new night abandoned before it opened anything (revue lot 1c, constat 4): `onDestroy` came
      * in during its start. Its state names a night the phone has never seen; left there, the next
      * boot resumed a recording the user never got, or announced a night of zero chunks as CRASH.
-     * Removed under the lock, and only while this instance is still its writer: another instance
-     * that resumed it in between keeps it (revue lot 1d, constat 1, variant).
+     * Removed under the lock, while it is still `OPEN`:
+     *  - when this instance is still its writer;
+     *  - or when the writer is now another night and [dir] holds no chunk (revue lot refonte-2,
+     *    constat 9): the next instance opened its own night before this one got here, and the
+     *    catch-up would otherwise close this one CRASH with zero chunks, a CLOSED header for a
+     *    night the phone never saw open. Nothing announced it: this instance gives up before the
+     *    sensor starts and before the OPEN header is put.
+     * A night another instance resumed in between is its writer, and is kept (revue lot 1d,
+     * constat 1, variant).
      */
-    fun abandonNew(hex: String, token: Any, nights: Nights) {
+    fun abandonNew(hex: String, token: Any, nights: Nights, dir: File) {
         try {
             locked {
-                if (isWriter(hex, token) && nights.read(hex)?.state == NightState.OPEN) nights.remove(hex)
+                if (nights.read(hex)?.state != NightState.OPEN) return@locked
+                val mine = isWriter(hex, token)
+                if (mine || (writerHex != hex && ChunkStore.highestIndexOnDisk(dir) < 0)) nights.remove(hex)
             }
         } catch (e: Exception) {
             // Left OPEN: the next resume or crash close takes it.
