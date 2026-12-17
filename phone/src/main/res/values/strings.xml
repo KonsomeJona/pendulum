@@ -270,12 +270,18 @@
       The refusal wording names what is lost and stops there. Refusing is legitimate — the
       reminder is a comfort, the measurement does not depend on it — and a step that scolded the
       user for a choice it declares acceptable would be arguing with itself.
+
+      What is lost is only the evening notification, because it is the only one that exists:
+      `Notifications.eveningContextRequest`, posted when the watch asks for the form and cannot open
+      it itself. Until 2026-12-17 these three strings promised one notification per night on waking,
+      which nothing posts (`waking_notification` has no caller). Do not promise it again before
+      something posts it.
     -->
     <string name="onboarding_notif_allowed">Notifications allowed</string>
-    <string name="onboarding_notif_granted">Allowed. One notification per night, on waking.</string>
-    <string name="onboarding_notif_denied">Refused. Nothing will remind you to start the recording in the evening, and nothing will tell you when the analysis is ready. The measurement itself is unaffected, and this can be changed at any time in the system settings.</string>
+    <string name="onboarding_notif_granted">Allowed. Pendulum posts at most one notification, in the evening, when the watch asks for the evening form.</string>
+    <string name="onboarding_notif_denied">Refused. If the watch asks for the evening form and cannot open it on this phone by itself, nothing will tell you so. The measurement itself is unaffected, and this can be changed at any time in the system settings.</string>
 
-        <string name="onboarding_notif_reason">One notification per night, on waking, when the analysis is ready. No others.</string>
+        <string name="onboarding_notif_reason">Pendulum posts one kind of notification: in the evening, when the watch asks for the evening form and cannot open it on this phone by itself. Nothing is posted in the morning: open Pendulum to see that your night arrived.</string>
     <!--
       **No caller**: step 4 of onboarding took this content over, by showing it.
 

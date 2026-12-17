@@ -100,8 +100,8 @@ cannot be flicked past. No "Skip".
    seven days, with how many nights each covers and whether it provides stages or only a duration.
 5. **Notifications and measurement conditions.** The notification permission, and what it buys: the
    phone posts one notification, in the evening, when the watch asks for the form to be opened
-   (§2.2). The step's own copy promises one at waking instead, and nothing posts that one — see
-   §2.3. Then the conditions to keep identical from night to night (same strap at the same hole,
+   (§2.2), and nothing at waking. Until 2026-12-17 the step's own copy promised one at waking
+   instead, which nothing posts — see §2.3. Then the conditions to keep identical from night to night (same strap at the same hole,
    same leg, same position above the malleolus, same mattress), and a field recording the strap
    hole, which is replayed every evening.
 
@@ -195,8 +195,9 @@ watch asking for the form (§2.2). The rule for anything that might one day be p
 holds, and it is the reason to be careful about adding one: the result is masked at waking and its
 unveiling is written to the technical log (guard rail 2), so a notification carrying the figure would
 be an unveiling with no trace, that is, the guard rail circumvented by a side channel. A notification
-announcing only that a night has been analysed would pass that test, and the onboarding step and an
-unused string (`waking_notification`) both describe it — but nothing posts it, and a promised
+announcing only that a night has been analysed would pass that test, and an unused string
+(`waking_notification`) describes it — the onboarding step did too until 2026-12-17 — but nothing
+posts it, and a promised
 notification that never comes teaches the user not to open the app at all, which is also the gesture
 that triggers the opportunistic Health Connect read.
 
