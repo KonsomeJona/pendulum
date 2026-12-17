@@ -97,7 +97,7 @@ and gives a ranked recommendation.
 5. In the morning, put the watch on its charger. Transfer happens on its own. The recording also
    stops by itself on waking, after ten hours, or at the stop time once it has run for more than an
    hour: 10:00 local time by default, adjustable between 05:00 and 12:00 in the phone's Settings,
-   from the next night.
+   from the next night the watch starts after receiving it.
 
 **Where exactly to put it**, because a few centimetres change what the sensor can see:
 

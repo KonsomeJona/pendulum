@@ -1577,11 +1577,12 @@
 
     <!--
       The stop time, adjustable since December 2026. The note says the two things a
-      user would otherwise find out the hard way: it is the next night that changes, not the one
-      being recorded, and the ten-hour limit still applies.
+      user would otherwise find out the hard way: it is the next night the watch starts once it
+      has the new time that changes, not the one being recorded (a watch out of range keeps the
+      last time it received), and the ten-hour limit still applies.
     -->
     <string name="settings_stop_time">Stop time</string>
-    <string name="settings_stop_time_note">10:00 by default, between 05:00 and 12:00. Applies from the next night; a recording still stops after 10 hours.</string>
+    <string name="settings_stop_time_note">10:00 by default, between 05:00 and 12:00. Applies from the next night the watch starts after receiving it; a recording still stops after 10 hours.</string>
     <string name="settings_stop_time_earlier">Stop 15 minutes earlier</string>
     <string name="settings_stop_time_later">Stop 15 minutes later</string>
     <!-- **No caller**: manual synchronisation has no button in the settings. -->

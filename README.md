@@ -145,7 +145,8 @@ One static screen, no animation, and no result of any kind. Three things routine
   charger therefore ends it about a minute later.
 - **The recording stops at 10:00 in the morning by default**, local time, once it has run for more
   than an hour. The time can be set between 05:00 and 12:00, by quarters of an hour, in the phone's
-  Settings ("Stop time"); it applies from the next night. Whatever the time, a recording stops after
+  Settings ("Stop time"); it applies from the next night the watch starts after receiving it (out of
+  range, the watch keeps the last time it received). Whatever the time, a recording stops after
   ten hours, so a night that starts late — after a night shift, for instance — can still be cut
   short.
 
