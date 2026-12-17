@@ -179,12 +179,20 @@ class RecordingService : Service() {
         // chunk sealed by a crash close, and a start finishing afterwards would set `isRunning`
         // and the writer again, for good. The recording thread runs `releaseOnDestroy` after
         // whatever it is doing, and after the sensor has stopped.
-        if (!stopping) handler.post(::releaseOnDestroy)
+        //
+        // Posted whatever `stopping` says (revue lot 1c, constat 3): a STOP sets it, and a START
+        // that comes in before this `onDestroy` starts a night on this instance. Skipped, nothing
+        // cleared `isRunning` again before the process died, and the night stayed OPEN with the
+        // wake lock held. After a completed `finalizeSession` it finds nothing left to do: every
+        // step is idempotent.
+        handler.post(::releaseOnDestroy)
         recordThread.quitSafely()
         syncExecutor.shutdown()
         super.onDestroy()
     }
 
+    /** Idempotent: a stopped source, an unregistered listener, a closed store and a released
+     *  wake lock are all left as they are. */
     private fun releaseOnDestroy() {
         source?.stop()
         source = null
