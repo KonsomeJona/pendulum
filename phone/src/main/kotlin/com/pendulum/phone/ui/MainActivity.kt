@@ -41,6 +41,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navDeepLink
+import androidx.compose.runtime.DisposableEffect
+import com.pendulum.phone.notify.Notifications
 import com.pendulum.phone.R
 import com.pendulum.phone.data.WatchPairing
 import com.pendulum.phone.export.P1GateExporter
@@ -323,6 +326,17 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
     val entry by nav.currentBackStackEntryAsState()
     val currentRoute = entry?.destination?.route
 
+    // `singleTask`: a notification tapped while the activity exists arrives through `onNewIntent`,
+    // which `NavHost` does not read — it only reads the intent that created the activity. Without
+    // this listener, the morning notification would open the application on whatever screen was
+    // last shown instead of the night.
+    val activity = LocalContext.current as? ComponentActivity
+    DisposableEffect(activity, nav) {
+        val listener = androidx.core.util.Consumer<android.content.Intent> { nav.handleDeepLink(it) }
+        activity?.addOnNewIntentListener(listener)
+        onDispose { activity?.removeOnNewIntentListener(listener) }
+    }
+
     Scaffold(
         bottomBar = {
             // The bar disappears on stacked destinations: a task under way does not offer to leave
@@ -591,7 +605,16 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                     }
                 }
             }
-            composable("night/{hex}") { entry ->
+            // The deep link is the morning notification's way in (`Notifications.nightReceived`).
+            // Its intent is explicit, so no intent filter in the manifest exposes this address.
+            // The screen keeps the result masked until "reveal": arriving from a notification
+            // changes nothing to guard rail 2.
+            composable(
+                "night/{hex}",
+                deepLinks = listOf(
+                    navDeepLink { uriPattern = "${Notifications.NIGHT_LINK_PREFIX}{hex}" },
+                ),
+            ) { entry ->
                 val hex = entry.arguments?.getString("hex").orEmpty()
                 val vm: NightDetailViewModel = viewModel()
                 val detail by vm.detail.collectAsStateWithLifecycle()

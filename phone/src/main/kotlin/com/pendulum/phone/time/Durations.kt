@@ -83,6 +83,12 @@ class Durations(divisor: Long) {
     val maxNightAgeMs: Long = TimeScale.ms(TimeUnit.HOURS.toMillis(14), divisor)
 
     /**
+     * `MorningNotice`: beyond this delay after the end of a night, its closure item is no longer
+     * news — what a reinstalled phone receives again — and no morning notification is posted.
+     */
+    val morningNoticeMaxAgeMs: Long = TimeScale.ms(TimeUnit.HOURS.toMillis(24), divisor)
+
+    /**
      * How long the feedback of the "start on the watch" button stays under the button.
      *
      * Six seconds and not two: the failure sentence is long — it names the fallback gesture,

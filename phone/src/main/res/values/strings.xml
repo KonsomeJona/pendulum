@@ -282,17 +282,18 @@
       reminder is a comfort, the measurement does not depend on it — and a step that scolded the
       user for a choice it declares acceptable would be arguing with itself.
 
-      What is lost is only the evening notification, because it is the only one that exists:
+      What is lost are the two notifications that exist, and only those:
       `Notifications.eveningContextRequest`, posted when the watch asks for the form and cannot open
-      it itself. Until 2026-12-17 these three strings promised one notification per night on waking,
-      which nothing posts (`waking_notification` has no caller). Do not promise it again before
-      something posts it.
+      it itself, and `Notifications.nightReceived`, posted once per night when the watch's closure
+      reaches the phone. Until 2026-12-17 these strings promised a morning notification that
+      nothing posted; on 2026-12-17 they were brought back to the evening one alone; the morning one
+      exists since 2026-12-18. If either is removed, these strings change in the same commit.
     -->
     <string name="onboarding_notif_allowed">Notifications allowed</string>
-    <string name="onboarding_notif_granted">Allowed. On this phone, Pendulum posts at most one notification, in the evening, when the watch asks for the evening form.</string>
-    <string name="onboarding_notif_denied">Refused. If the watch asks for the evening form and cannot open it on this phone by itself, nothing will tell you so. The measurement itself is unaffected, and this can be changed at any time in the system settings.</string>
+    <string name="onboarding_notif_granted">Allowed. On this phone, Pendulum posts at most two notifications a night: in the evening, when the watch asks for the evening form and cannot open it by itself; and in the morning, once the watch has finished recording. Neither carries a result.</string>
+    <string name="onboarding_notif_denied">Refused. If the watch asks for the evening form and cannot open it on this phone by itself, nothing will tell you so, and nothing will tell you in the morning that the night has arrived. The measurement itself is unaffected, and this can be changed at any time in the system settings.</string>
 
-        <string name="onboarding_notif_reason">Pendulum posts one kind of notification: in the evening, when the watch asks for the evening form and cannot open it on this phone by itself. Nothing is posted in the morning: open Pendulum to see that your night arrived.</string>
+    <string name="onboarding_notif_reason">Pendulum posts two kinds of notification. In the evening, when the watch asks for the evening form and cannot open it on this phone by itself. In the morning, once per night, when the watch has finished recording: it opens that night, and carries no result.</string>
     <!--
       **No caller**: step 4 of onboarding took this content over, by showing it.
 
@@ -1122,8 +1123,24 @@
 
     <!-- === waking ======================================================================= -->
 
-    <!-- **No caller**: `notify/Notifications.kt` composes its own label. -->
-    <string name="waking_notification">Pendulum — Night of %1$s analysed. %2$d nights available.</string>
+    <!--
+      The morning notification, `Notifications.nightReceived`, posted once per night when the
+      watch's closure item reaches the phone (`MorningNotice.decide`).
+
+      It said "Night of %1$s analysed. %2$d nights available." and had no caller. It is posted at
+      the closure, **before** the analysis has run, so "analysed" would have been false; and it
+      carries no figure of any kind, result or count — guard rail 2, see `Notifications`. %1$s: the
+      date of the evening the night attaches to, in the device's medium date format.
+
+      The `_crash` variant is for a night the watch closed when it came back up (it restarted, or the
+      recorder was killed), not through a stop condition: "finished recording" would describe a
+      night that stopped at 2 am as if it had run its course.
+    -->
+    <string name="waking_notification_title">Pendulum — recording ended</string>
+    <string name="waking_notification">The watch has finished recording the night of %1$s. Tap to see what was received.</string>
+    <string name="waking_notification_crash">The recording of the night of %1$s ended without a normal stop: the watch restarted or the recorder was closed. Tap to see what was received.</string>
+    <string name="waking_channel_name">End of the night</string>
+    <string name="waking_channel_description">One per night, in the morning, when the watch has finished recording. It carries no result.</string>
 
     <!--
       The three analysis steps. They are carried by the `enum AnalysisStep`, which associates each

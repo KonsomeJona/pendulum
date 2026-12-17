@@ -15,7 +15,7 @@ import com.pendulum.phone.R
 import com.pendulum.phone.ui.MainActivity
 
 /**
- * The phone's only notification.
+ * The phone's two notifications: the evening one, and the morning one.
  *
  * ### Why a notification rather than opening the app directly
  *
@@ -24,19 +24,25 @@ import com.pendulum.phone.ui.MainActivity
  * background has been blocked since Android 10, silently. The user's tap on a notification is, by
  * contrast, an explicit and reliable exemption.
  *
- * ### What it never says
+ * ### What they never say
  *
- * **No figure.** Nothing posted here carries a result, and nothing is posted at waking at all.
- * Guard rail 2 masks the result at waking and journals its unveiling: a notification that carried
- * the value would be an unveiling with no trace, that is, the complete circumvention of the guard
- * rail through a side channel. A waking notification announcing only "a night has been analysed"
- * would be defensible on that count — but it does not exist, and until 4 September 2026 this
- * KDoc said there were two notifications and described it as if it did. The onboarding step, the
- * README and `docs/06-interface.md` repeated the promise, so a first-night user granted
- * `POST_NOTIFICATIONS` for a morning notification that never came, and did not open the app —
- * which is also the gesture that fires the opportunistic Health Connect read. Do not describe a
- * notification here before something posts it: `AnalyzeWorker` and `RescoreWorker` post nothing,
- * and the single call site of this object is `PendulumListenerService`, in the evening.
+ * **No figure.** Guard rail 2 masks the result at waking and journals its unveiling: a
+ * notification that carried the value would be an unveiling with no trace, that is, the complete
+ * circumvention of the guard rail through a side channel. The morning notification therefore says
+ * that the watch has finished the night, and nothing about what was measured; the night screen it
+ * opens keeps the result masked until the user asks for it.
+ *
+ * ### History
+ *
+ * Until 18 December 2026 only the evening notification existed, while the onboarding, the README
+ * and `docs/06-interface.md` had for a while described a morning one: a first-night user granted
+ * `POST_NOTIFICATIONS` for a notification that never came. The texts were brought back to the
+ * evening one alone on 17 December, and the morning one was implemented the next day
+ * ([nightReceived]). Do not describe a notification here before something posts it.
+ *
+ * Call sites: both are posted by `PendulumListenerService`, the evening one on a message from the
+ * watch, the morning one on the closure item of a night. `AnalyzeWorker` and `RescoreWorker` post
+ * nothing.
  */
 object Notifications {
 
@@ -85,6 +91,75 @@ object Notifications {
     }
 
     /**
+     * "The watch has finished the night" — posted once per night, when the closure item arrives.
+     *
+     * Whether to post, and which wording, is [MorningNotice.decide]; this function only builds
+     * it. A **separate channel** from the evening one, at default importance: the evening one is a
+     * heads-up because the user is standing in front of a watch that refuses to start; this one
+     * is news that can wait in the shade, and the user can silence it without losing the evening
+     * reminder.
+     *
+     * A single identifier: if two nights arrive together (a phone off for two days), the second
+     * replaces the first rather than stacking announcements, and the night list shows both.
+     *
+     * @param nightKey `yyyy-MM-dd`, the evening the night attaches to.
+     */
+    @android.annotation.SuppressLint("MissingPermission") // same reason as above
+    fun nightReceived(ctx: Context, notice: MorningNotice, nightKey: String, sessionHex: String) {
+        if (!canNotify(ctx)) return
+        createChannels(ctx)
+
+        // The night screen, through the deep link `MainActivity` declares on `night/{hex}`. The
+        // intent is **explicit** (component set): no intent filter is needed for it, so this
+        // address is not exposed to other applications or to the browser.
+        val intent = Intent(
+            Intent.ACTION_VIEW,
+            nightLink(sessionHex).toUri(),
+            ctx,
+            MainActivity::class.java,
+        )
+        val pending = PendingIntent.getActivity(
+            ctx,
+            MORNING_ID,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val night = runCatching {
+            java.time.LocalDate.parse(nightKey).format(
+                java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM),
+            )
+        }.getOrDefault(nightKey)
+        val body = ctx.getString(
+            when (notice) {
+                MorningNotice.CLOSED -> R.string.waking_notification
+                MorningNotice.CRASH -> R.string.waking_notification_crash
+            },
+            night,
+        )
+
+        NotificationManagerCompat.from(ctx).notify(
+            MORNING_ID,
+            NotificationCompat.Builder(ctx, MORNING_CHANNEL)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                .setContentTitle(ctx.getString(R.string.waking_notification_title))
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setContentIntent(pending)
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    /** The deep link of a night's screen. Must match the `navDeepLink` of `MainActivity`. */
+    fun nightLink(sessionHex: String): String = "$NIGHT_LINK_PREFIX$sessionHex"
+
+    const val NIGHT_LINK_PREFIX = "pendulum://night/"
+
+    /**
      * `POST_NOTIFICATIONS` has been a runtime permission since Android 13, and `minSdk` is 30:
      * posting without holding it does not throw, it simply does nothing. Checking at least keeps
      * us from believing we have warned somebody.
@@ -110,6 +185,13 @@ object Notifications {
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply { description = ACTION_CHANNEL_DESC },
         )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                MORNING_CHANNEL,
+                ctx.getString(R.string.waking_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply { description = ctx.getString(R.string.waking_channel_description) },
+        )
     }
 
     const val EVENING_LINK = "pendulum://tonight"
@@ -121,6 +203,8 @@ object Notifications {
             "At most one per evening."
 
     private const val EVENING_CONTEXT_ID = 1
+    private const val MORNING_ID = 2
+    private const val MORNING_CHANNEL = "pendulum.morning"
 
     private const val CONTEXT_TITLE = "Pendulum — the evening record is not sealed"
     private const val CONTEXT_BODY =

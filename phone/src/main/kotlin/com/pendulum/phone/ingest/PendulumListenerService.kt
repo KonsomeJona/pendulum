@@ -11,6 +11,8 @@ import com.pendulum.format.wire.WirePaths
 import com.pendulum.phone.db.ChunkEntity
 import com.pendulum.phone.db.NightSessionEntity
 import com.pendulum.phone.db.PendulumDatabase
+import com.pendulum.phone.notify.MorningNotice
+import com.pendulum.phone.notify.Notifications
 import com.pendulum.phone.work.WorkScheduler
 import kotlinx.coroutines.runBlocking
 
@@ -138,6 +140,11 @@ class PendulumListenerService : WearableListenerService() {
         val h = SessionHeader.decode(payload)
         val dao = db.nightDao()
 
+        // The state stored **before** this item, read before `insertIfAbsent` can write it: it is
+        // what makes the morning notification fire once per night, whatever number of times the
+        // closure item arrives. See `MorningNotice.decide`.
+        val storedState = dao.find(h.sessionHex)?.state
+
         // `insertIfAbsent` and not `REPLACE`: this item is re-put at every change of state, and a
         // REPLACE would wipe out along the way everything the analysis has written into the row.
         dao.insertIfAbsent(
@@ -215,6 +222,21 @@ class PendulumListenerService : WearableListenerService() {
             // waking screen has something to say; the chunk that completes the series relaunches
             // the analysis from `onChunk` (`WorkScheduler.enqueueLateRescore`).
             WorkScheduler.enqueueNightChain(applicationContext, h.sessionHex)
+
+            MorningNotice.decide(
+                storedState = storedState,
+                itemState = h.state,
+                stopReason = h.stopReason,
+                endedAtMs = h.endWallMs ?: h.startWallMs,
+                nowMs = System.currentTimeMillis(),
+            )?.let { notice ->
+                // `runCatching`: a notification that cannot be posted must not abort the item
+                // whose row and analysis chain are already in place.
+                runCatching {
+                    val nightKey = dao.find(h.sessionHex)?.nightKey ?: return@runCatching
+                    Notifications.nightReceived(applicationContext, notice, nightKey, h.sessionHex)
+                }.onFailure { Log.w(TAG, "morning notification not posted for ${h.sessionHex}", it) }
+            }
         }
     }
 
