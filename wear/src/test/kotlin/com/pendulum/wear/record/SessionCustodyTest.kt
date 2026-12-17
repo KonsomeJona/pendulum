@@ -51,7 +51,7 @@ class SessionCustodyTest {
     )
 
     @AfterEach
-    fun noWriterLeft() = SessionCustody.detach()
+    fun noWriterLeft() = SessionCustody.detach(SessionCustody.writerHex)
 
     @Test
     @DisplayName("once the resume has claimed the session, the crash close leaves it alone, before isRunning is set")
@@ -169,7 +169,7 @@ class SessionCustodyTest {
 
             // `onDestroy`, on the main thread.
             val detached = CountDownLatch(1)
-            thread { SessionCustody.detach(); detached.countDown() }
+            thread { SessionCustody.detach("aa"); detached.countDown() }
             assertThat(detached.await(500, TimeUnit.MILLISECONDS)).`as`("detach() while announcing").isTrue()
 
             // A new night, on the recording thread.
@@ -249,5 +249,20 @@ class SessionCustodyTest {
         assertThat(resumed!!.settled.sealed).isEmpty()
         assertThat(resumed.marker.lastChunkIndex).isEqualTo(3)
         assertThat(marker.m!!.lastChunkIndex).isEqualTo(3)
+    }
+
+    @Test
+    @DisplayName("a dead instance's detach leaves the writer the next instance declared (revue lot 1c, constat 1)")
+    fun `detach only lets go of its own session`() {
+        // Instance 1 claimed "aa"; it is destroyed, and before its recording thread gets to
+        // `releaseOnDestroy`, instance 2 starts the night "bb".
+        SessionCustody.beginNew(crashed) {}
+        SessionCustody.beginNew(crashed.copy(sessionHex = "bb", lastChunkIndex = -1)) {}
+
+        SessionCustody.detach("aa")
+
+        assertThat(SessionCustody.writerHex).isEqualTo("bb")
+        SessionCustody.detach("bb")
+        assertThat(SessionCustody.writerHex).isNull()
     }
 }

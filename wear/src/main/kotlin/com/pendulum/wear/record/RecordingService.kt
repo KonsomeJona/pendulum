@@ -37,6 +37,7 @@ import com.pendulum.wear.transfer.SyncWorker
 import com.pendulum.wear.ui.MainActivity
 import java.util.TimeZone
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Foreground service of type `health`: the capture, and everything that must survive eight hours
@@ -71,12 +72,20 @@ class RecordingService : Service() {
          *  [periodic]. */
         private val TICK_MS = Durations.ACTIVE.serviceTickMs
 
+        /**
+         * The instance recording, by its [token] (revue lot 1c, constat 1). Only the instance that
+         * set it clears it: one being destroyed clears it late, on its own recording thread, and
+         * must not erase the next instance's night.
+         */
+        private val running = AtomicReference<Any?>(null)
+
         /** Seen from the watchdog: a `bindService` to answer a binary question would cost more
-         *  in complexity than the `@Volatile` it replaces. */
-        @Volatile
-        var isRunning: Boolean = false
-            private set
+         *  in complexity than the atomic it reads. */
+        val isRunning: Boolean get() = running.get() != null
     }
+
+    /** This instance, as [running] knows it. */
+    private val token = Any()
 
     private lateinit var recordThread: HandlerThread
     private lateinit var handler: Handler
@@ -187,8 +196,8 @@ class RecordingService : Service() {
             Log.e(TAG, "fsync on destroy failed", e)
         }
         releaseWakeLock()
-        isRunning = false
-        SessionCustody.detach()
+        running.compareAndSet(token, null)
+        SessionCustody.detach(marker?.sessionHex)
     }
 
     /**
@@ -353,7 +362,7 @@ class RecordingService : Service() {
             Log.i(TAG, "start abandoned: the service was destroyed meanwhile")
             src.stop()
             source = null
-            SessionCustody.detach()
+            SessionCustody.detach(current.sessionHex)
             return
         }
 
@@ -415,15 +424,15 @@ class RecordingService : Service() {
         }
         if (m.needsWakeLock) acquireWakeLock()
 
-        isRunning = true
+        running.set(token)
         Watchdog.start(this)
         handler.postDelayed(::tick, TICK_MS)
         publishUiState()
     }
 
     private fun stopSelfClean() {
-        isRunning = false
-        SessionCustody.detach()
+        running.compareAndSet(token, null)
+        SessionCustody.detach(marker?.sessionHex)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -766,7 +775,6 @@ class RecordingService : Service() {
                 chunksPending = Preflight.pendingChunkCount(sessionStore.chunksRoot),
             ),
         )
-        isRunning = false
         stopSelfClean()
     }
 

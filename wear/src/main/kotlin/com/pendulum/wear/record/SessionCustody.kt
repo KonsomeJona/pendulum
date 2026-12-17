@@ -2,6 +2,7 @@ package com.pendulum.wear.record
 
 import android.util.Log
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Who may touch a session directory from outside its writer, decided in one place.
@@ -27,28 +28,39 @@ object SessionCustody {
 
     private val lock = Any()
 
+    private val writer = AtomicReference<String?>(null)
+
     /** The session a live `RecordingService` writes into; null when none. */
-    @Volatile
-    var writerHex: String? = null
-        private set
+    val writerHex: String? get() = writer.get()
 
     fun <T> locked(block: () -> T): T = synchronized(lock) { block() }
 
     /** A new night: its marker is written and its writer declared in one step. */
     fun beginNew(marker: SessionMarker, begin: (SessionMarker) -> Unit) = locked {
         begin(marker)
-        writerHex = marker.sessionHex
+        writer.set(marker.sessionHex)
     }
 
     /**
-     * Every exit of the service. **Without the lock** (revue lot 1b, constat 1): it is called from
-     * `onDestroy`, on the main thread, and must never wait behind a crash close. [writerHex] is
-     * volatile, and clearing it while someone holds the lock changes nothing they have decided:
-     * the crash close already chose under the lock, and the resume and the new night set it
+     * Every exit of the service: lets go of [hex], and only of [hex] (revue lot 1c, constat 1).
+     *
+     * **Without the lock** (revue lot 1b, constat 1): it must never wait behind a crash close.
+     * Clearing the writer while someone holds the lock changes nothing they have decided: the
+     * crash close already chose under the lock, and the resume and the new night set it
      * themselves.
+     *
+     * **Compare-and-clear**: an instance of the service that is being destroyed lets go of its
+     * session later, on its own recording thread. By then the next instance may have declared
+     * itself the writer of another night; an unconditional clear erased that, and the catch-up's
+     * and the crash close's only sign of a live writer went with it.
      */
-    fun detach() {
-        writerHex = null
+    fun detach(hex: String?) {
+        if (hex == null) return
+        while (true) {
+            val current = writer.get()
+            if (current != hex) return
+            if (writer.compareAndSet(current, null)) return
+        }
     }
 
     /**
@@ -99,7 +111,7 @@ object SessionCustody {
             lastChunkIndex = maxOf(m.lastChunkIndex, ChunkStore.highestIndexOnDisk(dir)),
         )
         begin(current)
-        writerHex = hex
+        writer.set(hex)
         Resumed(current, settled)
     }
 
