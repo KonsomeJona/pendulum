@@ -242,7 +242,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         }
 
         /** The unique work a request goes to, and what it does to the one already waiting. */
-        internal fun uniqueWork(finalizeSessionHex: String?): Pair<String, ExistingWorkPolicy> =
+        internal fun uniqueWork(finalizeSessionHex: String?, carriesStop: Boolean = false): Pair<String, ExistingWorkPolicy> =
             if (finalizeSessionHex == null) {
                 // REPLACE: a more recent catch-up carries as much as the one that was waiting,
                 // and two simultaneous catch-ups make no sense.
@@ -255,13 +255,22 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                 // stayed OPEN on the phone until its watchdog called it STALE, with no
                 // totalChunks and no stopReason. One unique work per session, and KEEP: a
                 // second request for the same close adds nothing to the first.
-                FINALIZE_PREFIX + finalizeSessionHex to ExistingWorkPolicy.KEEP
+                //
+                // Except for a close that carries a stop's reason (revue finale, constat 8): a
+                // catch-up's sweep can enqueue the same night's close, without it, between the
+                // service letting go of the night and enqueuing its own; under KEEP the stop's was
+                // dropped, and a process killed before the close ran announced CRASH. REPLACE puts
+                // the stop's input in place of the one waiting. A close already running in this
+                // process reads the stop `SessionCustody` holds; the replacement then finds the
+                // night closed, or closes it with the stop's input.
+                FINALIZE_PREFIX + finalizeSessionHex to
+                    if (carriesStop) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
             }
 
         /** @param stopped see [finalizeInput]; only with [finalizeSessionHex]. */
         fun enqueue(ctx: Context, finalizeSessionHex: String? = null, stopped: NightClose? = null) {
             val data = if (finalizeSessionHex == null) Data.EMPTY else finalizeInput(finalizeSessionHex, stopped)
-            val (name, policy) = uniqueWork(finalizeSessionHex)
+            val (name, policy) = uniqueWork(finalizeSessionHex, carriesStop = stopped != null)
             WorkManager.getInstance(ctx).enqueueUniqueWork(
                 name,
                 policy,

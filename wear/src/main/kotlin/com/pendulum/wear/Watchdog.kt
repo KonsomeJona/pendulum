@@ -2,6 +2,7 @@ package com.pendulum.wear
 
 import android.content.Context
 import android.content.Intent
+import android.os.BatteryManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
@@ -12,6 +13,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.pendulum.wear.record.BootReceiver
 import com.pendulum.wear.record.RecordingService
 import com.pendulum.wear.record.SessionMarker
 import com.pendulum.wear.record.SessionStore
@@ -108,12 +110,25 @@ object Watchdog {
      * the morning changed nothing, since nothing listens to the charger. The watchdog is the one
      * thing still running at that point.
      */
-    internal fun decide(marker: SessionMarker?, running: Boolean, nowMs: Long): Decision = when {
+    /**
+     * Whether the watchdog may cancel itself after handing [closedHex]'s close over, read again
+     * just before (revue finale, constat 7). Between the first read and the cancel, a START can
+     * open a new night and enqueue its own watchdog; cancelling the unique work then took that
+     * night's away, and it ran without a net. So the cancel only goes when the marker read again
+     * is gone or still the closed night, and no service runs. What is left is the time between
+     * this read and the cancel itself.
+     */
+    internal fun mayStop(closedHex: String, markerNow: SessionMarker?, running: Boolean): Boolean =
+        !running && (markerNow == null || markerNow.sessionHex == closedHex)
+
+    internal fun decide(marker: SessionMarker?, running: Boolean, nowMs: Long, charging: Boolean): Decision = when {
         marker == null || running -> Decision.Nothing
-        // The same guard rails as the resume after reboot, and the same code: a recording whose
-        // time has passed is never restarted just because its state says OPEN. See
-        // `SessionMarker.isStale`.
-        marker.isStale(nowMs) -> Decision.Close(marker.sessionHex)
+        // The same rule as the resume after reboot, and the same code: a recording whose time
+        // has passed is never restarted just because its state says OPEN (`SessionMarker.isStale`),
+        // and on the charger the night is over (revue finale, constat 6). Reading only the time,
+        // a night crashed at 3 a.m. and put on its charger at 7 was resumed, refused from the
+        // background, and retried every fifteen minutes until its planned stop.
+        !BootReceiver.resumeAllowed(marker, nowMs, isCharging = charging) -> Decision.Close(marker.sessionHex)
         else -> Decision.Resume
     }
 }
@@ -128,14 +143,16 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         }
 
         val marker = SessionStore(ctx).readMarker()
-        return when (val d = Watchdog.decide(marker, RecordingService.isRunning, System.currentTimeMillis())) {
+        return when (val d = Watchdog.decide(marker, RecordingService.isRunning, System.currentTimeMillis(), charging = isCharging(ctx))) {
             Watchdog.Decision.Nothing -> Result.success()
             Watchdog.Decision.Resume -> start(ctx, RecordingService.ACTION_RESUME)
             is Watchdog.Decision.Close -> {
                 // The close has its own unique work, retried until it goes through; the
                 // watchdog has nothing left to watch.
                 SyncWorker.enqueue(ctx, d.hex)
-                Watchdog.stop(ctx)
+                if (Watchdog.mayStop(d.hex, SessionStore(ctx).readMarker(), RecordingService.isRunning)) {
+                    Watchdog.stop(ctx)
+                }
                 Result.success()
             }
         }
@@ -151,6 +168,9 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         Log.e(TAG, "service restart refused from the background", e)
         Result.retry()
     }
+
+    private fun isCharging(ctx: Context): Boolean =
+        ctx.getSystemService(BatteryManager::class.java)?.isCharging == true
 
     private companion object {
         const val TAG = "PendulumWatchdog"

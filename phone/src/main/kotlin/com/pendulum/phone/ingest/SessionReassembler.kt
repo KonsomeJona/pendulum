@@ -63,6 +63,12 @@ object SessionReassembler {
          * explain an odd figure should be able to see that a reboot happened.
          */
         val epochResets: Int,
+        /**
+         * The accelerometer's resolution, m/s², the coarsest any chunk header records; null when
+         * none records a usable one. It sets the off-body bound (`TimelineConfig.forSensorResolution`,
+         * revue finale, constat 4).
+         */
+        val sensorResolutionMs2: Float? = null,
     ) {
         val sampleCount: Long get() = blocks.sumOf { it.x.size.toLong() }
     }
@@ -86,6 +92,7 @@ object SessionReassembler {
         var nominalRateHz = 0
         var anchor: TimeAnchor? = null
         var prevHeader: ChunkHeader? = null
+        var resolution: Float? = null
         val epoch = EpochBridge()
 
         for (f in files) {
@@ -99,6 +106,8 @@ object SessionReassembler {
                     input,
                     onHeader = { h ->
                         chunkNominalHz = h.nominalRateHz.toDouble()
+                        val r = h.sensorResolution
+                        if (r.isFinite() && r > 0f && (resolution == null || r > resolution!!)) resolution = r
                         bridgeEpoch(h, prevHeader, blocks, epoch)
                         prevHeader = h
                     },
@@ -156,6 +165,7 @@ object SessionReassembler {
             desynchronised = desynchronised,
             anchor = anchor,
             epochResets = epoch.resets,
+            sensorResolutionMs2 = resolution,
         )
     }
 

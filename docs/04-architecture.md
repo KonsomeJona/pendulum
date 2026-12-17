@@ -479,8 +479,9 @@ Rules that hold the design together:
   `OPEN` night that no live service writes and no resume will take up: a newer night exists, this
   process stopped it, or it is the most recent and the resume conditions above refuse it now. The
   sweep runs before the catch-up's energy rule (charger or battery above 30 %), which holds back
-  only the transfer. A night past its time with no service behind it is handed over by the
-  watchdog, the one thing still running then: it enqueues the close and stops, where it used to
+  only the transfer. A night with no service behind it that the resume conditions refuse — past its
+  time, or the watch on its charger — is handed over by the watchdog, the one thing still running
+  then: it enqueues the close and stops, unless a new night has started meanwhile, where it used to
   leave the night `OPEN` until the next START. A new night no longer overwrites a crashed one.
 - **A stop never leaves a night to be resumed.** `closeOnStop` retries the move to `CLOSING`. When
   the disk refuses every attempt, the stop's close is kept in memory and the writer let go, under
@@ -513,13 +514,17 @@ Rules that hold the design together:
   withdrawn — is closed on the phone (`ErasureGuard`): it refuses a session header for a night it
   held when it erased (by identifier), or one that started more than ten minutes before its own
   last erasure (by start; the margin is for the watch's clock and the phone's, which are seconds
-  apart when the watch takes its time from the phone; until the phone reboots, the instant is
-  taken again as "now minus the time elapsed since the erasure", so a phone clock that was wrong at
-  the erasure and set right since gives the real instant). A refused night's chunks are removed and its
-  later chunks dropped on arrival; the ingestion also removes any chunk directory of a refused night
-  that is still there. A chunk directory with no session row for any other reason (a header still
-  on its way or lost, a database recreated empty) is kept: raw data is never deleted
-  automatically.
+  apart when the watch takes its time from the phone; within the boot of the erasure, identified by
+  `Settings.Global.BOOT_COUNT`, the instant is taken again as "now minus the time elapsed since the
+  erasure", so a phone clock that was ahead at the erasure and set right since gives the real
+  instant; the correction only ever moves the instant earlier, and after a reboot, or with no boot
+  count, the stored instant is kept). A refused night's chunks are removed and its later chunks
+  dropped on arrival; so is a chunk of a night with no row whose own header says it opened before the
+  erasure, since its night started earlier still. The ingestion also removes any chunk directory of
+  a refused night, or with no row and a first readable chunk opened before the erasure. The refused
+  identifiers add up from one erasure to the next. A chunk directory with no session row for any
+  other reason (a header still on its way or lost, a database recreated empty) is kept: raw data is
+  never deleted automatically.
 - `CLOSED` and `ERASED` files are kept until their directory is gone **and** thirty days have passed
   since the night started, so that an announcement still under way finds the tombstone, then
   removed by the catch-up.

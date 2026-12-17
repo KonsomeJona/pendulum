@@ -54,12 +54,14 @@ class CrashedNightOnChargerTest {
         // 03:00:00.000 exactly (first sample + 11.54 s).
         val chunk = chunkBeingWritten(File(dir, "aa"), idx = 47, startWallMs = at(18, 3) - 11_540L)
 
-        // 07:00 on the charger: the watchdog still finds the night within its time and tries a
-        // resume (refused from the background, or stopped by the charger).
-        assertThat(Watchdog.decide(marker, running = false, nowMs = at(18, 7))).isEqualTo(Watchdog.Decision.Resume)
-        // 09:15, past the ten hours: the close is handed over.
+        // 07:00 off the charger, the night still within its time: the watchdog tries a resume.
+        assertThat(Watchdog.decide(marker, running = false, nowMs = at(18, 7), charging = false)).isEqualTo(Watchdog.Decision.Resume)
+        // 07:00 on the charger: the night is over, as the resume after a reboot already says, and
+        // its close is handed over rather than retried until 10:00 (revue finale, constat 6).
+        assertThat(Watchdog.decide(marker, running = false, nowMs = at(18, 7), charging = true)).isEqualTo(Watchdog.Decision.Close("aa"))
+        // 09:15, past the ten hours, off the charger: the close is handed over too.
         val now = at(18, 9, 15)
-        assertThat(Watchdog.decide(marker, running = false, nowMs = now)).isEqualTo(Watchdog.Decision.Close("aa"))
+        assertThat(Watchdog.decide(marker, running = false, nowMs = now, charging = false)).isEqualTo(Watchdog.Decision.Close("aa"))
         assertThat(
             SessionCustody.sweep(nights, dirExists = { true }, nowMs = now, resumable = { BootReceiver.resumeAllowed(it, now, isCharging = true) }),
         ).containsExactly("aa")
