@@ -1,6 +1,7 @@
 package com.pendulum.phone
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import androidx.work.WorkManager
 import com.pendulum.phone.data.WatchCommands
@@ -49,6 +50,7 @@ object DataEraser {
      */
     suspend fun eraseEverything(context: Context) {
         val erasedBeforeMs = System.currentTimeMillis()
+        val elapsedAtMs = SystemClock.elapsedRealtime()
         // Remembered first: a header of an erased night that is already on its way is refused
         // from this instant, whatever the watch manages to do (`ErasureGuard`). With the nights
         // held now, rows and chunk directories alike, so that they are refused by identifier and
@@ -57,7 +59,7 @@ object DataEraser {
             .onFailure { Log.w(TAG, "nights not listed before the erasure; the instant alone guards", it) }
             .getOrDefault(emptyList())
         val hexes = (held + ChunkStore(context).listSessions()).toSet()
-        ErasureGuard.remember(context, erasedBeforeMs, hexes)
+        ErasureGuard.remember(context, erasedBeforeMs, hexes, elapsedAtMs)
         val watchTold = ErasureOrder.execute(
             cancelWork = { WorkManager.getInstance(context).cancelAllWork() },
             // The same nights to the watch: it disowns them by identifier as the phone refuses

@@ -513,7 +513,9 @@ Rules that hold the design together:
   withdrawn — is closed on the phone (`ErasureGuard`): it refuses a session header for a night it
   held when it erased (by identifier), or one that started more than ten minutes before its own
   last erasure (by start; the margin is for the watch's clock and the phone's, which are seconds
-  apart when the watch takes its time from the phone). A refused night's chunks are removed and its
+  apart when the watch takes its time from the phone; until the phone reboots, the instant is
+  taken again as "now minus the time elapsed since the erasure", so a phone clock that was wrong at
+  the erasure and set right since gives the real instant). A refused night's chunks are removed and its
   later chunks dropped on arrival; the ingestion also removes any chunk directory of a refused night
   that is still there. A chunk directory with no session row for any other reason (a header still
   on its way or lost, a database recreated empty) is kept: raw data is never deleted

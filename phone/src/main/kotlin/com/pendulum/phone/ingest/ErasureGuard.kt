@@ -1,7 +1,9 @@
 package com.pendulum.phone.ingest
 
 import android.content.Context
+import android.os.SystemClock
 import com.pendulum.phone.time.Durations
+import kotlin.math.abs
 
 /**
  * The phone's half of the erasure's tombstone: a night that started before the last "erase
@@ -32,15 +34,43 @@ import com.pendulum.phone.time.Durations
  * An erasure instant later than the phone's clock now by more than the margin means the clock was
  * ahead when the user erased: the instant then says nothing about the watch's nights, and it would
  * refuse every new one until the real time caught up. Only the identifiers are used then.
+ *
+ * ### A clock put right after the erasure (revue lot refonte-2, constat 10)
+ *
+ * The check above only holds while the instant is still ahead. Once the real time had passed it, a
+ * night started between the real erasure and the stored instant, whose header came late, was
+ * refused by its start, and then by its identifier. So the time elapsed since boot is kept with
+ * the instant, and as long as the phone has not rebooted the instant is taken again as "now minus
+ * the time elapsed since the erasure" ([effective]), which a clock set right since then does not
+ * move. When it moves the instant by more than the margin, the corrected value is written back,
+ * so that it outlives the next reboot.
  */
 object ErasureGuard {
 
     private const val PREFS = "pendulum_erasure"
     private const val KEY = "erased_before_ms"
     private const val KEY_HEXES = "erased_hexes"
+    private const val KEY_ELAPSED = "erased_at_elapsed_ms"
 
-    /** The last erasure: its instant on the phone's clock, and the nights refused by identifier. */
-    data class Erased(val beforeMs: Long, val hexes: Set<String>)
+    /**
+     * The last erasure: its instant on the phone's clock, the nights refused by identifier, and
+     * `elapsedRealtime` at the erasure (null when it was not kept, an erasure made by an earlier
+     * version).
+     */
+    data class Erased(val beforeMs: Long, val hexes: Set<String>, val elapsedAtMs: Long? = null)
+
+    /**
+     * [erased] with its instant taken again from the time elapsed since it: "now minus that time",
+     * which does not depend on how the wall clock was set at the erasure. Unchanged when the
+     * elapsed time is unknown or the phone has rebooted since (the elapsed clock restarted below
+     * it).
+     */
+    fun effective(erased: Erased?, nowWallMs: Long, nowElapsedMs: Long): Erased? {
+        if (erased == null) return null
+        val at = erased.elapsedAtMs ?: return erased
+        if (nowElapsedMs < at) return erased
+        return erased.copy(beforeMs = nowWallMs - (nowElapsedMs - at))
+    }
 
     /** Pure: true when the night [hex], started at [startWallMs] on the watch, was erased. */
     fun refuses(
@@ -83,11 +113,13 @@ object ErasureGuard {
      * `commit()`, not `apply()`: written before the erasure goes ahead, and must be there after.
      *
      * @param hexes the nights the phone holds at this instant, rows and chunk directories.
+     * @param elapsedAtMs `elapsedRealtime` at the same instant as [erasedBeforeMs].
      */
-    fun remember(context: Context, erasedBeforeMs: Long, hexes: Set<String>) {
+    fun remember(context: Context, erasedBeforeMs: Long, hexes: Set<String>, elapsedAtMs: Long) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putLong(KEY, erasedBeforeMs)
             .putStringSet(KEY_HEXES, hexes)
+            .putLong(KEY_ELAPSED, elapsedAtMs)
             .commit()
     }
 
@@ -101,10 +133,20 @@ object ErasureGuard {
         prefs.edit().putStringSet(KEY_HEXES, hexes).commit()
     }
 
+    /** The last erasure, its instant corrected by [effective]. */
     fun load(context: Context): Erased? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!prefs.contains(KEY)) return null
-        // A copy: the set `getStringSet` returns must not be modified nor kept.
-        return Erased(prefs.getLong(KEY, 0L), prefs.getStringSet(KEY_HEXES, emptySet()).orEmpty().toSet())
+        val stored = Erased(
+            prefs.getLong(KEY, 0L),
+            // A copy: the set `getStringSet` returns must not be modified nor kept.
+            prefs.getStringSet(KEY_HEXES, emptySet()).orEmpty().toSet(),
+            if (prefs.contains(KEY_ELAPSED)) prefs.getLong(KEY_ELAPSED, 0L) else null,
+        )
+        val now = effective(stored, System.currentTimeMillis(), SystemClock.elapsedRealtime()) ?: stored
+        if (abs(now.beforeMs - stored.beforeMs) > Durations.ACTIVE.erasureClockMarginMs) {
+            prefs.edit().putLong(KEY, now.beforeMs).commit()
+        }
+        return now
     }
 }
