@@ -1,9 +1,14 @@
 package com.pendulum.wear.transfer
 
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ListenableWorker.Result
+import com.pendulum.wear.record.SessionCustody
+import com.pendulum.wear.record.SessionMarker
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
 /**
  * The close of a crashed session must survive the catch-ups enqueued after it (A5).
@@ -38,5 +43,39 @@ class SyncWorkPolicyTest {
     fun `the catch-up still replaces`() {
         assertThat(SyncWorker.uniqueWork(null))
             .isEqualTo(SyncWorker.UNIQUE_NAME to ExistingWorkPolicy.REPLACE)
+    }
+
+    @TempDir
+    lateinit var dir: File
+
+    @Test
+    @DisplayName("a close that throws is retried, not consumed (revue lot 1, constat 5)")
+    fun `a failed close is retried`() {
+        var marker: SessionMarker? = SessionMarker("aa", 1_000L, 2_000L, 2, 0, 50, "UTC", 600)
+        val outcome = SessionCustody.closeCrashed(
+            hex = "aa",
+            dir = dir,
+            readMarker = { marker },
+            serviceRunning = { false },
+            close = { _, _ -> throw IllegalStateException("Data Layer timeout") },
+            clearActive = { marker = null },
+        )
+
+        assertThat(outcome).isEqualTo(SessionCustody.CrashClose.FAILED)
+        // The marker stays, so the retry has something to close.
+        assertThat(marker).isNotNull
+        assertThat(SyncWorker.finalizeResult(outcome).javaClass).isEqualTo(Result.retry().javaClass)
+    }
+
+    @Test
+    @DisplayName("a close done, not needed, or left to a live writer ends the work (revue lot 1, constat 5)")
+    fun `the other outcomes end the work`() {
+        for (o in listOf(
+            SessionCustody.CrashClose.CLOSED,
+            SessionCustody.CrashClose.NOTHING,
+            SessionCustody.CrashClose.WRITER_ALIVE,
+        )) {
+            assertThat(SyncWorker.finalizeResult(o).javaClass).`as`(o.name).isEqualTo(Result.success().javaClass)
+        }
     }
 }

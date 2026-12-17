@@ -51,9 +51,9 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             // The close runs under its own unique work (see `uniqueWork`); the catch-up itself is
             // handed to the shared one rather than run here, so that two workers never settle,
             // push or delete the same files at the same time.
-            finalizeCrashedSession(ctx, store, finalizeHex)
+            val outcome = finalizeCrashedSession(ctx, store, finalizeHex)
             enqueue(ctx)
-            return@withContext Result.success()
+            return@withContext finalizeResult(outcome)
         }
 
         // Listed **before** the marker is read. The service writes only into the directory of
@@ -141,6 +141,16 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         const val UNIQUE_NAME = "pendulum-transfer"
         const val KEY_FINALIZE_SESSION = "finalize_session"
         private const val FINALIZE_PREFIX = "pendulum-finalize-"
+
+        /**
+         * What the close's unique work answers WorkManager (revue lot 1, constat 5). A close that
+         * failed — the seal or the announcement threw — is retried: answering `success()`
+         * consumed the KEEP work, the session stayed OPEN on the phone and the marker on the
+         * watch, the very loss the per-session work exists to prevent. The marker is still
+         * there, so the retry has everything it needs.
+         */
+        internal fun finalizeResult(outcome: SessionCustody.CrashClose): Result =
+            if (outcome == SessionCustody.CrashClose.FAILED) Result.retry() else Result.success()
 
         /** The unique work a request goes to, and what it does to the one already waiting. */
         internal fun uniqueWork(finalizeSessionHex: String?): Pair<String, ExistingWorkPolicy> =
