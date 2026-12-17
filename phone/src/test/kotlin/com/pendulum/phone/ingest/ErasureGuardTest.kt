@@ -19,7 +19,6 @@ class ErasureGuardTest {
     private val erasedAt = 1_757_000_000_000L
     private val minute = 60_000L
     private val hour = 3_600_000L
-    private val day = 24 * hour
 
     private val erased = ErasureGuard.Erased(erasedAt, setOf("aa"))
 
@@ -52,7 +51,7 @@ class ErasureGuardTest {
     @DisplayName("an erasure dated in the future of the phone's clock refuses no unknown night for ever (revue lot refonte, constat 3)")
     fun `an erasure instant in the future`() {
         // The phone's clock was a day ahead when the user erased, then was put right.
-        val future = ErasureGuard.Erased(erasedAt + day, emptySet())
+        val future = ErasureGuard.Erased(erasedAt + 24 * hour, emptySet())
         assertThat(ErasureGuard.refuses("cc", erasedAt - hour, future, nowMs = erasedAt)).isFalse()
     }
 
@@ -94,23 +93,7 @@ class ErasureGuardTest {
     }
 
     @Test
-    @DisplayName("chunk directories with no session row are purged once old enough, never the young ones nor those with a row (revue lot refonte, constat 3)")
-    fun `orphan chunks are purged`() {
-        val store = ChunkStore(dir)
-        val now = erasedAt + 30 * day
-        for (hex in listOf("aa", "bb", "cc")) chunkOf(hex)
-        File(dir, "aa").setLastModified(now - 20 * day) // has its row
-        File(dir, "bb").setLastModified(now - 20 * day) // orphan, old
-        File(dir, "cc").setLastModified(now - hour) // orphan, waiting for its header
-
-        val purged = store.purgeOrphans(hasRow = { it == "aa" }, nowMs = now, maxAgeMs = 7 * day)
-
-        assertThat(purged).containsExactly("bb")
-        assertThat(store.listSessions()).containsExactly("aa", "cc")
-    }
-
-    @Test
-    @DisplayName("the listener admits a header and a chunk through the guard before it writes anything, and the ingestion purges the orphans (revue lot refonte, constat 3)")
+    @DisplayName("the listener admits a header and a chunk through the guard before it writes anything, and the ingestion removes only the chunks of refused nights (revue lot refonte, constat 3; revue lot refonte-2, constat 1)")
     fun `the guard is called from the listener`() {
         val listener = walkUpTo("src/main/kotlin/com/pendulum/phone/ingest/PendulumListenerService.kt")!!.readText()
         val onSession = listener.substringAfter("private fun onSession(").substringBefore("private fun offsetAt(")
@@ -123,7 +106,8 @@ class ErasureGuardTest {
 
         val workers = walkUpTo("src/main/kotlin/com/pendulum/phone/work/Workers.kt")!!.readText()
         assertThat(workers.substringAfter("class IngestWorker(").substringBefore("class AnalyzeWorker("))
-            .contains(".purgeOrphans(")
+            .contains(".purgeErased(")
+            .doesNotContain(".purgeOrphans(")
     }
 
     private fun walkUpTo(relative: String): File? {

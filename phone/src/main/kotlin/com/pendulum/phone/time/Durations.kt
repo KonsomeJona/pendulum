@@ -105,15 +105,6 @@ class Durations(divisor: Long) {
      */
     val erasureClockMarginMs: Long = TimeScale.ms(TimeUnit.MINUTES.toMillis(10), divisor)
 
-    /**
-     * Age past which a chunk directory with no session row is purged (`ChunkStore.purgeOrphans`).
-     * A header and its chunks travel in the same synchronisation, so a chunk normally waits for
-     * its header minutes, or a night when the phone was off. Seven days leaves a watch that stayed
-     * out of range for several days the time to deliver the header; what remains after that is a
-     * night refused by the erasure, or one whose header will never come.
-     */
-    val orphanChunksMaxAgeMs: Long = TimeScale.ms(TimeUnit.DAYS.toMillis(7), divisor)
-
     companion object {
 
         /** The catalogue of the compiled variant. A single read point, a single divisor. */

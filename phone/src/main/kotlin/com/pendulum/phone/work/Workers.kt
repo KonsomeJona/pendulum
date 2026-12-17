@@ -17,6 +17,7 @@ import com.pendulum.phone.health.SleepReader
 import com.pendulum.phone.ingest.AckPublisher
 import com.pendulum.phone.ingest.ChunkIngestor
 import com.pendulum.phone.ingest.ChunkStore
+import com.pendulum.phone.ingest.ErasureGuard
 import com.pendulum.phone.time.Durations
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -54,8 +55,9 @@ private const val TAG = "PendulumWork"
  * which is missing from the reassembly.
  *
  * This worker re-reads the directory, re-inserts what is missing (`INSERT OR IGNORE`, so without
- * risk), and brings the database back into agreement with the disk. It never deletes anything: an
- * unknown file is data to recover, not waste.
+ * risk), and brings the database back into agreement with the disk. An unknown file is data to
+ * recover, not waste: the only files it deletes are those of a night the user erased (see
+ * `ChunkStore.purgeErased`).
  *
  * ### Two things it did not do until 4 September 2026
  *
@@ -95,19 +97,16 @@ class IngestWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) 
 
         ChunkIngestor.reconcileDisk(db, store, hex)
 
-        // Chunk directories no header will ever claim (revue lot refonte, constat 3): a night
-        // refused by the erasure whose chunks came without their header, or a header lost. Done
-        // here because this worker runs after every night; a failure leaves them for the next.
+        // The chunks of a night the erasure refused, written before it was known to be refused
+        // (revue lot refonte, constat 3). Only those: a directory with no row for any other
+        // reason is kept (revue lot refonte-2, constat 1). Done here because this worker runs
+        // after every night; a failure leaves them for the next run.
         try {
-            val known = db.nightDao().allHexOldestFirst().toSet()
-            val purged = store.purgeOrphans(
-                hasRow = { it in known },
-                nowMs = System.currentTimeMillis(),
-                maxAgeMs = Durations.ACTIVE.orphanChunksMaxAgeMs,
-            )
-            if (purged.isNotEmpty()) Log.i(TAG, "orphan chunk directories removed: $purged")
+            val refused = ErasureGuard.load(applicationContext)?.hexes.orEmpty()
+            val purged = store.purgeErased(refused)
+            if (purged.isNotEmpty()) Log.i(TAG, "chunk directories of erased nights removed: $purged")
         } catch (e: Exception) {
-            Log.w(TAG, "orphan chunk directories not purged", e)
+            Log.w(TAG, "chunk directories of erased nights not removed", e)
         }
 
         // A failure here is logged, not retried: the analysis behind this worker must run on what

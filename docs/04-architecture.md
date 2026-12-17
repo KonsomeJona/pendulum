@@ -508,8 +508,10 @@ Rules that hold the design together:
   held when it erased (by identifier), or one that started more than ten minutes before its own
   last erasure (by start; the margin is for the watch's clock and the phone's, which are seconds
   apart when the watch takes its time from the phone). A refused night's chunks are removed and its
-  later chunks dropped on arrival; chunk directories that never got a session row are purged after
-  seven days.
+  later chunks dropped on arrival; the ingestion also removes any chunk directory of a refused night
+  that is still there. A chunk directory with no session row for any other reason (a header still
+  on its way or lost, a database recreated empty) is kept: raw data is never deleted
+  automatically.
 - `CLOSED` and `ERASED` files are kept until their directory is gone **and** thirty days have passed
   since the night started, so that an announcement still under way finds the tombstone, then
   removed by the catch-up.
@@ -617,10 +619,11 @@ not know `TLM!`, counts it as a missing magic, resynchronises on the next signal
 `desynchronised = true` — announcing a damaged file that is perfectly sound, exactly the kind of
 false red that sends people hunting for a failure that does not exist. The reverse direction holds
 without reservation: a v1 chunk still decodes here (`ChunkCodecTest."a v1 format chunk still
-decodes"`), because the repository never deletes raw data and a rescoring on the day the algorithm
-changes has to read every night ever recorded. Until 2026-09 this section described v1 only, with
-no version number, a footer magic that did not exist in the code and no telemetry block at all —
-while `README.md` names it the only document that states the current byte layout.
+decodes"`), because the repository never deletes raw data on its own (only the user's erasure
+does) and a rescoring on the day the algorithm changes has to read every night ever recorded.
+Until 2026-09 this section described v1 only, with no version number, a footer magic that did not
+exist in the code and no telemetry block at all — while `README.md` names it the only document
+that states the current byte layout.
 
 **Time zone.** An IANA identifier (`Europe/Paris`, up to 32 bytes) does not fit in the header
 without inflating it, and storing it per block would be absurd. The header carries only what a

@@ -65,18 +65,21 @@ class ChunkStore(private val root: File) {
     fun deleteSession(sessionHex: String): Boolean = sessionDir(sessionHex).deleteRecursively()
 
     /**
-     * Removes the session directories that have no row and have not been written to for
-     * [maxAgeMs] (revue lot refonte, constat 3). A chunk that lands before its header is kept on
-     * disk with no row until the header comes (`PendulumListenerService.onChunk`); when it never
-     * does — a night refused by the erasure, a header lost — nothing else would ever remove it.
-     * The age is the directory's last modification: it moves with every chunk written into it.
+     * Removes the directories of the nights the erasure refused, [refused] being
+     * `ErasureGuard`'s identifiers, and nothing else (revue lot refonte, constat 3; revue lot
+     * refonte-2, constat 1). Those chunks belong to a night the user erased; `ErasureGuard` already
+     * drops them as they arrive, and this catches the ones written before the night was known to
+     * be refused.
+     *
+     * Not "every directory with no session row". A row can be missing for other reasons: a header
+     * still on its way, a header lost, a database recreated empty after it was found corrupt. The
+     * raw chunks are the only copy of the night, and the rescore of the whole campaign depends on
+     * them, so a directory nothing claims is kept for a later recovery.
      *
      * @return the directories removed.
      */
-    fun purgeOrphans(hasRow: (String) -> Boolean, nowMs: Long, maxAgeMs: Long): List<String> =
-        listSessions().filter { hex ->
-            !hasRow(hex) && nowMs - sessionDir(hex).lastModified() > maxAgeMs && deleteSession(hex)
-        }
+    fun purgeErased(refused: Set<String>): List<String> =
+        listSessions().filter { hex -> hex in refused && deleteSession(hex) }
 
     /**
      * Erases **every** raw chunk. This is the disk half of the "delete everything" button:

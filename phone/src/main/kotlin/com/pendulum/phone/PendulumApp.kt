@@ -30,9 +30,10 @@ import kotlinx.coroutines.launch
  *    **all** the nights from the raw data; this is where it is triggered, because this is the
  *    only place that runs once per launch and not once per night.
  *
- * It is also the reason why the raw chunks are never deleted automatically. The day the
- * algorithm changes — and it will — the past campaign is worth only what the rescore can draw
- * from it.
+ * It is also the reason why the raw chunks are never deleted automatically: only the user's
+ * erasure removes them, together with the chunks of an erased night that arrive after it. The
+ * day the algorithm changes — and it will — the past campaign is worth only what the rescore can
+ * draw from it.
  *
  * 3. **The watch's settings are put again.** Without it, a phone whose data was erased showed
  *    10:00 while the watch kept the last time it had received, until Settings was opened (revue
