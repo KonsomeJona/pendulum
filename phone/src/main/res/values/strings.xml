@@ -159,7 +159,7 @@
     <string name="onboarding_needs_title">What Pendulum needs</string>
     <string name="onboarding_needs_watch_title">A Wear OS watch at the ankle</string>
     <!-- formatted="false": the two literal percentages are not substitutions. -->
-    <string name="onboarding_needs_watch_body" formatted="false">It records the accelerometer all night at 50 Hz. It is the watch that measures the movements. It must be charged to 100% at bedtime: one night draws between 40 and 70% of the battery. The recording stops on its own when the watch goes back on its charger, when you are up and walking about, after 10 hours, or at 10:00 in the morning once it has run for more than an hour; that time cannot be changed.</string>
+    <string name="onboarding_needs_watch_body" formatted="false">It records the accelerometer all night at 50 Hz. It is the watch that measures the movements. It must be charged to 100% at bedtime: one night draws between 40 and 70% of the battery. The recording stops on its own when the watch goes back on its charger, when you are up and walking about, after 10 hours, or at 10:00 in the morning once it has run for more than an hour. 10:00 is the default; you can set another time between 05:00 and 12:00 in Settings.</string>
     <string name="onboarding_needs_sleep_title">A source of sleep stages</string>
     <string name="onboarding_needs_sleep_body">A second watch on the wrist (Samsung Health), or Sleep as Android, writing the hypnogram into Health Connect. Without one, Pendulum knows when you move but not when you sleep: it then falls back on its own immobility mask, which is less reliable, and flags this on every night concerned.</string>
     <string name="onboarding_needs_nights_title">Three nights minimum, five to seven preferably</string>
@@ -1563,9 +1563,9 @@
 
       It states the three conditions `StopConditions.evaluate` puts first and that the user can
       recognise from their bed — putting the watch on its charger, getting up, or a night that
-      runs long — and the fixed cut-off time, 10:00 local time once the recording has run for more
-      than an hour (`RecordingService.stopAtLocalMinutes`, which nothing lets the user change). The
-      cut-off used to be left out as a guard rail; it is not one for someone who sleeps until 11:00
+      runs long — and the cut-off time, local time once the recording has run for more than an hour
+      (`StopTime`: 10:00 by default, set below between 05:00 and 12:00). %1$s is that time, `HH:MM`.
+      The cut-off used to be left out as a guard rail; it is not one for someone who sleeps until 11:00
       or after a night shift, whose night it cuts every time. The other two (battery below 5%, disk
       full) are guard rails: listing them here would make a sentence nobody reads, and each already
       says itself when it stops the night, through `stopReasonText` on the watch.
@@ -1573,7 +1573,18 @@
       "on the charger" and not "when charging": the watch asks for sixty seconds of sustained
       charge, because a magnetic charger produces brief false contacts.
     -->
-    <string name="settings_auto_stop_value">on the charger, on waking, after 10 h, or at 10:00 in the morning</string>
+    <string name="settings_auto_stop_value">on the charger, on waking, after 10 h, or at %1$s in the morning</string>
+
+    <!--
+      The stop time, adjustable since December 2026. The note says the two things a
+      user would otherwise find out the hard way: it is the next night the watch starts once it
+      has the new time that changes, not the one being recorded (a watch out of range keeps the
+      last time it received), and the ten-hour limit still applies.
+    -->
+    <string name="settings_stop_time">Stop time</string>
+    <string name="settings_stop_time_note">10:00 by default, between 05:00 and 12:00. Applies from the next night the watch starts after receiving it; a recording still stops after 10 hours.</string>
+    <string name="settings_stop_time_earlier">Stop 15 minutes earlier</string>
+    <string name="settings_stop_time_later">Stop 15 minutes later</string>
     <!-- **No caller**: manual synchronisation has no button in the settings. -->
     <string name="settings_sync_now">Synchronise now</string>
 

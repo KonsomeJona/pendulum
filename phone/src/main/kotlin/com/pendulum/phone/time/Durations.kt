@@ -97,6 +97,14 @@ class Durations(divisor: Long) {
      */
     val startFeedbackMs: Long = TimeScale.ms(TimeUnit.SECONDS.toMillis(6), divisor)
 
+    /**
+     * The tolerance between the watch's clock and the phone's when a header is compared with the
+     * last erasure (`ErasureGuard`). Ten minutes: a paired watch takes its time from the phone,
+     * so this is for a clock set by hand. Compressed with the rest, so that a bench night started
+     * just before an erasure at scale is still refused.
+     */
+    val erasureClockMarginMs: Long = TimeScale.ms(TimeUnit.MINUTES.toMillis(10), divisor)
+
     companion object {
 
         /** The catalogue of the compiled variant. A single read point, a single divisor. */

@@ -10,6 +10,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.pendulum.format.wire.StopReason
+import com.pendulum.wear.record.BootReceiver
+import com.pendulum.wear.record.NightClose
+import com.pendulum.wear.record.NightRecord
 import com.pendulum.wear.record.RecordingService
 import com.pendulum.wear.record.SessionCustody
 import com.pendulum.wear.record.SessionStore
@@ -38,15 +41,12 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         val bm = ctx.getSystemService(BatteryManager::class.java)
         val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
         val charging = bm?.isCharging ?: false
-        if (!charging && pct < 30) {
-            // Retry rather than fail: the catch-up is never urgent, and it will take place on the
-            // morning charger in any case.
-            return@withContext Result.retry()
-        }
-
         val store = SessionStore(ctx)
         val finalizeHex = inputData.getString(KEY_FINALIZE_SESSION)
 
+        // The close is not held to the energy rule (revue lot refonte, constat 2B): it is one
+        // small `putDataItem`, and while it waited for the battery a crashed night stayed OPEN on
+        // both sides, the phone's included.
         if (finalizeHex != null) {
             // The close runs under its own unique work (see `uniqueWork`); the catch-up itself is
             // handed to the shared one rather than run here, so that the close does not run a
@@ -61,11 +61,29 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             return@withContext finalizeResult(outcome)
         }
 
-        // Every crash close decided and not yet announced is relaunched (revue lot 1c,
-        // constat 5). Its own unique work is the only thing that retries it, and a work
-        // cancelled, purged, or consumed while its file stayed would leave the night OPEN on the
-        // phone for good. KEEP: a close already waiting or running is left as it is.
-        store.pendingCloses.hexes().forEach { enqueue(ctx, it) }
+        // Every close decided and not yet announced is relaunched (revue lot 1c, constat 5), and
+        // every OPEN night a newer one has left behind is closed (revue lot 1d: a new night used
+        // to overwrite the marker of a crashed one, which then stayed OPEN on the phone for
+        // good). Their own unique work is the only thing that retries them. KEEP: a close
+        // already waiting or running is left as it is; a failed one waits out its backoff.
+        val sweep: () -> Unit = {
+            try {
+                val now = System.currentTimeMillis()
+                SessionCustody.sweep(
+                    nights = store.nights,
+                    dirExists = { store.sessionDir(it).exists() },
+                    nowMs = now,
+                    resumable = { BootReceiver.resumeAllowed(it, now, isCharging = charging) },
+                ).forEach { enqueue(ctx, it) }
+            } catch (e: Exception) {
+                Log.w(TAG, "could not go over the night states", e)
+            }
+        }
+        if (!mayTransfer(charging, pct, sweep)) {
+            // Retry rather than fail: the catch-up is never urgent, and it will take place on the
+            // morning charger in any case.
+            return@withContext Result.retry()
+        }
 
         // Listed **before** the marker is read. The service writes only into the directory of
         // the session the marker names, and writes the marker before it creates that directory;
@@ -105,8 +123,9 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             val files = dir.listFiles { f: File -> f.name.endsWith(".pendulum") } ?: emptyArray()
             if (files.isEmpty()) {
                 // Fully acknowledged session: the directory holds nothing but its sidecar any
-                // more, so it is released. This is the quota purge, done as we go.
-                if (hex != activeHex) dir.deleteRecursively()
+                // more, so it is released. This is the quota purge, done as we go. Its state is
+                // outside `chunks/` and stays.
+                if (hex != activeHex && hex != SessionCustody.writerHex) dir.deleteRecursively()
                 continue
             }
             // Two catch-ups can run at once (see the close branch above): a push that loses its
@@ -130,42 +149,97 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
     private fun finalizeCrashedSession(ctx: Context, store: SessionStore, hex: String): SessionCustody.CrashClose =
         // Decided under `SessionCustody`, against the resume: a resume that got there first
         // (the watchdog does not ask BootReceiver) has declared itself the writer, even before
-        // `RecordingService.isRunning` is set; a resume that comes second finds no marker and
-        // stops. The announcement to the phone is made after the lock is released, from a
-        // pending close kept on disk until it has gone through.
+        // `RecordingService.isRunning` is set; a resume that comes second finds the night
+        // CLOSING and stops. The announcement to the phone is made after the lock is released,
+        // from the CLOSING state kept on disk until it has gone through.
         SessionCustody.closeCrashed(
             hex = hex,
             dir = store.sessionDir(hex),
-            readMarker = store::readMarker,
-            serviceRunning = { RecordingService.isRunning },
-            pending = store.pendingCloses,
-            close = { marker, totalChunks, endWallMs ->
-                DataLayerTransfer.closeSession(
-                    ctx = ctx,
-                    marker = marker,
-                    endWallMs = endWallMs,
-                    totalChunks = totalChunks,
-                    reason = StopReason.CRASH,
-                )
-            },
-            clearActive = store::clearActive,
+            nights = store.nights,
+            put = { r -> announceClose(ctx, r) },
+            stopped = stopFromInput(inputData),
         )
 
     companion object {
         private const val TAG = "PendulumSync"
+
+        /** The CLOSED header of a CLOSING night, as its state fixed it. */
+        fun announceClose(ctx: Context, r: NightRecord) {
+            val close = requireNotNull(r.close) { "night ${r.marker.sessionHex} is CLOSING without a close" }
+            DataLayerTransfer.closeSession(
+                ctx = ctx,
+                marker = r.marker,
+                endWallMs = close.endWallMs,
+                totalChunks = close.totalChunks,
+                reason = close.reason,
+            )
+        }
+
         const val UNIQUE_NAME = "pendulum-transfer"
+
+        /**
+         * The sweep, then the energy rule: "charger **or** battery above 30 %" holds back the
+         * transfer only (revue lot refonte-2, constat 2). The sweep only enqueues closes, each of
+         * which is one small put; behind the rule, a crashed night stayed OPEN on both sides
+         * until the battery came back.
+         *
+         * @return true when the transfer may go on.
+         */
+        internal fun mayTransfer(charging: Boolean, pct: Int, sweep: () -> Unit): Boolean {
+            sweep()
+            return charging || pct >= 30
+        }
         const val KEY_FINALIZE_SESSION = "finalize_session"
+        private const val KEY_STOP_TOTAL = "stop_total_chunks"
+        private const val KEY_STOP_END = "stop_end_wall_ms"
+        private const val KEY_STOP_REASON = "stop_reason"
+
+        /**
+         * The input of a close's work. [stopped] is the close a stop decided and could not write
+         * (`SessionCustody.closeOnStop` → `Unwritten`): carried here because WorkManager keeps the
+         * input on disk, so a close that runs in a new process — the service stopped, the empty
+         * process killed — still announces the stop's reason, total and end, not CRASH (revue lot
+         * refonte-2, constat 5). Under KEEP, a close already waiting for the same night keeps its
+         * own input; none is enqueued for a night still being written.
+         */
+        internal fun finalizeInput(hex: String, stopped: NightClose? = null): Data =
+            Data.Builder().apply {
+                putString(KEY_FINALIZE_SESSION, hex)
+                if (stopped != null) {
+                    putInt(KEY_STOP_TOTAL, stopped.totalChunks)
+                    putLong(KEY_STOP_END, stopped.endWallMs)
+                    putString(KEY_STOP_REASON, stopped.reason.name)
+                }
+            }.build()
+
+        /** The stop's close carried by [finalizeInput], null when there is none or it is unreadable. */
+        internal fun stopFromInput(data: Data): NightClose? {
+            val reason = data.getString(KEY_STOP_REASON)
+                ?.let { name -> StopReason.entries.firstOrNull { it.name == name } }
+                ?: return null
+            val total = data.getInt(KEY_STOP_TOTAL, -1)
+            val end = data.getLong(KEY_STOP_END, Long.MIN_VALUE)
+            if (total < 0 || end == Long.MIN_VALUE) return null
+            return NightClose(total, end, reason)
+        }
         private const val FINALIZE_PREFIX = "pendulum-finalize-"
 
         /**
          * What the close's unique work answers WorkManager (revue lot 1, constat 5). A close that
          * failed — the seal or the announcement threw — is retried: answering `success()`
          * consumed the KEEP work, the session stayed OPEN on the phone and the marker on the
-         * watch, the very loss the per-session work exists to prevent. The marker is still
-         * there, so the retry has everything it needs.
+         * watch, the very loss the per-session work exists to prevent. The night is still OPEN
+         * or CLOSING on disk, so the retry has everything it needs.
+         *
+         * A night found with a live writer is retried too (revue lot refonte, constat 2): the
+         * writer usually closes it itself, and the retry then finds it closed and ends; but a
+         * writer whose own close could not be written leaves it OPEN, and a work consumed here
+         * was the only thing that would ever have closed it.
          */
-        internal fun finalizeResult(outcome: SessionCustody.CrashClose): Result =
-            if (outcome == SessionCustody.CrashClose.FAILED) Result.retry() else Result.success()
+        internal fun finalizeResult(outcome: SessionCustody.CrashClose): Result = when (outcome) {
+            SessionCustody.CrashClose.FAILED, SessionCustody.CrashClose.WRITER_ALIVE -> Result.retry()
+            SessionCustody.CrashClose.CLOSED, SessionCustody.CrashClose.NOTHING -> Result.success()
+        }
 
         /** The unique work a request goes to, and what it does to the one already waiting. */
         internal fun uniqueWork(finalizeSessionHex: String?): Pair<String, ExistingWorkPolicy> =
@@ -184,10 +258,9 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                 FINALIZE_PREFIX + finalizeSessionHex to ExistingWorkPolicy.KEEP
             }
 
-        fun enqueue(ctx: Context, finalizeSessionHex: String? = null) {
-            val data = Data.Builder().apply {
-                finalizeSessionHex?.let { putString(KEY_FINALIZE_SESSION, it) }
-            }.build()
+        /** @param stopped see [finalizeInput]; only with [finalizeSessionHex]. */
+        fun enqueue(ctx: Context, finalizeSessionHex: String? = null, stopped: NightClose? = null) {
+            val data = if (finalizeSessionHex == null) Data.EMPTY else finalizeInput(finalizeSessionHex, stopped)
             val (name, policy) = uniqueWork(finalizeSessionHex)
             WorkManager.getInstance(ctx).enqueueUniqueWork(
                 name,

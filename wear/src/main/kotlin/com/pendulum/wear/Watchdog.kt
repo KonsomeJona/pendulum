@@ -13,8 +13,10 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.pendulum.wear.record.RecordingService
+import com.pendulum.wear.record.SessionMarker
 import com.pendulum.wear.record.SessionStore
 import com.pendulum.wear.time.Durations
+import com.pendulum.wear.transfer.SyncWorker
 import java.util.concurrent.TimeUnit
 
 /**
@@ -87,6 +89,33 @@ object Watchdog {
 
     const val RESTART_NAME = "pendulum-restart"
     const val KEY_RESTART = "restart"
+
+    /** What a run of the watchdog does with the night it finds. */
+    sealed class Decision {
+        object Nothing : Decision()
+        object Resume : Decision()
+        data class Close(val hex: String) : Decision()
+    }
+
+    /**
+     * The decision of a periodic run, pure so that it is tested.
+     *
+     * A night past its time with no service behind it is closed, not left alone (revue lot
+     * refonte-2, constat 2). It used to answer "nothing to do" and keep running every fifteen
+     * minutes: a night whose resume the system refused from the background stayed `OPEN` on the
+     * watch and on the phone until the next START, a reboot or a sync asked from the phone, the
+     * chunk being written at the crash neither sealed nor sent — the watch put on its charger in
+     * the morning changed nothing, since nothing listens to the charger. The watchdog is the one
+     * thing still running at that point.
+     */
+    internal fun decide(marker: SessionMarker?, running: Boolean, nowMs: Long): Decision = when {
+        marker == null || running -> Decision.Nothing
+        // The same guard rails as the resume after reboot, and the same code: a recording whose
+        // time has passed is never restarted just because its state says OPEN. See
+        // `SessionMarker.isStale`.
+        marker.isStale(nowMs) -> Decision.Close(marker.sessionHex)
+        else -> Decision.Resume
+    }
 }
 
 class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
@@ -99,16 +128,17 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         }
 
         val marker = SessionStore(ctx).readMarker()
-            ?: return Result.success() // no active night: nothing to watch
-
-        if (RecordingService.isRunning) return Result.success()
-
-        // The same guard rails as the resume after reboot, and now the same code: we never
-        // restart a recording whose time has passed just because a marker is lying around. See
-        // `SessionMarker.isStale`.
-        if (marker.isStale(System.currentTimeMillis())) return Result.success()
-
-        return start(ctx, RecordingService.ACTION_RESUME)
+        return when (val d = Watchdog.decide(marker, RecordingService.isRunning, System.currentTimeMillis())) {
+            Watchdog.Decision.Nothing -> Result.success()
+            Watchdog.Decision.Resume -> start(ctx, RecordingService.ACTION_RESUME)
+            is Watchdog.Decision.Close -> {
+                // The close has its own unique work, retried until it goes through; the
+                // watchdog has nothing left to watch.
+                SyncWorker.enqueue(ctx, d.hex)
+                Watchdog.stop(ctx)
+                Result.success()
+            }
+        }
     }
 
     private fun start(ctx: Context, action: String): Result = try {

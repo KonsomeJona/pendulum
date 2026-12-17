@@ -108,6 +108,18 @@
                     android:host="*"
                     android:path="/pendulum/erase" />
             </intent-filter>
+            <!--
+                The phone's settings (the stop time), kept as they arrive so that the start of a
+                night does not wait on a read of the replicated store. Same reason as above for a
+                filter of its own: without it the item is replicated and delivered to nobody.
+            -->
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:path="/pendulum/settings" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
                 <data

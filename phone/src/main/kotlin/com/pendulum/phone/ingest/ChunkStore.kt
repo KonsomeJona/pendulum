@@ -65,6 +65,23 @@ class ChunkStore(private val root: File) {
     fun deleteSession(sessionHex: String): Boolean = sessionDir(sessionHex).deleteRecursively()
 
     /**
+     * Removes the directories of the nights the erasure refused, [refused] being
+     * `ErasureGuard`'s identifiers, and nothing else (revue lot refonte, constat 3; revue lot
+     * refonte-2, constat 1). Those chunks belong to a night the user erased; `ErasureGuard` already
+     * drops them as they arrive, and this catches the ones written before the night was known to
+     * be refused.
+     *
+     * Not "every directory with no session row". A row can be missing for other reasons: a header
+     * still on its way, a header lost, a database recreated empty after it was found corrupt. The
+     * raw chunks are the only copy of the night, and the rescore of the whole campaign depends on
+     * them, so a directory nothing claims is kept for a later recovery.
+     *
+     * @return the directories removed.
+     */
+    fun purgeErased(refused: Set<String>): List<String> =
+        listSessions().filter { hex -> hex in refused && deleteSession(hex) }
+
+    /**
      * Erases **every** raw chunk. This is the disk half of the "delete everything" button:
      * emptying the database without coming through here would leave eight hours of accelerometer
      * signal per night on the phone, which the user believes they have erased.

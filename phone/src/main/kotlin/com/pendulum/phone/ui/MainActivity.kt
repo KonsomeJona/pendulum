@@ -517,6 +517,7 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                     onImportNight = { opener.launch(arrayOf("*/*")) },
                     onP1Report = { nav.navigate(ROUTE_P1) },
                     onCycleTheme = vm::cycleTheme,
+                    onStepStopTime = vm::stepStopTime,
                 )
             }
             // The notice, read-only. No blocking scroll and no checkboxes: the gate is the

@@ -2,6 +2,8 @@ package com.pendulum.wear.transfer
 
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ListenableWorker.Result
+import com.pendulum.wear.record.MemoryNights
+import com.pendulum.wear.record.NightState
 import com.pendulum.wear.record.SessionCustody
 import com.pendulum.wear.record.SessionMarker
 import org.assertj.core.api.Assertions.assertThat
@@ -48,44 +50,41 @@ class SyncWorkPolicyTest {
     @TempDir
     lateinit var dir: File
 
-    private val pending = object : SessionCustody.PendingCloses {
-        val map = HashMap<String, SessionCustody.PendingClose>()
-        override fun read(hex: String) = map[hex]
-        override fun write(p: SessionCustody.PendingClose) { map[p.marker.sessionHex] = p }
-        override fun remove(hex: String) { map.remove(hex) }
-        override fun hexes() = map.keys.toList()
-    }
+    private val nights = MemoryNights()
 
     @Test
     @DisplayName("a close that throws is retried, not consumed (revue lot 1, constat 5)")
     fun `a failed close is retried`() {
-        var marker: SessionMarker? = SessionMarker("aa", 1_000L, 2_000L, 2, 0, 50, "UTC", 600)
+        nights.open(SessionMarker("aa", 1_000L, 2_000L, 2, 0, 50, "UTC", 600))
         val outcome = SessionCustody.closeCrashed(
             hex = "aa",
             dir = dir,
-            readMarker = { marker },
-            serviceRunning = { false },
-            pending = pending,
-            close = { _, _, _ -> throw IllegalStateException("Data Layer timeout") },
-            clearActive = { marker = null },
+            nights = nights,
+            put = { throw IllegalStateException("Data Layer timeout") },
         )
 
         assertThat(outcome).isEqualTo(SessionCustody.CrashClose.FAILED)
-        // The pending close stays, so the retry has something to announce (revue lot 1b,
-        // constat 1: the marker itself is cleared before the announcement).
-        assertThat(pending.map.keys).containsExactly("aa")
+        // The night stays CLOSING, so the retry has something to announce (revue lot 1b,
+        // constat 1: it can no longer be resumed either).
+        assertThat(nights.state("aa")).isEqualTo(NightState.CLOSING)
         assertThat(SyncWorker.finalizeResult(outcome).javaClass).isEqualTo(Result.retry().javaClass)
     }
 
     @Test
-    @DisplayName("a close done, not needed, or left to a live writer ends the work (revue lot 1, constat 5)")
+    @DisplayName("a close done or not needed ends the work (revue lot 1, constat 5)")
     fun `the other outcomes end the work`() {
         for (o in listOf(
             SessionCustody.CrashClose.CLOSED,
             SessionCustody.CrashClose.NOTHING,
-            SessionCustody.CrashClose.WRITER_ALIVE,
         )) {
             assertThat(SyncWorker.finalizeResult(o).javaClass).`as`(o.name).isEqualTo(Result.success().javaClass)
         }
+    }
+
+    @Test
+    @DisplayName("a close that found a live writer is retried, not consumed: the writer may stop without closing (revue lot refonte, constat 2)")
+    fun `a live writer does not consume the close`() {
+        assertThat(SyncWorker.finalizeResult(SessionCustody.CrashClose.WRITER_ALIVE).javaClass)
+            .isEqualTo(Result.retry().javaClass)
     }
 }

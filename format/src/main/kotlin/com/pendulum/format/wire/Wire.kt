@@ -125,9 +125,19 @@ object WirePaths {
      *
      * The payload is the erasure instant, and the watch compares it with the **start** of each
      * session it holds: a night started after the erasure is not the phone's to disown, and the
-     * item may reach the watch hours late, after such a night has begun.
+     * item may reach the watch hours late, after such a night has begun. It also carries the nights
+     * the phone held at the erasure, disowned whatever their start, because the phone refuses
+     * those by identifier and the two sides must agree on them whatever their clocks say.
      */
     const val ERASE = "/pendulum/erase"
+
+    /**
+     * Phone → watch: the settings the watch applies to the next night — today the stop time
+     * only ([WatchSettings]). An item and not a message, for the reason given on [ERASE]: the
+     * user changes it in the afternoon, the watch is on its charger in another room, and it must
+     * find the value there in the evening.
+     */
+    const val SETTINGS = "/pendulum/settings"
 
     fun context(nightKey: String) = CONTEXT_PREFIX + nightKey
 
@@ -236,7 +246,15 @@ class WireFormatException(message: String) : IOException(message)
  *
  * @param erasedBeforeMs the instant of the erasure on the phone's wall clock. Every session
  *   whose `startWallMs` is earlier is disowned: its files and its items go, and if it is still
- *   being recorded it is stopped. A session started at or after this instant is left alone.
+ *   being recorded it is stopped. A session started at or after this instant is left alone,
+ *   unless it is in [hexes].
+ * @param hexes the nights the phone held when it erased, rows and chunk directories: disowned
+ *   whatever their start (revue lot refonte-2, constat 3). The phone refuses them by identifier,
+ *   with no clock involved; the watch compared only the start, on its own clock, so a night
+ *   started a few seconds before the erasure on a watch whose clock was ahead was kept on the
+ *   watch while the phone dropped its chunks without acknowledging them — kept there for good.
+ *   Appended after the instant and read only when present: an erasure put by the previous
+ *   version reads with no identifiers.
  *
  * Versioned and framed like every other structure of the protocol, and not the bare decimal
  * string the context item carries: the watch has to **read this number back** and act on it,
@@ -248,18 +266,87 @@ class WireFormatException(message: String) : IOException(message)
  * same thing, and this is not a command at all but a fact the phone states about itself — see
  * [WirePaths.ERASE].
  */
-data class Erasure(val erasedBeforeMs: Long) {
+data class Erasure(val erasedBeforeMs: Long, val hexes: Set<String> = emptySet()) {
 
-    fun encode(): ByteArray = WireWriter(16)
+    init {
+        require(hexes.size <= 0xFFFF) { "too many nights: ${hexes.size}" }
+    }
+
+    /** The identifiers sorted, so that the same erasure puts the same bytes. */
+    fun encode(): ByteArray = WireWriter(16 + 36 * hexes.size)
         .u8(WireProtocol.VERSION)
         .i64(erasedBeforeMs)
+        .i16(hexes.size)
+        .apply { hexes.sorted().forEach { str(it) } }
         .toByteArray()
 
     companion object {
         fun decode(bytes: ByteArray): Erasure {
             val r = WireReader(bytes)
             r.version("Erasure")
-            return Erasure(erasedBeforeMs = r.i64())
+            val before = r.i64()
+            if (r.atEnd()) return Erasure(before)
+            val n = r.u16()
+            return Erasure(before, (0 until n).mapTo(LinkedHashSet()) { r.str() })
+        }
+    }
+}
+
+/**
+ * The time of day the watch stops recording, in minutes since local midnight.
+ *
+ * 10:00 by default, and the user may choose between 05:00 and 12:00 in steps of a quarter of an
+ * hour. The ten-hour maximum duration stays whatever is chosen: a night started after the stop
+ * time runs until the next occurrence of that time or for ten hours, whichever comes first.
+ *
+ * Here, in the module both applications share, so that the phone that offers the choice and the
+ * watch that applies it refuse exactly the same values.
+ */
+object StopTime {
+    const val DEFAULT_MINUTES = 10 * 60
+    const val MIN_MINUTES = 5 * 60
+    const val MAX_MINUTES = 12 * 60
+    const val STEP_MINUTES = 15
+
+    fun isValid(minutes: Int): Boolean =
+        minutes in MIN_MINUTES..MAX_MINUTES && minutes % STEP_MINUTES == 0
+
+    /** `HH:MM` in ASCII digits whatever the locale, as the settings show it. */
+    fun label(minutes: Int): String =
+        (minutes / 60).toString().padStart(2, '0') + ":" + (minutes % 60).toString().padStart(2, '0')
+
+    /** [minutes] moved by [steps] quarters of an hour, held within the bounds. */
+    fun step(minutes: Int, steps: Int): Int {
+        val base = if (isValid(minutes)) minutes else DEFAULT_MINUTES
+        return (base + steps * STEP_MINUTES).coerceIn(MIN_MINUTES, MAX_MINUTES)
+    }
+}
+
+/**
+ * `/pendulum/settings` — phone → watch. See [WirePaths.SETTINGS].
+ *
+ * Versioned and framed like [Erasure], for the same reason: the watch acts on the number, so a
+ * payload it cannot read must be refused rather than read as zero. A stop time outside
+ * [StopTime] is refused the same way — the watch then keeps the value it had.
+ */
+data class WatchSettings(val stopAtLocalMinutes: Int) {
+
+    init {
+        require(StopTime.isValid(stopAtLocalMinutes)) { "stop time out of bounds: $stopAtLocalMinutes" }
+    }
+
+    fun encode(): ByteArray = WireWriter(8)
+        .u8(WireProtocol.VERSION)
+        .i32(stopAtLocalMinutes)
+        .toByteArray()
+
+    companion object {
+        fun decode(bytes: ByteArray): WatchSettings {
+            val r = WireReader(bytes)
+            r.version("WatchSettings")
+            val minutes = r.i32()
+            if (!StopTime.isValid(minutes)) throw WireFormatException("WatchSettings: stop time $minutes out of bounds")
+            return WatchSettings(minutes)
         }
     }
 }
@@ -401,6 +488,9 @@ internal class WireReader(private val buf: ByteArray) {
         val n = u16()
         return IntArray(n) { i32() }
     }
+
+    /** True when everything has been read: a field appended by a later version is absent. */
+    fun atEnd(): Boolean = pos == buf.size
 
     /** Checks the version byte at the head of the payload. */
     fun version(what: String): Int {

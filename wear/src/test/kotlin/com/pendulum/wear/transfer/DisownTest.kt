@@ -1,11 +1,20 @@
 package com.pendulum.wear.transfer
 
+import com.pendulum.format.wire.StopReason
+import com.pendulum.wear.record.MemoryNights
+import com.pendulum.wear.record.NightClose
+import com.pendulum.wear.record.NightRecord
+import com.pendulum.wear.record.NightState
 import com.pendulum.wear.record.SessionCustody
 import com.pendulum.wear.record.SessionMarker
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * What the phone's erase order does to the watch's disk, and what it leaves alone.
@@ -15,7 +24,7 @@ import java.io.File
  * acknowledged — and a night being recorded came back at its close, when the service re-put the
  * CLOSED header and the phone recreated the row from it.
  *
- * The marker, the clock, the sidecar reader and the store are injected, as in
+ * The night states, the clock, the sidecar reader and the store are injected, as in
  * `AckReconciliationTest`: what is asserted is the policy, not Google Play Services.
  */
 class DisownTest {
@@ -44,31 +53,24 @@ class DisownTest {
         stopAtLocalMinutes = 600,
     )
 
+    private val nights = MemoryNights()
+
+    /** A `RecordingService` instance. */
+    private val instance = Any()
+
+    @AfterEach
+    fun noWriterLeft() = SessionCustody.detach(SessionCustody.writerHex, instance)
+
     private fun disown(
-        active: SessionMarker? = null,
-        recording: Boolean = false,
         starts: Map<String, Long?> = emptyMap(),
         deleteItems: (String) -> Unit = {},
-        clearActive: () -> Unit = {},
     ) = DataLayerTransfer.disownSessions(
         chunksRoot = root,
-        active = active,
-        recording = recording,
+        nights = nights,
         erasedBeforeMs = erasedAt,
         startOf = { dir -> starts[dir.name] },
         deleteItems = deleteItems,
-        clearActive = clearActive,
-        pending = pending,
     )
-
-    /** `pending_crash_closes/`, in memory. */
-    private val pending = object : SessionCustody.PendingCloses {
-        val map = HashMap<String, SessionCustody.PendingClose>()
-        override fun read(hex: String) = map[hex]
-        override fun write(p: SessionCustody.PendingClose) { map[p.marker.sessionHex] = p }
-        override fun remove(hex: String) { map.remove(hex) }
-        override fun hexes() = map.keys.toList()
-    }
 
     @Test
     fun `a session started before the erasure loses its files and its items`() {
@@ -112,28 +114,26 @@ class DisownTest {
         // tombstone. The files go now; the tombstone catches the rest; the caller stops the
         // service.
         val dir = session("cc", 0, 1, 2)
-        var markerCleared = false
+        nights.open(marker("cc", erasedAt - 3 * hour))
+        SessionCustody.beginNew(marker("cc", erasedAt - 3 * hour), instance, nights)
 
-        val result = disown(
-            active = marker("cc", erasedAt - 3 * hour),
-            recording = true,
-            clearActive = { markerCleared = true },
-        )
+        val result = disown()
 
         assertThat(result.sessions).containsExactly("cc")
         assertThat(result.stopRecording).isTrue()
         assertThat(dir).isDirectory()
         assertThat(dir.listFiles { f -> f.name.endsWith(".pendulum") }).isEmpty()
         assertThat(DataLayerTransfer.isDisowned(dir)).isTrue()
-        // The marker is the service's to clear, in `finalizeSession`, once it has closed.
-        assertThat(markerCleared).isFalse()
+        // The tombstone: the service's close will find nothing to announce.
+        assertThat(nights.state("cc")).isEqualTo(NightState.ERASED)
     }
 
     @Test
     fun `the recording started after the erasure carries on`() {
         val dir = session("cc", 0)
+        SessionCustody.beginNew(marker("cc", erasedAt + hour), instance, nights)
 
-        val result = disown(active = marker("cc", erasedAt + hour), recording = true)
+        val result = disown()
 
         assertThat(result.sessions).isEmpty()
         assertThat(result.stopRecording).isFalse()
@@ -146,18 +146,15 @@ class DisownTest {
         // Otherwise the next resume path — boot, watchdog, START_STICKY — would bring the night
         // back and record it to its planned end, and the close would announce it to the phone.
         val dir = session("dd", 0, 1)
-        var markerCleared = false
+        nights.open(marker("dd", erasedAt - 2 * hour))
 
-        val result = disown(
-            active = marker("dd", erasedAt - 2 * hour),
-            recording = false,
-            clearActive = { markerCleared = true },
-        )
+        val result = disown()
 
         assertThat(result.sessions).containsExactly("dd")
         assertThat(result.stopRecording).isFalse()
         assertThat(dir).doesNotExist()
-        assertThat(markerCleared).isTrue()
+        assertThat(nights.state("dd")).isEqualTo(NightState.ERASED)
+        assertThat(SessionCustody.claimResume("dd", instance, File(root, "dd"), nights) { it }).isNull()
     }
 
     @Test
@@ -213,41 +210,94 @@ class DisownTest {
 
     @Test
     fun `an erased night whose crash close is pending is not announced by the retry (revue lot 1c, constat 2)`() {
-        // The crash close was decided (marker cleared, pending close written) and its
-        // announcement failed: the phone was out of range. Then the user erased everything.
-        val crashed = marker("aa", erasedAt - 6 * hour)
+        // The crash close was decided (night CLOSING) and its announcement failed: the phone was
+        // out of range. Then the user erased everything.
         session("aa", 0, 1, 2)
-        var activeMarker: SessionMarker? = crashed
+        nights.open(marker("aa", erasedAt - 6 * hour))
         val first = SessionCustody.closeCrashed(
-            "aa", File(root, "aa"), { activeMarker }, serviceRunning = { false }, pending = pending,
-            close = { _, _, _ -> throw IllegalStateException("Data Layer timeout") },
-            clearActive = { activeMarker = null },
+            "aa", File(root, "aa"), nights, put = { throw IllegalStateException("Data Layer timeout") },
         )
         assertThat(first).isEqualTo(SessionCustody.CrashClose.FAILED)
 
         disown(starts = mapOf("aa" to erasedAt - 6 * hour))
 
         val announced = ArrayList<String>()
-        val retry = SessionCustody.closeCrashed(
-            "aa", File(root, "aa"), { activeMarker }, serviceRunning = { false }, pending = pending,
-            close = { m, _, _ -> announced += m.sessionHex },
-            clearActive = { activeMarker = null },
-        )
+        val retry = SessionCustody.closeCrashed("aa", File(root, "aa"), nights, put = { announced += it.marker.sessionHex })
         assertThat(announced).isEmpty()
         assertThat(retry).isEqualTo(SessionCustody.CrashClose.NOTHING)
-        assertThat(pending.map).isEmpty()
+        assertThat(nights.state("aa")).isEqualTo(NightState.ERASED)
     }
 
     @Test
-    fun `a pending crash close is dropped by the erasure even once its directory is gone (revue lot 1c, constat 2)`() {
+    fun `a CLOSING night is erased even once its directory is gone (revue lot 1c, constat 2)`() {
         // Every chunk was acknowledged and the catch-up released the directory; only the
         // announcement is left. The erasure must still reach it, and only it.
-        pending.write(SessionCustody.PendingClose(marker("aa", erasedAt - 6 * hour), 3, erasedAt - hour))
-        pending.write(SessionCustody.PendingClose(marker("bb", erasedAt + hour), 1, erasedAt + 2 * hour))
+        nights.map["aa"] = NightRecord(marker("aa", erasedAt - 6 * hour), NightState.CLOSING, NightClose(3, erasedAt - hour, StopReason.CRASH))
+        nights.map["bb"] = NightRecord(marker("bb", erasedAt + hour), NightState.CLOSING, NightClose(1, erasedAt + 2 * hour, StopReason.CRASH))
 
         val result = disown()
 
-        assertThat(pending.map.keys).containsExactly("bb")
+        assertThat(nights.state("aa")).isEqualTo(NightState.ERASED)
+        assertThat(nights.state("bb")).isEqualTo(NightState.CLOSING)
         assertThat(result.sessions).containsExactly("aa")
+        // A second erasure finds nothing left to do for it.
+        assertThat(disown().sessions).isEmpty()
+    }
+
+    @Test
+    fun `a resume that claims the night while the erasure waits for the lock is seen, and the night tombstoned (revue lot 1d, constat 2)`() {
+        // The resume at boot and the erasure item delivered at the same moment. The resume
+        // declares its writer under the lock before the interface says RECORDING; the erasure
+        // used to decide "nobody records" from a reading taken before the lock, deleted the
+        // directory without a tombstone, and the live service announced the erased night.
+        val dir = session("aa", 0, 1)
+        nights.open(marker("aa", erasedAt - 6 * hour))
+        val holding = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val resumer = thread {
+            SessionCustody.locked {
+                holding.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                assertThat(SessionCustody.claimResume("aa", instance, dir, nights) { it }).isNotNull
+            }
+        }
+        assertThat(holding.await(5, TimeUnit.SECONDS)).isTrue()
+        var result: DataLayerTransfer.Disowned? = null
+        val eraser = thread { result = disown() }
+        // The erasure is now waiting for the lock the resume holds.
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (eraser.state != Thread.State.BLOCKED && System.nanoTime() < deadline) Thread.sleep(1)
+        assertThat(eraser.state).isEqualTo(Thread.State.BLOCKED)
+        release.countDown()
+        resumer.join()
+        eraser.join()
+
+        assertThat(result!!.stopRecording).isTrue()
+        assertThat(DataLayerTransfer.isDisowned(dir)).isTrue()
+        assertThat(nights.state("aa")).isEqualTo(NightState.ERASED)
+    }
+
+    @Test
+    fun `a put the erasure overtakes is withdrawn (revue lot 1d, fenetre residuelle)`() {
+        var erased = false
+        val withdrawn = ArrayList<String>()
+
+        val left = DataLayerTransfer.guardedPut(
+            erased = { erased },
+            put = { erased = true }, // the erasure lands while `putDataItem` waits on GMS
+            retract = { withdrawn += "aa" },
+        )
+
+        assertThat(left).isFalse()
+        assertThat(withdrawn).containsExactly("aa")
+    }
+
+    @Test
+    fun `a put on an erased night is not made, and an ordinary put is left alone`() {
+        var puts = 0
+        assertThat(DataLayerTransfer.guardedPut({ true }, { puts++ }, { error("nothing to withdraw") })).isFalse()
+        assertThat(puts).isEqualTo(0)
+        assertThat(DataLayerTransfer.guardedPut({ false }, { puts++ }, { error("nothing to withdraw") })).isTrue()
+        assertThat(puts).isEqualTo(1)
     }
 }
