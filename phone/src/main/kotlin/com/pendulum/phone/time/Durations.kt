@@ -83,6 +83,12 @@ class Durations(divisor: Long) {
     val maxNightAgeMs: Long = TimeScale.ms(TimeUnit.HOURS.toMillis(14), divisor)
 
     /**
+     * `MorningNotice`: beyond this delay after the end of a night, its closure item is no longer
+     * news — what a reinstalled phone receives again — and no morning notification is posted.
+     */
+    val morningNoticeMaxAgeMs: Long = TimeScale.ms(TimeUnit.HOURS.toMillis(24), divisor)
+
+    /**
      * How long the feedback of the "start on the watch" button stays under the button.
      *
      * Six seconds and not two: the failure sentence is long — it names the fallback gesture,
@@ -96,6 +102,14 @@ class Durations(divisor: Long) {
      * looking at a sentence.
      */
     val startFeedbackMs: Long = TimeScale.ms(TimeUnit.SECONDS.toMillis(6), divisor)
+
+    /**
+     * The tolerance between the watch's clock and the phone's when a header is compared with the
+     * last erasure (`ErasureGuard`). Ten minutes: a paired watch takes its time from the phone,
+     * so this is for a clock set by hand. Compressed with the rest, so that a bench night started
+     * just before an erasure at scale is still refused.
+     */
+    val erasureClockMarginMs: Long = TimeScale.ms(TimeUnit.MINUTES.toMillis(10), divisor)
 
     companion object {
 

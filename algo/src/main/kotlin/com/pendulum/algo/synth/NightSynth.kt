@@ -22,6 +22,7 @@ import com.pendulum.algo.model.SleepMask
 import com.pendulum.algo.model.SleepWindow
 import com.pendulum.algo.model.Stage
 import com.pendulum.algo.dsp.BlockFlags
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -133,7 +134,7 @@ private class Generator(private val spec: NightSpec, private val seed: Long) {
         renderRrlm(root, resp)
         renderMattress(root)
         renderAlma(root)
-        blankOffBody()
+        blankOffBody(root)
         val floorG = addNoise(root)
         val gainCalG = renderRitualGain()
 
@@ -670,13 +671,60 @@ private class Generator(private val spec: NightSpec, private val seed: Long) {
         }
     }
 
-    /** Family 8: off-body. Watch on the table — constant gravity, nothing else at all. */
-    private fun blankOffBody() {
+    /**
+     * Family 8: off-body. Watch on the table — constant gravity, then, when the spec asks for a
+     * realistic table, its knocks, sway, notifications and cooling. Its own random stream: the
+     * default nights do not draw from it and are unchanged.
+     */
+    private fun blankOffBody(root: SynthRandom) {
         if (offBodyFrom < 0.0) return
         val from = Math.round(offBodyFrom * fs).toInt().coerceIn(0, n)
         val to = Math.round(offBodyTo * fs).toInt().coerceIn(0, n)
         for (i in from until to) {
             ax[i] = 0.0; ay[i] = 0.0; az[i] = 1.0
+        }
+        val d = spec.distractors
+        if (d.tableKnockPerMin <= 0.0 && d.tableSwayRmsG <= 0.0 && d.tableBuzzPerMin <= 0.0 && d.tableCoolingG <= 0.0) return
+        val rnd = root.stream("table")
+        val span = (to - from) / fs
+        if (d.tableKnockPerMin > 0.0) {
+            val len = Math.round(d.tableKnockSec * fs).toInt().coerceAtLeast(1)
+            var t = 0.0
+            while (true) {
+                t += -ln(rnd.nextDoublePositive()) * 60.0 / d.tableKnockPerMin
+                if (t >= span) break
+                val at = from + (t * fs).toInt()
+                val sign = if (rnd.nextDouble() < 0.5) -1.0 else 1.0
+                for (i in 0 until len) if (at + i < to) az[at + i] += sign * d.tableKnockG * sin(PI * i / len)
+            }
+        }
+        if (d.tableSwayRmsG > 0.0) {
+            val f = rnd.uniform(d.tableSwayHzMin, d.tableSwayHzMax)
+            val ph = rnd.uniform(0.0, 2.0 * PI)
+            val a = d.tableSwayRmsG * sqrt(2.0)
+            for (i in from until to) az[i] += a * sin(2.0 * PI * f * (i - from) / fs + ph)
+        }
+        if (d.tableBuzzPerMin > 0.0) {
+            val len = Math.round(0.4 * fs).toInt()
+            var t = 0.0
+            while (true) {
+                t += -ln(rnd.nextDoublePositive()) * 60.0 / d.tableBuzzPerMin
+                if (t >= span) break
+                val at = from + (t * fs).toInt()
+                for (b in 0 until 2) for (i in 0 until len) {
+                    val k = at + 2 * b * len + i
+                    if (k >= to) break
+                    ax[k] += d.tableBuzzRmsG * rnd.nextGaussian()
+                    ay[k] += d.tableBuzzRmsG * rnd.nextGaussian()
+                    az[k] += d.tableBuzzRmsG * rnd.nextGaussian()
+                }
+            }
+        }
+        if (d.tableCoolingG > 0.0) {
+            for (i in from until to) {
+                val c = d.tableCoolingG * (1.0 - exp(-(i - from) / fs / d.tableCoolingTauSec))
+                ax[i] += c; ay[i] -= c; az[i] += c
+            }
         }
     }
 

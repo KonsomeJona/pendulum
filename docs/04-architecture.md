@@ -12,9 +12,8 @@ reach the phone without either losing a night or spending the battery that was m
 
 This document describes decisions and their reasoning. Where a figure is an engineering estimate
 rather than a measurement, that is stated in the same sentence. The `wear` and `phone` modules described
-here are now implemented and build; they run on emulators, but **no night has ever been recorded with
-them**, so every runtime figure below remains an estimate. The byte layout in §3 is read from the code,
-not from the design notes.
+here are now implemented, build, and run on emulators; **every runtime figure below remains an
+estimate**. The byte layout in §3 is read from the code, not from the design notes.
 
 Two companions, both carrying what this file compresses.
 [`workings/CAPTURE-ARCHITECTURE.md`](workings/CAPTURE-ARCHITECTURE.md) holds the energy arithmetic worked out in
@@ -58,8 +57,9 @@ truth. What remains in `wear` and `phone` is the part that genuinely needs a dev
 lifecycle, sensor registration, the Data Layer, Room, WorkManager, and the interface.
 
 **`algo` depends on nothing at all — not even on `format`.** Its input is the minimal interface
-`SampleBlock` (`tFirstNs`, `tLastNs`, `flags`, `x`, `y`, `z`). The adapter from
-`com.pendulum.format.DecodedBlock` to `SampleBlock` lives in `phone`, not in `algo`. This is not
+`SampleBlock` (`tFirstNs`, `tLastNs`, `flags`, `x`, `y`, `z`, and `nominalHz` — the rate declared by
+the chunk header that carried the block, because a night is not at a single rate, see §2.3). The
+adapter from `com.pendulum.format.DecodedBlock` to `SampleBlock` lives in `phone`, not in `algo`. This is not
 fastidiousness: it is what lets the synthetic generator feed the chain directly, so that a
 detection result can be compared against a movement list that is known by construction rather than
 inferred. A dependency on `format` would tie the algorithm's test harness to a binary file format
@@ -158,7 +158,7 @@ datum is `reserved` on the specific watch, read at runtime and written into the 
 the `fifoMaxEventCount` field, which should carry **`reserved`, not `max`**, or into a second field
 taken from the six reserved bytes of the 80-byte header.
 
-`SensorStrategy` is a pure function `(isWakeUp, fifoReserved, fifoMax, rateHz) → AcquisitionMode`
+`SensorStrategy` is a pure function `(isWakeUp, fifoReserved, rateHz) → AcquisitionMode`
 with no Android dependency, so all four branches are covered by JVM tests.
 
 **The wake lock costs roughly 200 mAh over eight hours, about 65 % of the battery.** It is the only
@@ -202,6 +202,14 @@ and are never rewritten, because the format is append-only. Every block that fol
 
 25 Hz remains ample. Candidate limb movements last 0.5 to 10 s and the RMS envelope is computed over
 0.15 s; Nyquist is not the limiting factor, onset time resolution is, and 40 ms suffices.
+
+**A rate change is recorded in a header, so everything downstream must read it from there.** Each
+block reaches `algo` carrying the nominal of the header that delivered it, and the session nominal
+— taken from the first chunk — is only the fallback. Measured against that session nominal instead,
+every block recorded after step 3 shows a 50 % deviation against a 20 % tolerance and is rejected as
+an implausible rate: the recording is thrown away exactly when degrading has managed to save it.
+Reading the rate per block does not weaken the check, which still catches a genuinely corrupted time
+base — it is measured against the rate the watch says it was recording at.
 
 Independently of the gap monitor, `SensorPipeline` **measures the real `fs` continuously** over 60 s
 windows and raises a flag when it departs from nominal by more than 5 %. The requested rate is not
@@ -279,7 +287,7 @@ PREFLIGHT ─── blocking ──▶ IDLE + error screen
 STARTING
  │  startForeground(id, notif, FOREGROUND_SERVICE_TYPE_HEALTH)   ← BEFORE everything else
  │  SensorStrategy.decide(sensor) → mode
- │  SessionStore.begin(uuid, …) → active_session.json (fsync)
+ │  SessionCustody.beginNew → nights/<hex>.json = OPEN (fsync, see §2.8)
  │  ChunkPublisher.putSession(state = OPEN, urgent)
  │  registerListener(pipeline, sensor, 20 000 µs, latencyUs)
  │  if (mode.needsWakeLock) acquire(PARTIAL_WAKE_LOCK, "pendulum:rec")   ← no timeout
@@ -296,9 +304,10 @@ RECORDING ◀──────────────────────�
  ▼
 FINALIZING
  │  unregisterListener; last block written; ChunkStore.close(); fsync
- │  final sidecar.json; ChunkPublisher.putSession(CLOSED, totalChunks, stopReason, urgent)
+ │  final sidecar.json; nights/<hex>.json = CLOSING (total, end, stopReason)
+ │  putSession(CLOSED, totalChunks, stopReason, urgent) → nights/<hex>.json = CLOSED
  │  SyncCoordinator.push(force = true)   ← every remaining chunk, urgent
- │  releaseWakeLock; SessionStore.clearActive()
+ │  releaseWakeLock
  │  WorkManager.enqueueUniqueWork("pendulum-transfer", TransferWorker)
  ▼
 stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()  →  IDLE
@@ -316,6 +325,16 @@ Non-negotiable details:
   schedules an `AlarmManager.setExactAndAllowWhileIdle` at +30 s to start a fresh session with a new
   UUID, marked `RESTARTED_AFTER_TIMEOUT`. Cost if unnecessary: zero. Cost if necessary and absent:
   half of every night.
+- **The periodic jobs are decided on `elapsedRealtime`, never on the ticks of the `Handler`.** A
+  `Handler` runs on the uptime clock, which does not advance while the SoC is suspended, and in the
+  nominal batched mode the processor is awake a few per cent of the time between two FIFO flushes:
+  counted in ticks, a minute of night lasts on the order of half an hour. That stretches everything
+  the minute carries — the stop conditions of §2.6, so a low battery seen thirty minutes late is a
+  watch the system switches off before the clean close; the 10:00 cut-off; and the telemetry point
+  the phone counts as one per minute, which then stops dividing the 300 s rotation. `TickSchedule`
+  is a pure class that takes the clock as a parameter and hands back the duration actually covered, so
+  the off-body counter accumulates real seconds. The tick itself stays a `Handler` and stays free:
+  the decision runs in the wake of a flush the FIFO causes anyway, and wakes nothing.
 - The wake lock is acquired **without a timeout**. This is a sideloaded personal application, so
   there is no store constraint, and a timeout that expires at 4 a.m. is a silent bug.
 - The notification uses an `IMPORTANCE_LOW` channel: no sound, no vibration, `setOngoing(true)`,
@@ -336,8 +355,8 @@ Six conditions; the first to occur wins. Each writes a `stopReason` into the sid
 | 1 | **Charging detected** | `BatteryManager.isCharging` sustained for ≥ 60 s (60 s to immunise against a false positive from a magnetic charger) | `CHARGING` |
 | 2 | **Battery ≤ 5 %** | clean close plus a final `setUrgent()` burst **before** the system kills anything | `LOW_BATTERY` |
 | 3 | **Maximum duration** | `startWallMs + 10 h` | `MAX_DURATION` |
-| 4 | **Cut-off time** | local time ≥ `stopAtLocalTime` (default **10:00**) | `TIME_LIMIT` |
-| 5 | **Waking detected** | more than 80 % of 30 s epochs above the locomotion threshold over a sliding 10 min window | `WAKE_DETECTED` |
+| 4 | **Cut-off time** | local time ≥ `stopAtLocalTime`: **10:00 by default**, set on the phone between 05:00 and 12:00 by quarters of an hour (`StopTime`, urgent item `/pendulum/settings`, put again at every start of the app), kept on the watch as it arrives and read again for at most 2 s when a night starts (the connected phone's item only, and never over a value received after the read began), then frozen in its state; it applies from the next night the watch starts after receiving it. The bench's own key `bench_stop_at_minutes` wins over it in a debug build; a release build does not read it | `TIME_LIMIT` |
+| 5 | **Waking detected** | more than 80 % of 30 s epochs above the locomotion threshold over a sliding 10 min window, and **zero until that window holds its twenty epochs** | `WAKE_DETECTED` |
 | 6 | **Disk** | free space below 50 MB | `DISK_FULL` |
 
 Condition 2 is the highest-yield item in this document. It converts "the watch died at 3 a.m." into
@@ -352,20 +371,32 @@ affected blocks — and **never acted upon**. The real "watch removed" detector 
 measures locomotion: the event actually of interest ("the person got up"), not an unvalidated proxy
 for it.
 
+That detector answers only on a **full** window, and the reason is the first minute of every night.
+A ratio divided by the number of epochs closed *so far*, rather than by the twenty of the window,
+puts the very first active epoch at 1.0 — and the first active epoch is the walk from the button to
+the bed, several m/s² at the ankle. The night then closes one minute after START, cleanly, with
+nobody awake to see it. Before the window is full the "80 % of ten minutes" the condition promises
+does not exist, so neither does its verdict.
+
 ### 2.7 Recovery after reboot or crash
 
-`active_session.json` is written atomically (`tmp` + `rename`) and holds
-`{uuid, startWallMs, plannedStopWallMs, lastChunkIndex, modeFlags, nominalRateHz}`.
+Each night has its own state file, `nights/<hex>.json`, written atomically and durably (§2.8). It
+holds `{uuid, startWallMs, plannedStopWallMs, lastChunkIndex, modeFlags, nominalRateHz, zoneId,
+stopAtLocalMinutes, state}`. The night a resume takes up is the most recent night, and only while it
+is `OPEN`.
 
 `BootReceiver` listens for `BOOT_COMPLETED` and `ACTION_MY_PACKAGE_REPLACED`. **Resume only if:**
 
 ```
-marker present
+the most recent night is OPEN
 && now < startWallMs + 14 h
 && now < plannedStopWallMs
-&& local time < stopAtLocalTime
 && !isCharging
 ```
+
+`plannedStopWallMs` already holds the cut-off as an absolute instant, computed at the start across
+midnight; a separate check on the local time of day finalised as CRASH a night started at 22:00 and
+rebooted at 23:30.
 
 Otherwise: do **not** resume, but **finalise** — move `/pendulum/session` to `CLOSED` with
 `stopReason = CRASH` and let `TransferWorker` push whatever is left. Testing only the 14-hour
@@ -376,6 +407,25 @@ The first chunk after a resume carries `FLAG_GAP_BEFORE` on its first block and 
 **continues the numbering** read from the marker. It is never reset: the phone's `(sessionId, idx)`
 uniqueness constraint depends on it.
 
+**What the watch cannot carry across the reboot is its clock, and the phone has to.**
+`SensorEvent.timestamp` is `elapsedRealtimeNanos`, which restarts from zero at boot, so every block
+recorded after the reboot is dated *before* the last one recorded before it. The integrity step that
+enforces monotonicity compares each block against the last **accepted** one, which then never
+advances again, so left alone it rejects the whole second half of the night one block at a time — an
+integrity failure declared on files that are all intact, with the data sitting unused on the disk.
+The change of epoch is visible only in the chunk header, which is why the bridging lives in the
+phone's `SessionReassembler` and not in `algo`: `startElapsedRealtimeNs` is monotonic within one boot and can
+only go backwards across one, so it is the field that tells two epochs apart, and the second epoch is
+placed after the first with the wall-clock difference between the two headers. Differencing wall
+clocks is forbidden everywhere else in this project, and legitimately so; here it is the only bridge
+there is, because two boot epochs share no monotonic clock at all. Its error is seconds, the hole it
+measures is minutes, and the error lands *inside* a hole long enough to be cut as a segment break, so
+no inter-movement interval — the quantity this application measures — is ever computed across it. A
+floor keeps a wall clock that stepped back at boot (an NTP correction right after starting) from
+landing on top of the samples already stacked. Each bridge is **counted** in the reassembly result
+(`Night.epochResets`), never silent: a bridged night is intact, which is the point of the repair, but
+it was not measured under quite the same conditions as one that needed no bridge.
+
 **A blind spot to measure: credential encryption.** If the watch has a lock code, `BOOT_COMPLETED`
 is only broadcast after unlock, and credential-encrypted storage is unreachable before that. A
 watch that reboots at 3 a.m. **while worn** stays locked until morning, so no resume happens.
@@ -384,6 +434,109 @@ storage, which is more exposed and more complex, for an uncertain gain. How long
 actually takes to resume is a measurement to make. If the answer is "not before morning", then the
 clean shutdown on low battery (condition 2) becomes the principal protection against losing a
 night.
+
+### 2.8 Night states, and who may change them
+
+A night is a file, `nights/<hex>.json`, outside `chunks/` so that neither the catch-up's purge of an
+emptied directory nor the erasure's deletion takes it. Until December 2026 a single
+`active_session.json` stood for "the" night, with a second file per crash close
+(`pending_crash_closes/`) and process-wide flags (`RecordingService.isRunning`,
+`SessionCustody.writerHex`) shared by every instance of the service and every thread. Four rounds
+of fixes left the same family of defects open: the writer compared by night rather than by
+instance, an erasure deciding on a state read before the lock, a new night overwriting the marker
+of a crashed one that nothing then closed, and failures to write or delete that were reported as
+done. The per-night state replaces all of it.
+
+```
+           beginNew                beginClose (service) / closeCrashed (no writer)
+  (none) ──────────▶ OPEN ───────────────────────────────────────────────▶ CLOSING
+                       │  ▲ claimResume                                       │ announceClose
+                       │  └─────────┘                                         ▼
+                       │                                                    CLOSED
+                       └── disown, any state, started before T or held by the phone ──▶ ERASED
+```
+
+| State | Meaning | Written by (always under the `SessionCustody` lock, after re-reading the file) |
+|---|---|---|
+| `OPEN` | recorded, or waiting for a resume or a crash close | `beginNew` (new night), `claimResume` and `update` (the service's chunk index and mode, only while `OPEN` and only by its writer) |
+| `CLOSING` | close decided: total, end and `stopReason` fixed in the file | `beginClose` (the service's stop), `closeCrashed` (a night with no writer) |
+| `CLOSED` | the CLOSED header has been put | `announceClose`, only if the file still says `CLOSING` |
+| `ERASED` | the phone erased it: never resumed, never announced | `disownSessions`, whatever the state before: a night started before the erasure instant, or one the phone held at the erasure (by identifier, as the phone refuses it) |
+
+Rules that hold the design together:
+
+- **The writer is a pair (night, instance token)**, in memory. A token means nothing once its
+  process is gone, and a process that starts has no writer. `detach` is a compare-and-set on the
+  pair, so an instance being destroyed cannot let go of the claim of the instance that resumed the
+  same night after it. A claim replaces the previous one (there is one service), except from an
+  instance already destroyed: `claimResume` reads `destroyed` under the lock and gives up.
+- **Only the most recent night can be resumed, and only while it is `OPEN`.** A night that a newer
+  one has followed is over, whatever its own file says: a crashed night whose close was still
+  waiting when the next night ended no longer becomes "the" night again. `beginNew` returns the
+  other `OPEN` nights, never the one that has a writer, and the service enqueues their crash close;
+  an instance destroyed during its start opens nothing (`beginNew` reads `destroyed` under the
+  lock, as `claimResume` does). The catch-up's `sweep` relaunches every `CLOSING` night and every
+  `OPEN` night that no live service writes and no resume will take up: a newer night exists, this
+  process stopped it, or it is the most recent and the resume conditions above refuse it now. The
+  sweep runs before the catch-up's energy rule (charger or battery above 30 %), which holds back
+  only the transfer. A night with no service behind it that the resume conditions refuse — past its
+  time, or the watch on its charger for the same minute the service waits (the watchdog reads the
+  charger again a minute after its first read) — is handed over by the watchdog, the one thing still running
+  then: it enqueues the close and stops, unless a new night has started meanwhile, where it used to
+  leave the night `OPEN` until the next START. A new night no longer overwrites a crashed one.
+- **A stop never leaves a night to be resumed.** `closeOnStop` retries the move to `CLOSING`. When
+  the disk refuses every attempt, the stop's close is kept in memory and the writer let go, under
+  the lock, before the close is enqueued: in this process the night is no longer resumed nor taken
+  for alive, and the work closes it with the stop's own reason, which also travels in the work's
+  input (kept on disk by WorkManager) for a close that runs in a new process. A close that finds a
+  live writer is retried rather than consumed. What neither carries is a resume after a reboot that
+  comes before the close is written: the night's file then still says `OPEN`.
+- **Every transition re-reads the file under the lock and throws when the file is not written or
+  not put in place** (`tmp` + `fsync` + `rename`, never a delete of the old file first). The `fsync`
+  of the directory that follows, and of `filesDir` when `nights/` is created, is **best effort**:
+  its failure is logged, not thrown. Opening a directory through `FileChannel` is not documented on
+  Android; thrown, a refusal there would fail every transition — no night could start or close —
+  for a guarantee that only matters on a power cut in the seconds after a write. A read that fails
+  with an I/O error throws too, except for a file removed between the listing and the read, which
+  is an absent night; a file that reads but does not parse is set aside as `.unreadable`, never
+  deleted. A close whose `CLOSED` cannot be written answers `FAILED`, and WorkManager retries it
+  with its backoff.
+- **A crashed night ends at its last block**, read in the chunks still on disk, or else at the
+  moment its writer closed its last chunk (kept in the night's state) once the chunks have been
+  acknowledged and deleted; never before the night's start, never after the start of the next
+  night. Not when the close runs, which can be hours later, and not at a file's modification
+  time, which the catch-up's seal changes.
+- **The erasure decides each night under the lock**, from the file and the in-memory writer at
+  that moment. A night with a live writer gets the tombstone file in its directory (the service is
+  stopped and its later chunks discarded); every dated night gets `ERASED`.
+- **Announcements are made outside the lock** (a `putDataItem` can wait 60 s on GMS). The
+  tombstone is re-read just before and just after the put, and an item put while the erasure
+  landed is withdrawn. The window that leaves — the phone receiving the item before it is
+  withdrawn — is closed on the phone (`ErasureGuard`): it refuses a session header for a night it
+  held when it erased (by identifier), or one that started more than ten minutes before its own
+  last erasure (by start; the margin is for the watch's clock and the phone's, which are seconds
+  apart when the watch takes its time from the phone; within the boot of the erasure, identified by
+  `Settings.Global.BOOT_COUNT`, the instant is taken again as "now minus the time elapsed since the
+  erasure", so a phone clock that was ahead at the erasure and set right since gives the real
+  instant; the correction only ever moves the instant earlier, and after a reboot, or with no boot
+  count, the stored instant is kept). A refused night's chunks are removed and its later chunks
+  dropped on arrival; so is a chunk of a night with no row whose own header says it opened before the
+  erasure, since its night started earlier still. The ingestion also removes any chunk directory of
+  a refused night, or with no row and a first readable chunk opened before the erasure. The refused
+  identifiers add up from one erasure to the next. A chunk directory with no session row for any
+  other reason (a header still on its way or lost, a database recreated empty) is kept: raw data is
+  never deleted automatically.
+- `CLOSED` and `ERASED` files are kept until their directory is gone **and** thirty days have passed
+  since the night started, so that an announcement still under way finds the tombstone, then
+  removed by the catch-up.
+
+**Migration.** The first `SessionStore` built after the update moves `active_session.json` to an
+`OPEN` night and each `pending_crash_closes/<hex>.json` to a `CLOSING` one (a pending close wins
+over the marker of the same night), writing the new file before deleting the old one, so that a
+kill in between only repeats the step. A pending close that cannot be parsed, and any other file
+left in the old directory (one an earlier build set aside there), is moved to
+`nights/legacy-pending-<name>.unreadable`, so that the old directory can go and the migration does
+not run again at every start.
 
 ---
 
@@ -433,7 +586,7 @@ anything that does not date an event.
 off  size  field                    type
   0     8  FILE_MAGIC "PENDCHNK"    ascii
   8     2  formatVersion            u16
- 10     2  headerSize               u16   total header length (80 in v1)
+ 10     2  headerSize               u16   total header length (80 in v1 and v2)
  12     2  nominalRateHz            u16
  14     2  fifoMaxEventCount        u16   ← write fifoReservedEventCount here (§2.2)
  16    16  sessionUuid              bytes
@@ -454,11 +607,38 @@ are all recorded because `SensorEvent.timestamp` is not guaranteed equal to
 `elapsedRealtimeNanos` — some vendors exclude suspend time — and without the three-way comparison
 that drift is invisible, shifting the fusion with the hypnogram by minutes.
 
+**And all three date the same instant: the first sample of the chunk.** That is not what writing them
+naïvely gives. A chunk is opened from the first `writeBlock`, that is at the first FIFO flush, and in
+batched mode that burst is already up to thirty seconds old when it arrives; even in continuous mode
+the 512-sample block puts 10.24 s between the first sample and the write. Stamping the two system
+clocks at the write while `firstEventTimestampNs` names the sample makes the phone — which pairs
+`startWallMs` with `firstEventTimestampNs` to place the night — project every movement of the night
+10 to 60 s late against the hypnogram and the evening record: a whole AASM epoch, and a different one
+every night, since it depends on the phase between `registerListener` and the first burst. A movement
+at a sleep/wake boundary changes epoch, and therefore status, silently. Both system clocks are
+therefore pulled back by the measured age of that first sample — both, so that a reader pairing *any*
+two of the three fields is right — and only when that age is plausible, its ceiling being twice the
+longest report latency the strategy ever asks for. Beyond that ceiling the two clock bases do not
+share an origin, and the header is left raw: an anchor that is merely late is a far smaller error
+than one moved by hours, and the raw triplet stays visible for the drift comparison above.
+
 **Format evolution rule.** The CRC *always* occupies the last two bytes of the header, and
 `headerSize` gives the length. An older reader can therefore read a file written by a newer writer
 that only *appended* fields: it reads what it knows at fixed offsets, verifies the CRC at
 `headerSize − 2`, and ignores the rest. `formatVersion` is incremented only for an *incompatible*
 change — block layout, quantisation, or the meaning of an existing field.
+
+The format is at **`FORMAT_VERSION = 2`**. v2 adds the telemetry block of §3.4; the addition is
+additive on writing but incompatible on *reading*, which is why the version moved: a v1 reader does
+not know `TLM!`, counts it as a missing magic, resynchronises on the next signal block and returns
+`desynchronised = true` — announcing a damaged file that is perfectly sound, exactly the kind of
+false red that sends people hunting for a failure that does not exist. The reverse direction holds
+without reservation: a v1 chunk still decodes here (`ChunkCodecTest."a v1 format chunk still
+decodes"`), because the repository never deletes raw data on its own (only the user's erasure
+does) and a rescoring on the day the algorithm changes has to read every night ever recorded.
+Until 2026-09 this section described v1 only, with no version number, a footer magic that did not
+exist in the code and no telemetry block at all — while `README.md` names it the only document
+that states the current byte layout.
 
 **Time zone.** An IANA identifier (`Europe/Paris`, up to 32 bytes) does not fit in the header
 without inflating it, and storing it per block would be absurd. The header carries only what a
@@ -484,36 +664,120 @@ The payload is `count × 6` bytes: three axes, i16 each, quantised at **1 LSB = 
 therefore covers −16 g to +15.9995 g, well beyond anything an ankle produces, at a resolution of
 0.00049 g that stays far below the noise floor of a MEMS accelerometer.
 
-Block flags: `FLAG_FIFO_BOUNDARY`, `FLAG_GAP_BEFORE`, `FLAG_OFF_BODY`, `FLAG_SATURATED`,
-`FLAG_NON_FINITE`. The last two are set by the writer and matter more than they look. A sample
+Block flags: `FLAG_FIFO_BOUNDARY` (bit 0), `FLAG_GAP_BEFORE` (1), `FLAG_OFF_BODY` (2),
+`FLAG_SATURATED` (3), `FLAG_NON_FINITE` (4), `FLAG_SENSOR_CLIPPED` (5). The last three are set by
+the writer and matter more than they look. A sample
 clipped at ±32767 LSB would otherwise be undetectable on re-read, and the clipping distractor in
 the verification phase would pass for real movement. A NaN or infinite sample is replaced by zero,
 which is indistinguishable from free fall — `FLAG_NON_FINITE` is the only trace that the
 substitution happened. Both are also counted, per sample rather than per axis, since a sample is
 unusable as soon as one of its axes was clipped or substituted.
 
+`FLAG_SENSOR_CLIPPED` marks a block where at least one sample touched the **sensor range** —
+`sensorMaxRange` from the file header, typically 78.45 m/s² (8 g) or 39.23 (4 g). It is distinct
+from `FLAG_SATURATED`, which marks the ceiling of the *format* at 16 g, and the two do not overlap:
+a sensor at 8 g clips at half of what the format can encode, so a movement can be clipped by the
+hardware without ever coming near `FLAG_SATURATED` — and until this flag existed that clipping was
+completely invisible on read-back. Past the rail the envelope of the movement is artificially flat
+at the top: the artefact looks like a genuine plateau, it underestimates the amplitude, and it is
+the amplitude that decides the detection threshold. A movement kept or rejected on a block carrying
+this flag was decided on its clipping, not on the signal. The flag localises the artefact to the
+block; the `clippedSamples` counter of the telemetry point (§3.4) gives its volume.
+
 The CRC is **CRC-16/CCITT-FALSE** (polynomial 0x1021, init 0xFFFF, no reflection, no final xor),
 chosen for a table-free implementation at negligible cost. Detecting that a block is corrupt
 matters more than the strength of the code. A separate **CRC-32 over the whole chunk file** travels
 in the transfer metadata (§4) and is what covers the transport.
 
-### 3.4 End-of-file marker — 32 bytes
+### 3.4 Telemetry block — 16-byte header, then `count` points of 48 bytes
 
 ```
 off  size  field
-  0     8  FILE_FOOTER_MAGIC "ENDPendulum!"
+  0     4  TELEMETRY_MAGIC "TLM!"
+  4     2  count       u16   number of points, 1..64 (MAX_TELEMETRY_POINTS)
+  6     2  pointSize   u16   size of one point, in bytes (48 in v2)
+  8     2  flags       u16   reserved, zero
+ 10     2  crc         u16 = crc16(header[0, 10) then payload)
+ 12     4  reserved, zero
+```
+
+Telemetry blocks are interleaved **between** signal blocks, never inside one: every block of the
+format is self-delimited and protected by its own CRC, so the interleaving costs nothing on
+read-back and any block remains skippable on its own. The writer emits one point per block rather
+than an accumulated burst, because a block is the unit of loss of the format — accumulating ten
+minutes of telemetry to write them at once would lose ten minutes where only one is lost. The
+overhead is 16 header bytes per point, about 0.09 % of a chunk.
+
+**Why telemetry travels inside the chunks rather than on a channel of its own.** It inherits the
+durability already built and already verified on real hardware: append-only writing, per-block
+CRC-16, transport CRC-32, push every 15 min, ack, deletion only after ack — there is nothing new
+to make reliable. A second transport path would be a second failure mode, and the constant lesson
+of this repository is that the Data Layer fails by silence. The throughput is negligible: one
+point per minute against fifty samples per second, ~23 KB against ~9 MB over an eight-hour night,
+so no size trade-off is displaced — least of all `WireProtocol.CHUNK_ROTATION_BYTES`, which stays
+the hard guard rail under the 100 KB ceiling of a `DataItem`.
+
+`pointSize` carries for the point the same evolution rule as `headerSize` for the file header: a
+newer writer may append fields at the tail of the point, an older reader reads what it knows at
+fixed offsets and skips the rest. A `pointSize` *smaller* than 48 is rejected, as is a `count`
+outside 1..64 — there would not be enough bytes to fill the fields, or the payload length would be
+aberrant — and the block is then counted as corrupt and the reader resynchronises. A telemetry
+block, valid or not, never moves the bounds of a damaged region: a point is not signal, so it
+cannot delimit a zone of lost signal.
+
+A point, 48 bytes, little-endian:
+
+```
+off  size  field
+  0     8  elapsedRealtimeNs     i64   the only clock a duration is computed on
+  8     8  sensorTsNs            i64   last SensorEvent.timestamp seen, 0 if none
+ 16     4  batteryChargeUah      i32   BATTERY_PROPERTY_CHARGE_COUNTER, or CHARGE_UNKNOWN
+ 20     4  maxIntervalUs         u32   worst inter-sample interval over the last window
+ 24     4  fsyncTotalUs          u32   since the previous point
+ 28     4  fsyncMaxUs            u32   since the previous point
+ 32     2  temperatureDeciC      i16   battery temperature, or TEMPERATURE_UNKNOWN
+ 34     2  measuredRateCentiHz   u16   fs actually delivered (50 Hz → 5000)
+ 36     2  jitterStdUs           u16   sd of the inter-sample intervals, saturated at 65 535
+ 38     2  clippedSamples        u16   since the previous point
+ 40     2  fsyncCount            u16   since the previous point
+ 42     1  batteryPct            u8    0..100, or BATTERY_UNKNOWN (255)
+ 43     1  offBody               u8    0 worn, 1 removed, 255 no off-body sensor
+ 44     1  charging              u8
+ 45     3  reserved, zero
+```
+
+`fsyncCount`, `fsyncTotalUs`, `fsyncMaxUs` and `clippedSamples` count **since the previous point**,
+not since the start of the night: the point carries its own dating, so a lost point costs one
+minute of attribution and nothing more, whereas cumulative counters would have required the phone
+to differentiate a series without knowing whether it has holes. The field-by-field reasoning — why
+the coulomb counter and not the percentage, why the worst interval and not the mean, why the
+temperature cross-validates the off-body signal — is the KDoc of `TelemetryPoint` in
+`ChunkFormat.kt`, which is the authority for the point's semantics.
+
+### 3.5 End-of-file marker — 32 bytes
+
+```
+off  size  field
+  0     8  FILE_FOOTER_MAGIC "ENDPEND!"
   8     4  blockCount        u32
  12     8  sampleCount       i64
  20     8  lastTimestampNs   i64
- 28     2  reserved, zero
+ 28     2  telemetryCount    u16   number of telemetry points in the chunk
  30     2  crc               u16 = crc16(footer[0, 30))
 ```
+
+The magic is `ENDPEND!` — eight ASCII bytes, the width of the field. Until 2026-09 this table
+printed `ENDPendulum!`, twelve characters in an eight-byte field, a string that appears nowhere in
+the code: a reader written from it would never find a footer, would report every chunk as
+incomplete, and the phone would never acknowledge — and therefore never delete — anything.
 
 Without this marker nothing distinguishes a complete chunk from one still being written, and the
 phone can acknowledge — and therefore cause the deletion of — a partial file. The redundant counters
 are a bonus: they quantify what was lost when a re-read finds fewer blocks than the footer declares.
+`telemetryCount` occupies the two bytes that v1 left at zero, so a v1 chunk read by a v2 reader
+announces zero telemetry points, which is exactly the truth.
 
-### 3.5 What the reader gives back
+### 3.6 What the reader gives back
 
 `ChunkReader.forEachBlock` is streaming: each decoded block is handed to a callback and forgotten.
 The materialised `read()` variant exists for tests and short files; on a whole night it would hold
@@ -531,6 +795,9 @@ result distinguishes the cases that matter:
 - `damagedRanges` — each lost region located both in the file (`fileOffset`, `byteLength`) and in
   time (`afterTimestampNs`, `beforeTimestampNs`). That pairing is what turns "3 blocks lost" into
   "30 s missing at 03:12".
+- `telemetryPointCount` and `declaredTelemetryPointCount` — the points decoded, and the number the
+  footer announced (`null` without a marker). Their difference, `lostTelemetryPoints`, is the
+  telemetry counterpart of the block counters above. Zero on a v1 chunk, which carried none.
 
 ---
 
@@ -609,8 +876,8 @@ fixed overhead): 11.0 mAh, 3.6 %.
 
 Note that going from 15 minutes to 5 minutes multiplies the cost by **1.7, not by 3**: the fixed
 wake-up overhead dominates the transmission time. The choice between them is therefore not an
-energy trade-off — the 2 mAh gap is smaller than the error bars — but a prudence trade-off against
-a battery budget that has not yet been measured. `PUSH_EVERY_N_CHUNKS` is exposed as a developer
+energy trade-off — the 2 mAh gap is smaller than the error bars — but a prudence trade-off, made
+while the battery budget was an estimate; the P1 report measures it per night. `PUSH_EVERY_N_CHUNKS` is exposed as a developer
 setting so it can be moved to 1 after the first measurement campaign.
 
 Continuous streaming is the genuinely ruinous option, and not because of the bytes: 115 KB over a
@@ -660,6 +927,7 @@ when a key is renamed, whereas here a layout change is rejected at the first byt
 | `/pendulum/chunk/<hex>/<idx:05d>` | watch → phone | `ChunkMeta` (idx, size, crc32, sampleCount, tFirstNs, tLastNs, flagsOr) plus the exact bytes of the chunk file |
 | `/pendulum/live/<hex>` | watch → phone, urgent | `LivePreview`: counters, battery, gaps, `syncBacklogged`, 900-byte envelope. **Replaced** each burst, never accumulated |
 | `/pendulum/ack/<hex>` | phone → watch, urgent | `Ack`: `ackedUpTo`, `bitmapBase`, `ackedBitmap`, `needResend` |
+| `/pendulum/erase` | phone → watch, urgent | `Erasure`: the instant of the erasure, and the nights the phone held then. Not per session — see below |
 | `/pendulum/sweep/<hex>` | watch → phone (channel) | bulk catch-up stream, specified but not yet implemented in `format` |
 
 The chunk index is zero-padded to five digits because lexicographic path order must coincide with
@@ -690,6 +958,43 @@ Three invariants hold the whole thing together:
 
 A resend requires deleting the `DataItem` before re-putting it: an identical `putDataItem` is
 deduplicated by the Data Layer and would trigger nothing at all.
+
+**"Erase everything" is the same argument a second time.** Erasing the phone and telling the watch
+nothing leaves the watch as the source of truth for data the user has just destroyed: the session
+being recorded re-announces itself at its close, the phone recreates the row from that header, and
+the night is back on the screen in the morning; the chunk items already in flight are never named by
+any acknowledgement again, so the files behind them stay on the watch for good. The erasure is
+therefore an `Erasure` **item** and not a message — a message to a watch in a drawer is simply
+lost, and that is exactly the watch holding the most unsent chunks — carrying the instant of the
+erasure and the identifiers of the nights the phone held at that instant. The watch compares the
+instant with the **start** of each session it holds and disowns those that began earlier, and the
+nights named in the item whatever their start, as the phone refuses them by identifier (a start
+read on a watch clock a few seconds ahead used to keep such a night on the watch while the phone
+dropped its chunks unacknowledged): their files and their items go, and the session still being
+recorded — whose stream the service holds open, so that deleting its directory would only have it
+recreated at the next rotation — keeps a tombstone instead, which makes it announce nothing and
+discard every chunk it is handed afterwards. It is then stopped through the ordinary stop path, so
+that the wake lock and the sensor are released where they always are. A session started *after* the
+instant and not named in the item is not the phone's to disown, because the order may arrive hours
+late. The phone clears
+every path family of the protocol from the replicated store at that moment, which is what makes
+"before T" precise, and it never lets the watch side block the local erasure: a watch that cannot be
+told is reported, not obeyed.
+
+**One line is missing for that order to arrive.** The watch's `AckObserver` handles the item, but the
+service is declared in the manifest with a `DATA_CHANGED` filter on `/pendulum/ack` alone, and an
+intent filter that does not match a path does not deliver it. Until `/pendulum/erase` is added there,
+the phone puts an order that the watch never reads — and, this being the Data Layer, nothing says so:
+the failure mode is silence, which is what the manifest fix has to be checked against on a device
+rather than in a unit test.
+
+The chunk index is also the acknowledgement's order of work. `reconcileAck` walks the session's files
+by index, and it stops deleting *items* at the first failure — this runs inside a GMS callback, where
+two dozen timeouts would hold that callback for as many minutes — so *which* items survive to the
+next pass depends on the order it walks in. Left to `listFiles`, that order is whatever the
+filesystem hands back: stable enough to look deterministic on one device and different on another.
+The oldest chunks are also the ones that have been holding an in-flight slot the longest, so index
+order is the right order in its own right, not merely a reproducible one.
 
 ### 4.5 Quota, saturation, and the phone being off all night
 
@@ -731,6 +1036,29 @@ synchronise, the ack arrives, and `TransferWorker` starts a sweep that drains th
 about three minutes. **Nothing is lost.** The only cost is that the "loss bounded to 20 minutes"
 guarantee degrades to "loss bounded to what the disk holds" — which is exactly the behaviour of the
 batch option, so never worse.
+
+**Two things have to hold for that to be true of the result and not only of the bytes**, because on
+that morning the items arrive in an order nobody chose: the Data Layer promises no order at all
+between distinct items.
+
+*A chunk can land before the session header it belongs to.* Its row is the child of a cascading
+foreign key onto the session row, and `INSERT OR IGNORE` does not cover foreign keys, so the insert
+fails; the file is kept on disk, since its bytes were verified and they are the night, and no resend
+is asked for, since the watch would re-put bytes the phone already holds. What the header's arrival
+then does is reconcile the whole directory against the database — every file without a row gets its
+row and its telemetry, rebuilt from the bytes by `ChunkIngestor` exactly as the watch computed them
+before sending, and then the acknowledgement that frees its in-flight slot (`AckPublisher`). Without
+that reconciliation such chunks wait for the close: they hold slots the watch cannot reuse, so it
+stops sending, and a night that begins this way shows its first two hours and nothing after.
+
+*The analysis is triggered by completeness, not by the `CLOSED` item.* The close is announced urgent
+while the last burst is not, and a non-urgent item may be held for up to thirty minutes; on this
+morning the close arrives with two hours of chunks while six more follow at the pace of the
+acknowledgements. Triggered by `CLOSED` alone, the night is scored with fewer chunks than the watch
+declared — hence marked truncated, hence out of the trend — while the chunks that arrive afterwards
+are ingested, acknowledged, and read by nothing. The relaunch therefore happens on the arrival that
+completes the announced series, and exactly once: not before it, so that a backlog of seventy chunks
+does not enqueue seventy analyses, and whether or not the night has already been scored.
 
 ### 4.6 When the watch dies at 3 a.m.
 

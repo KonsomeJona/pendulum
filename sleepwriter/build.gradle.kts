@@ -8,7 +8,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // **Deliberately different from `com.pendulum`.**
+        // **Deliberately different from `me.takohi.pendulum`.**
         //
         // `:phone` and `:wear` share the same `applicationId` because the Wearable Data Layer only
         // exchanges between applications with the same identifier and the same signature. This
@@ -17,7 +17,7 @@ android {
         //
         // There is a second, more important reason: Health Connect sets a record's `dataOrigin`
         // from the **package that writes it**. That value is what `SleepSourceSelector` arbitrates.
-        // Writing from `com.pendulum` would manufacture an origin that lies about what the bench
+        // Writing from `me.takohi.pendulum` would manufacture an origin that lies about what the bench
         // claims to simulate — a third-party application.
         applicationId = "com.pendulum.sleepwriter"
         // Aligned on `:phone`, which is the reader: there is no point writing on an Android version

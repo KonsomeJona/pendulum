@@ -5,8 +5,8 @@
 
   The 18 dp of margin on each edge are not fussiness: the mask belongs to the manufacturer, not
   to us — circle, squircle, teardrop, strictly a circle on Wear OS — and the launcher applies a
-  parallax offset on top of that. Anything leaving the 66 dp circle can disappear on a device we
-  have not tested. The check fits on one line: the distance from every point to the centre
+  parallax offset on top of that. Anything leaving the 66 dp circle can disappear under some
+  manufacturer's mask. The check fits on one line: the distance from every point to the centre
   (54, 54) must stay under 33.
 
     pivot  (54, 27)                    distance 27

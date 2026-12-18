@@ -1,4 +1,4 @@
-# Pendulum — restless legs, measured at the ankle
+# Pendulum — leg movements
 
 **[Project site](https://konsomejona.github.io/pendulum/)** ·
 **[Download a release](https://github.com/KonsomeJona/pendulum/releases/latest)** ·
@@ -18,18 +18,24 @@ night, and it cannot tell you what that means. That distinction is the whole des
 
 ## What this is, and what it is not
 
-> **It is** a real measurement. The accelerometer readings are real, the processing follows
-> published scoring rules, and the numbers mean something. Used over several nights, it can give
-> you a well-founded reason to book an appointment — or a well-founded reason not to worry.
+> **It is** a real measurement, with weaknesses that are measured rather than hidden. The
+> accelerometer readings are real. The published rules for the duration of a movement and for what
+> makes a series are applied to them, but the detection thresholds are this project's own choice,
+> because the published ones are defined on muscle activity (EMG), not on acceleration. On synthetic
+> nights where the truth is known, the index the application computes keeps about half of the true
+> index on a typical night (47 %, from 19 % to 71 % across nights) and 14 % when the leg movements
+> are strong, and a rhythm is returned on 9 nights out of 20
+> ([`docs/07-validation.md`](docs/07-validation.md#4-current-status-stated-plainly)). A high figure
+> over several nights is a reason to show these nights to a sleep physician. **A low figure is not a reason not to
+> worry**: it is what this chain produces even when the movements are numerous.
 >
 > **It is not** a medical device, an official health application, or a diagnosis. It has not been
 > reviewed or approved by any health authority, it is not affiliated with any medical body, and it
 > has never been validated against a sleep study. Its numbers are on a different scale from the
 > ones a laboratory produces, for reasons set out in [Limits](#limits).
 >
-> **It is not finished.** No accelerometer has yet spent a single night at an ankle running this
-> software. Everything below describes a program that builds, installs and runs — not a program
-> that has been shown to work on a real night. See [where the project stands](#where-the-project-stands).
+> **It is not finished.** Everything below describes a program that builds, installs and runs. See
+> [where the project stands](#where-the-project-stands).
 >
 > **So:** take any result to a physician. Do not take a treatment decision from it, and do not let
 > a reassuring number stop you from seeing someone if you have symptoms.
@@ -38,7 +44,7 @@ night, and it cannot tell you what that means. That distinction is the whole des
 [project site](https://konsomejona.github.io/pendulum/) is the only page written for a reader who is
 not an engineer. If you are a physician, [`docs/02-science.md`](docs/02-science.md) states what is
 claimed and what is inferred, and [`docs/07-validation.md`](docs/07-validation.md) states what has
-and has not been tested. If you want to read or change the code, start at
+been measured, and how. If you want to read or change the code, start at
 [`docs/01-overview.md`](docs/01-overview.md), then [`docs/04-architecture.md`](docs/04-architecture.md).
 
 ## How a night goes
@@ -51,15 +57,18 @@ and has not been tested. If you want to read or change the code, start at
    leg, same strap, every night. The orientation of the case does not matter.
 4. **Overnight** the watch samples its accelerometer and pushes what it has recorded to the phone
    every fifteen minutes, so an interruption costs about twenty minutes rather than the whole night.
-5. **In the morning** you put the watch on its charger. The phone collects the rest, asks Health
-   Connect for last night's sleep period, and scores the night. If the sleep period has not arrived
-   yet — it often arrives hours later — the result is marked provisional and recomputed on its own.
+5. **In the morning** you put the watch on its charger. (If you have not by the stop time, 10:00
+   unless you changed it, the watch stops on its own — see [the three ways to lose a night](#the-watch-and-the-three-ways-to-lose-a-night).)
+   The phone collects the rest, asks Health Connect for last night's sleep period, and scores the
+   night. If the sleep period has not arrived yet — it often arrives hours later — the result is
+   marked provisional and recomputed on its own.
 
 <img src="docs/images/where-to-wear.svg" width="340" alt="Drawing: a watch worn on the front of the shin above the two ankle bones, with the same watch crossed out over the bones themselves; below, the same watch drawn three times with its button in a different position, showing that the orientation of the case is free.">
 
 Nothing aggregate is shown before **three eligible nights**, and there is no way to override that. A
-single night carries no information about a trend: in confirmed patients, the clinical threshold is
-exceeded on only about one night in three.
+single night carries no information about a trend: in untreated restless legs patients measured in a
+sleep laboratory, the hourly count varies by 43.2 % on average from one night to the next (Skeba et
+al., *Sleep Med* 2016).
 
 ## What you need
 
@@ -75,10 +84,15 @@ For the second device, [`docs/05-devices.md`](docs/05-devices.md) compares eleve
 them; the two that cost nothing if you already own the hardware are a Galaxy Watch with Samsung
 Health, and Sleep as Android. The phone application needs Android 11 or later.
 
-**Nothing you record leaves your phone over the network.** Neither application declares the
-`INTERNET` permission, so neither can open a connection at all — it is a property of the manifest
-rather than a promise. Data leaves only as a file you ask for, saved where you choose: a report
-meant for a physician, or a raw bundle of one night.
+**The applications send nothing to the developer or to anyone else.** Neither declares the
+`INTERNET` permission, so neither can open a connection of its own — it is a property of the manifest
+rather than a promise. What you record stays on your watch and your phone. Between the two it
+travels through Google Play services' Data Layer: over Bluetooth, which Google Play services
+encrypts, or, when Bluetooth is unavailable, through Google's servers, end-to-end encrypted.
+Beyond that pair, data leaves only as a file you ask for, saved where you choose: a report meant for
+a physician, or a raw bundle of one night. The full statement is the
+[privacy policy](https://konsomejona.github.io/pendulum/privacy.html) (source:
+[`docs-site/privacy.html`](docs-site/privacy.html)).
 
 ## What you see
 
@@ -93,6 +107,96 @@ The full set, with the three defects that only a real render exposed, is in
 [`docs/08-screens.md`](docs/08-screens.md). Three of the four above were captured on emulators on
 1 August 2026 and predate a change to the navigation bar; the home screen is from real hardware on
 4 August.
+
+## Your first nights, step by step
+
+What follows is one run of the current build, in the order you would meet it: the six setup steps,
+one evening, the watch, the morning after, and the screen you will look at when nothing seems to be
+happening. Captured on 13 August 2026 on a phone emulator (Android 14, 1080 × 2400) and on a Pixel
+Watch 3.
+
+**The nights on these screens are synthetic.** The populated screens were filled by a seeding path
+that exists in the debug build only and is not compiled into a release. The screens are real; the
+nights are not.
+
+### Setting up, in six steps
+
+| | |
+|---|---|
+| <img src="docs/images/screens/walk-01-notice.png" width="290" alt="Step 1 of 6, What Pendulum cannot do: the end of the notice text, then a card of four separate confirmations all unticked, a greyed button reading I have read and understood, and below it the reason: confirm the four limits above"> | <img src="docs/images/screens/walk-02-requirements.png" width="290" alt="Step 2 of 6, What Pendulum needs: three blocks, a Wear OS watch at the ankle, a source of sleep stages, and three nights minimum with five to seven preferred"> |
+| **1 — What it cannot do.** The notice cannot be swiped past. The button stays disabled until the text has been scrolled to the end and each of the four limits has been ticked separately, and the greyed button carries whichever of the two is still missing. | **2 — What it needs.** Stated before anything is installed: a watch at the ankle, a separate source of sleep stages, and three nights before there is anything to read. |
+| <img src="docs/images/screens/walk-03-pairing.png" width="290" alt="Step 3 of 6, Watch pairing: a card saying no watch is paired with this phone, a link to open the watch companion app, a disabled Continue button, and a link reading continue without a watch for now"> | <img src="docs/images/screens/walk-04-where-to-wear.png" width="290" alt="Step 4 of 6, Where to wear the watch: a drawing of a lower leg seen from the front with the watch on the shin above the ankle bone, three rules underneath, and a field for the strap setting"> |
+| **3 — The watch.** The check happens before the first night rather than after it. Here nothing is paired, so `Continue` is disabled and the only way past is an explicit choice to go on without a watch. | **4 — Where to wear it.** On the front of the shin, just above the ankle bone; never on the bone itself. The case orientation is free. The strap hole is recorded here, because a looser strap changes the amplitude. |
+| <img src="docs/images/screens/walk-05-sleep-source.png" width="290" alt="Step 5 of 6, Where do your sleep stages come from: a card explaining why a second device is needed, a card saying background reading is unavailable on this phone, a disabled Continue button with the reason allow Health Connect first, and a link reading continue without a hypnogram"> | <img src="docs/images/screens/walk-06-notifications.png" width="290" alt="Step 6 of 6, Notifications and measurement conditions: one switch to allow notifications, a line saying one notification per night on waking and no others, and the Finish button"> |
+| **5 — Where sleep comes from.** The second device is not optional, and the step says why: one sensor cannot honestly measure both the movements and the sleep they happen in. This phone had no source at all, which is the state described under [when nothing appears](#when-nothing-appears). | **6 — Notifications.** The permission buys two notifications, neither carrying a result: in the evening, when the watch asks for the evening form and cannot open it on the phone by itself; and when a night ends, once per night, when the watch has finished recording — tapping it opens that night. This screenshot predates the current wording of the step. |
+
+### The evening, and the seal
+
+| | | |
+|---|---|---|
+| <img src="docs/images/screens/walk-07-evening-form.png" width="220" alt="The evening record: left or right leg, a strap and hole field reading hole 4, then switches for alone in bed, coffee after 16:00 and unusual exercise, and an alcohol field"> | <img src="docs/images/screens/walk-08-seal.png" width="220" alt="A confirmation dialog over the form: once sealed, this context can no longer be changed, check the leg and the strap hole, with a seal button and a read it again button"> | <img src="docs/images/screens/walk-09-home-armed.png" width="220" alt="Home after sealing: the strap line reads hole 4 left leg, the sentence press START on the watch, an enabled button to start recording on the watch, and a note saying the context is sealed on this phone"> |
+| **The record.** Which leg, which strap hole, alone in bed, coffee after 16:00, unusual exercise, alcohol, and the evening dose as free text. | **What sealing costs.** The dialog states it before you agree: once sealed, this context cannot be changed. | **Armed.** The phone now says what to do next, and it is on the watch. |
+
+### The watch, and the three ways to lose a night
+
+<img src="docs/images/screens/walk-10-watch-blocked.png" width="290" alt="The round watch screen, pure black: Not ready, battery 100 per cent, free space 12.0 GB, then in amber, fill in the evening form on the phone, the watch will not start until it is sealed">
+
+One static screen, no animation, and no result of any kind. Three things routinely cost a night here:
+
+- **The seal comes first.** The watch will not start until the evening record is sealed on the
+  phone. This is a refusal in the code, not a reminder, and the watch says so rather than failing
+  quietly.
+- **The charger stops the recording.** Charging sustained for a minute is read as the end of the
+  night, alongside waking and a ten-hour limit. Starting a recording with the watch still on its
+  charger therefore ends it about a minute later.
+- **The recording stops at 10:00 in the morning by default**, local time, once it has run for more
+  than an hour. The time can be set between 05:00 and 12:00, by quarters of an hour, in the phone's
+  Settings ("Stop time"); it applies from the next night the watch starts after receiving it (out of
+  range, the watch keeps the last time it received). Whatever the time, a recording stops after
+  ten hours, so a night that starts late — after a night shift, for instance — can still be cut
+  short.
+
+### The morning
+
+| | |
+|---|---|
+| <img src="docs/images/screens/walk-11-home-morning.png" width="290" alt="Home in the morning: the night of 12 August recorded and quality checked, a paragraph saying the figure of a single night is not put in front of you at waking, and a button reading show the result"> | <img src="docs/images/screens/walk-12-nights.png" width="290" alt="The list of nights: one marked provisional and truncated, one marked excluded with the reason not alone in bed, one marked eligible, and a card saying nights are excluded by criteria set before the computation and that there is no way to exclude one by hand"> |
+| **The figure is not put in front of you.** The night is recorded and its quality checked; showing the figure is a deliberate tap, and the time of that tap is written into the report. | **Every night keeps its state and its reason.** Eligible, provisional, excluded — and no button to exclude a night by hand, since a night removed after seeing its figure would manufacture the trend. |
+
+### Three eligible nights, then a trend
+
+<img src="docs/images/screens/walk-13-trend.png" width="290" alt="The trend chart: nightly values drawn as separate points between 19 and 24 seconds, never joined, two dashed horizontal bands, a calendar X axis from 4 to 11 August with a gap, and a Y axis starting at zero">
+
+Points, never a line. Two dashed bands: the interval, and the smallest change this method can
+detect. A calendar X axis, so a night not recorded leaves a hole rather than being closed up. Y
+anchored at zero. What each element is for is argued in
+[`docs/06-interface.md`](docs/06-interface.md).
+
+### When nothing appears
+
+| | |
+|---|---|
+| <img src="docs/images/screens/walk-14-trend-refused.png" width="290" alt="The trend screen with two nights of three: no chart at all, the four recorded nights listed with their durations, and a disabled export button reading export unavailable, three nights minimum"> | <img src="docs/images/screens/walk-15-settings.png" width="290" alt="Settings: counting rule, preferred sleep source, parameter profile, wearing reference, automatic stop on the charger on waking or after ten hours, then a paragraph on the accelerometer mask, then a devices block where watch and Health Connect both read as a dash"> |
+| **This is the ordinary case, not a fault.** Below three eligible nights there is no chart, no median and no export — and there is no code path that produces one. Four nights were recorded here and two of them are eligible; the refusal lists all four, so you can see they arrived. | **Where to look.** `Preferred sleep source` and the `Health Connect` line say whether a second source was found. Home carries the same line, as `sleep source not identified`. |
+
+The discouraging case is the one that looks exactly like a bug and is not. **A night recorded
+without an independent sleep record is captured, transferred, analysed and stored like any other. It
+appears in the list, scored against Pendulum's own accelerometer denominator and marked provisional,
+and it never enters the trend** — so the count of eligible nights does not move and the chart stays
+refused, night after night. The night is not lost: it is on the phone, with its raw signal and its
+result, and it is re-scored from raw the day a hypnogram covers it. What the list cannot show is
+that none is coming: a provisional row reads the same whether its sleep period is an hour late or
+will never exist, which is why this page insists on the point. The reason is on the settings screen
+in the application's own words: *the accelerometer mask alone cannot carry the main result — the
+denominator would be computed from the same signal as the numerator.* The fix is not in Pendulum: it
+is a second application writing sleep sessions into Health Connect — a wrist wearable, a ring, an
+under-mattress sensor. [`docs/05-devices.md`](docs/05-devices.md) compares eleven sources and marks
+which of them are confirmed to write there rather than assumed to.
+
+The screens this walk-through leaves out — one night in detail, the report for a physician, the
+hardware feasibility gate, erasure — are in [`docs/08-screens.md`](docs/08-screens.md), and what the
+application does with a night from reception to score is in
+[`docs/01-overview.md`](docs/01-overview.md).
 
 ## Why the rhythm, and not the usual number
 
@@ -163,15 +267,18 @@ a unit test asserts that on the resource file itself. The reasoning behind each 
 
 ## Where the project stands
 
-**Pre-alpha.** All modules build. The two pure-JVM modules carry 227 unit tests and the two
-applications over three hundred more, plus twelve that need a real device or an emulator; the signal
+**Pre-alpha.** All five modules build. The two pure-JVM modules carry the unit tests of the signal
+chain, a few of them disabled on purpose because they are long measurements run by hand; the two
+applications carry their own, some of which run only in the debug or only in the release build; the
+bench module `sleepwriter` has its own; and the instrumented tests need a real device or an
+emulator. No count is written here: CI reports it on every run. The signal
 chain is exercised against synthetic nights with injected ground truth, by a harness that reports
 where it fails and not only where it passes ([`docs/07-validation.md`](docs/07-validation.md)).
 
-What does not exist is a single night of real data. The roadmap declares a hardware feasibility gate
-blocking — three consecutive nights at 99 % sample coverage with battery to spare — and the rest of
-the project was built before passing it. That gate is now instrumented, displayed in the settings and
-exportable, so its verdict is calculable. What is missing is the nights.
+The roadmap declares a hardware feasibility gate blocking — three consecutive nights at 99 % sample
+coverage with battery to spare — and the rest of the project was built without waiting for its
+verdict. That gate is instrumented: the application computes it from the nights it records, displays
+it in Settings › Measurement and exports it, so the verdict is read there rather than asserted here.
 [`docs/01-overview.md`](docs/01-overview.md) §5 records the departure from the plan and what it costs.
 
 Nothing has been validated against polysomnography, and there is no plan that would make that
@@ -179,14 +286,32 @@ possible for an individual.
 
 ## Installing
 
-Take **both** applications from the same release: they share an application identifier and a
-signature, and the Wearable Data Layer only exchanges data between applications that share both.
-Mixing a release build with a local one produces two applications that never see each other, and the
-failure mode is silence.
+**From Google Play, recommended:** install [Pendulum](https://play.google.com/store/apps/details?id=me.takohi.pendulum)
+on the phone, then install it from the Play Store on the watch; the phone's setup has a button that
+opens that page on the watch.
+
+Take **both** applications from the same source — both from Google Play, or both from the same
+release: they share an application identifier (`me.takohi.pendulum`) and must share a signature, and
+the Wearable Data Layer only exchanges data between applications that share both. Google Play may sign
+with its own key, so mixing a Play build with a release build, or a release build with a local one,
+produces two applications that never see each other, and the failure mode is silence.
+
+**From a GitHub release**, for those who prefer the APK files: the phone file can be opened on the
+phone itself; the watch file has to be sent from a computer, over Wi-Fi, with `adb`. **The step-by-step guide for someone who is not
+a developer is on the [project site](https://konsomejona.github.io/pendulum/#install)**, including
+where to put the watch and what to do with it in the morning.
+
+For the watch, `adb connect` alone is not enough on current Wear OS: the computer has to be paired
+once through **Developer options › Wireless debugging › Pair new device**, which shows a pairing
+code and a pairing port, and the connection then uses the port shown on the **Wireless debugging**
+screen itself, which is usually a different one
+([Android documentation](https://developer.android.com/training/wearables/get-started/debug-wifi)).
 
 ```bash
-adb install pendulum-phone-<version>.apk
-adb connect <watch-ip>:5555 && adb -s <watch-ip>:5555 install pendulum-watch-<version>.apk
+adb install pendulum-phone-<version>.apk                      # phone, over USB
+adb pair <watch-ip>:<pairing-port>                            # once; asks for the pairing code
+adb connect <watch-ip>:<port>
+adb -s <watch-ip>:<port> install pendulum-watch-<version>.apk
 ```
 
 [`docs/09-release.md`](docs/09-release.md) covers verifying the signature and the checksums — worth
@@ -200,7 +325,8 @@ pendulum/
 ├─ format/   Kotlin JVM   append-only chunk codec, CRC-protected, wire structures
 ├─ algo/     Kotlin JVM   integrity, timeline, DSP, detection, sleep mask, indices, synthetic truth
 ├─ wear/     Android      foreground capture service, incremental sync
-└─ phone/    Android      ingestion, Health Connect, storage, Compose UI
+├─ phone/    Android      ingestion, Health Connect, storage, Compose UI
+└─ sleepwriter/ Android   bench only, never published: writes test sleep sessions into Health Connect
 ```
 
 Everything testable on a JVM lives outside the Android modules. `algo` depends on nothing at all —
@@ -221,7 +347,8 @@ transfer protocol.
 
 ## Documentation
 
-Nineteen documents, and they are the substance of this project rather than an appendix to it. Start at
+Nineteen documents — the ten below, the eight working documents under `docs/workings/`, and the
+index — and they are the substance of this project rather than an appendix to it. Start at
 [`docs/README.md`](docs/README.md), which is a short index with three suggested reading orders.
 
 | Document | Contents |
@@ -249,23 +376,25 @@ which subject.
 Pendulum is **dual-licensed**. The source code is under the **GNU Affero General Public License
 v3.0** ([`LICENSE`](LICENSE)): use, study, modify and redistribute it freely, including for research,
 provided derivative works stay under the AGPL and a modified version offered over a network makes
-its source available to its users. The documentation in `docs/` is under
-**[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**
+its source available to its users. The documentation — `docs/`, and the prose of this README and of
+the site — is under **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**
 ([`LICENSE-docs`](LICENSE-docs)).
 
 **Commercial licensing.** To incorporate Pendulum into a closed-source product without the
 obligations of the AGPL, a separate commercial licence is available — open an issue titled
-`commercial licence`. A licence cannot compel anyone to share revenue; it can only make a commercial
+`commercial licence`. It covers only the parts whose rights the maintainer holds: contributions from
+third parties enter under the licence of the files they touch ([`CONTRIBUTING.md`](CONTRIBUTING.md))
+and are not covered by it. A licence cannot compel anyone to share revenue; it can only make a commercial
 user's cheapest legal path lead through a conversation, and nothing stops a company reading the
 specification and reimplementing the method, since copyright protects the expression and not the
 algorithm.
 
 ## Contributing
 
-Contributions are welcome and require signing a Contributor Licence Agreement — see
-[`CONTRIBUTING.md`](CONTRIBUTING.md). Without it the project could not offer commercial licences at
-all, since that requires holding the rights to the whole work. Security reports go through
-[`SECURITY.md`](SECURITY.md).
+Contributions are welcome, under the licence of the files they touch (AGPL-3.0 for the code,
+CC BY-NC-SA 4.0 for the documentation) and with a DCO sign-off (`git commit -s`) — see
+[`CONTRIBUTING.md`](CONTRIBUTING.md). No Contributor Licence Agreement is required. Security reports
+go through [`SECURITY.md`](SECURITY.md).
 
 ## Prior art
 

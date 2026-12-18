@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.common
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -19,8 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -170,13 +169,15 @@ fun MetricHeadline(
                 style = PendulumType.metricXL,
                 color = c.textPrimary,
             )
-            Spacer(Modifier.width(Spacing.xs.dp))
-            Text(
-                stringResource(result.quantity.unit),
-                style = PendulumType.titleM,
-                color = c.textSecondary,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
+            result.quantity.unit?.let { unit ->
+                Spacer(Modifier.width(Spacing.xs.dp))
+                Text(
+                    stringResource(unit),
+                    style = PendulumType.titleM,
+                    color = c.textSecondary,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
             qualifier?.let {
                 Spacer(Modifier.width(Spacing.sm.dp))
                 Text(
@@ -197,7 +198,7 @@ fun MetricHeadline(
             stringResource(
                 if (result.ciCalibrated) R.string.trend_interval_and_n
                 else R.string.trend_interval_uncalibrated,
-                low, high, result.nights, stringResource(result.quantity.nightsNoun),
+                low, high, pluralStringResource(result.quantity.nightsNoun, result.nights, result.nights),
             ),
             style = PendulumType.bodyNum,
             color = c.textSecondary,
@@ -209,6 +210,18 @@ fun MetricHeadline(
 /** Rounded to the integer: never a decimal on a rhythm nor on an hourly index. */
 fun formatValue(v: Double, quantity: Aggregate.Quantity): String =
     if (quantity.decimals == 0) Math.round(v).toString() else "%.${quantity.decimals}f".format(v)
+
+/**
+ * The unit written after a figure, or nothing at all when the quantity has none.
+ *
+ * For the sentences that take the unit as a positional argument (`trend_dispersion`,
+ * `compare_estimate_line`): a dimensionless [Aggregate.Quantity] carries `unit = null`, and the
+ * sentence must still be assembled. Nothing is the only honest thing to print there — "(none)" or
+ * "-" would read as a unit beside the figure.
+ */
+@Composable
+fun formatUnit(quantity: Aggregate.Quantity): String =
+    quantity.unit?.let { stringResource(it) }.orEmpty()
 
 /**
  * The position sentence, in a frame that is **neutral in all five cases**.
@@ -280,19 +293,28 @@ fun InlineValue(
     }
 }
 
-/** Quality flag. This is not an alert: it is a measured property of the night. */
+/**
+ * Quality flag. This is not an alert: it is a measured property of the night.
+ *
+ * Not a Material chip component, on purpose. It used to be an `AssistChip(onClick = {})`, and an
+ * assist chip is a button: it consumed the tap and announced itself to TalkBack as an action. On
+ * the night list it sits inside a row whose whole body opens the night, so tapping "gap 12 min" —
+ * the most visible element of the row — did nothing, while tapping next to it opened the night;
+ * and a screen reader heard one row plus n buttons of which n were dead. A plain box has no
+ * click of its own: the tap falls through to the row, and the label merges into the row's
+ * announcement.
+ */
 @Composable
 fun QualityChip(label: UiText) {
     val c = LocalPendulumColors.current
-    AssistChip(
-        onClick = {},
-        label = { Text(label.resolve(), style = PendulumType.caption) },
-        shape = PendulumShapes.chip,
-        colors = AssistChipDefaults.assistChipColors(
-            containerColor = c.surfaceMuted,
-            labelColor = c.textSecondary,
-        ),
-    )
+    Box(
+        Modifier
+            .clip(PendulumShapes.chip)
+            .background(c.surfaceMuted)
+            .padding(horizontal = Spacing.sm.dp, vertical = Spacing.xs.dp),
+    ) {
+        Text(label.resolve(), style = PendulumType.caption, color = c.textSecondary)
+    }
 }
 
 /**

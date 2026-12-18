@@ -1,17 +1,21 @@
 package com.pendulum.wear.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,14 +30,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -178,7 +182,13 @@ fun RecordRoute(
         preflight = preflight,
         onStart = onStart,
         onStop = onStop,
-        onRecheck = { refreshKey++ },
+        onRecheck = {
+            // The refusal flags describe the last attempt: asking again is what lifts them.
+            Preflight.clearStartRefusals(
+                context.getSharedPreferences(Preflight.PREFS, Context.MODE_PRIVATE),
+            )
+            refreshKey++
+        },
         onOpenSettings = onOpenSettings,
         onRequestNotifications = {
             notificationsRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -318,7 +328,7 @@ private fun IdleContent(
     )
     if (preflight.pendingChunks > 0) {
         Text(
-            text = stringResource(R.string.pending_sync_line, preflight.pendingChunks),
+            text = pluralStringResource(R.plurals.pending_sync_line, preflight.pendingChunks, preflight.pendingChunks),
             style = captionStyle(),
         )
     }
@@ -428,7 +438,7 @@ private fun RecordingContent(state: RecordUiState, onStop: () -> Unit) {
         text = stringResource(R.string.elapsed_hm, minutes / 60, minutes % 60),
         style = MaterialTheme.typography.display1,
     )
-    Text(text = stringResource(R.string.samples_line, groupDigits(state.samples)), style = captionStyle())
+    Text(text = pluralStringResource(R.plurals.samples_line, state.samples.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), groupDigits(state.samples)), style = captionStyle())
     Text(
         // Explicit `Locale.UK`, like `Preflight.formatBytes`: without it the format follows the
         // watch's locale, and the screen displayed "0,0 MB written" three lines away from "Free
@@ -518,7 +528,18 @@ private fun RecordingContent(state: RecordUiState, onStop: () -> Unit) {
 /**
  * Full-width button, with no elevation, no animated ripple and no pill shape — the pill signals
  * "consumer application", and the shadow survives neither the dark theme nor a screenshot.
+ *
+ * The input goes through `combinedClickable` and not through `pointerInput { detectTapGestures }`,
+ * which is what the absence of ripple had first been bought with. `detectTapGestures` emits no
+ * semantics at all: no `Role.Button`, no click action, no long-click action, and no disabled
+ * state. Under TalkBack the node was read as a plain label — START did nothing on double-tap, and
+ * STOP, which only answers a long press, offered no long-click action, so a recording could not be
+ * ended other than by waiting for the automatic stop. Switch Access had the same dead end.
+ * `combinedClickable(indication = null)` keeps the absence of ripple and exposes all of the above;
+ * with `enabled = false` it sets `disabled()` itself. The minimum height is the 48 dp touch
+ * target, which 12 dp of padding around one line of `button` type fell just short of.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FlatButton(
     label: String,
@@ -528,18 +549,24 @@ private fun FlatButton(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
-    val longPress: ((Offset) -> Unit)? = onLongClick?.let { action -> { _: Offset -> action() } }
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .background(
                 color = if (enabled) color else MaterialTheme.colors.surface.copy(alpha = 0.4f),
                 shape = RoundedCornerShape(14.dp),
             )
-            .pointerInput(enabled, onClick, longPress) {
-                if (!enabled) return@pointerInput
-                detectTapGestures(onTap = { onClick() }, onLongPress = longPress)
-            }
+            // `padding` stays after the click modifier so that the touch area covers it, as the
+            // `pointerInput` used to.
+            .combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
             .padding(vertical = 12.dp, horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -555,20 +582,29 @@ private fun FlatButton(
 @Composable
 private fun captionStyle() = MaterialTheme.typography.caption1
 
+/**
+ * The chunk count an issue carries, as the quantity that picks the singular or the plural.
+ *
+ * `Preflight` hands its arguments over as text, already formatted; the counts among them are plain
+ * integers (`pending.toString()`), so they parse back. Anything that does not parse takes the
+ * plural, the form every one of these messages had before.
+ */
+private fun Issue.count(index: Int): Int = args.getOrNull(index)?.toIntOrNull() ?: 2
+
 @Composable
 private fun issueText(issue: Issue): String = when (issue.id) {
     IssueId.CONTEXT_NOT_SEALED -> stringResource(R.string.blocker_context_not_sealed)
     IssueId.NOTIFICATIONS_DENIED -> stringResource(R.string.blocker_notifications)
     IssueId.NO_ACCELEROMETER -> stringResource(R.string.blocker_no_accelerometer)
-    IssueId.STORAGE_FULL -> stringResource(R.string.blocker_storage_full, issue.args[0], issue.args[1])
-    IssueId.BACKLOG_AT_CAP -> stringResource(R.string.blocker_backlog_at_cap, issue.args[0])
+    IssueId.STORAGE_FULL -> pluralStringResource(R.plurals.blocker_storage_full, issue.count(1), issue.args[0], issue.args[1])
+    IssueId.BACKLOG_AT_CAP -> pluralStringResource(R.plurals.blocker_backlog_at_cap, issue.count(0), issue.args[0])
     IssueId.FGS_REFUSED -> stringResource(R.string.blocker_fgs_refused)
     IssueId.BENCH_SCALE_MISMATCH -> stringResource(R.string.blocker_bench_scale, issue.args[0])
     IssueId.BENCH_CHARGER_IGNORED -> stringResource(R.string.warning_bench_charger)
     IssueId.LOW_BATTERY -> stringResource(R.string.warning_low_battery, issue.args[0])
     IssueId.PHONE_UNREACHABLE -> stringResource(R.string.warning_phone_unreachable)
     IssueId.NO_WAKEUP_SENSOR -> stringResource(R.string.warning_no_wakeup_sensor)
-    IssueId.PENDING_SYNC -> stringResource(R.string.warning_pending_sync, issue.args[0])
+    IssueId.PENDING_SYNC -> pluralStringResource(R.plurals.warning_pending_sync, issue.count(0), issue.args[0])
 }
 
 @Composable

@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.trend
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -15,6 +16,7 @@ import com.pendulum.phone.ui.common.InlineValue
 import com.pendulum.phone.ui.common.Paragraph
 import com.pendulum.phone.ui.common.PendulumCard
 import com.pendulum.phone.ui.common.PendulumScreen
+import com.pendulum.phone.ui.common.formatUnit
 import com.pendulum.phone.ui.common.formatValue
 import com.pendulum.phone.ui.model.Aggregate
 import com.pendulum.phone.ui.text.resolve
@@ -67,7 +69,7 @@ fun ComparePeriodsScreen(
             val (period, nights) = unavailableReason
             BlockingState(
                 title = stringResource(R.string.compare_unavailable_title),
-                body = stringResource(R.string.compare_unavailable_body, period.resolve(), nights),
+                body = pluralStringResource(R.plurals.compare_unavailable_body, nights, period.resolve(), nights),
             )
             return@PendulumScreen
         }
@@ -101,7 +103,7 @@ fun ComparePeriodsScreen(
             InlineValue(
                 stringResource(R.string.compare_difference),
                 "${sign(result.difference)}${formatValue(kotlin.math.abs(result.difference), result.a.quantity)} " +
-                    "${stringResource(result.a.quantity.unit)}  (95% CI " +
+                    "${formatUnit(result.a.quantity)}  (95% CI " +
                     "${sign(result.diffCiLow)}${formatValue(kotlin.math.abs(result.diffCiLow), result.a.quantity)} to " +
                     "${sign(result.diffCiHigh)}${formatValue(kotlin.math.abs(result.diffCiHigh), result.a.quantity)})",
             )
@@ -116,7 +118,7 @@ fun ComparePeriodsScreen(
                 stringResource(
                     R.string.trend_dispersion,
                     formatValue(result.dispersion, result.a.quantity),
-                    stringResource(result.a.quantity.unit),
+                    formatUnit(result.a.quantity),
                 ),
                 style = PendulumType.caption,
                 color = c.textTertiary,
@@ -126,7 +128,7 @@ fun ComparePeriodsScreen(
             // 5. The number of nights needed — an order of magnitude, and the text says so.
             Paragraph(
                 result.nightsNeeded
-                    ?.let { stringResource(R.string.compare_nights_needed, it) }
+                    ?.let { pluralStringResource(R.plurals.compare_nights_needed, it, it) }
                     ?: stringResource(R.string.compare_out_of_reach),
             )
         }
@@ -142,10 +144,11 @@ fun ComparePeriodsScreen(
  * and the code now supplies nothing but the values.
  */
 @Composable
-private fun estimateLine(r: Aggregate.Result): String = stringResource(
-    R.string.compare_estimate_line,
+private fun estimateLine(r: Aggregate.Result): String = pluralStringResource(
+    R.plurals.compare_estimate_line,
+    r.nights,
     formatValue(r.median, r.quantity),
-    stringResource(r.quantity.unit),
+    formatUnit(r.quantity),
     formatValue(r.ciLow, r.quantity),
     formatValue(r.ciHigh, r.quantity),
     r.nights,

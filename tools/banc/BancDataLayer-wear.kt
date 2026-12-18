@@ -38,7 +38,12 @@ class BancDataLayer {
 
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private val CUTOFF_KEY = "stop_at_minutes"
+    /**
+     * The bench's own key (`StopTimeSetting.KEY_BENCH`), which wins over the phone's setting. It
+     * used to be `stop_at_minutes`, the key the phone's setting is kept under: the first setting
+     * the phone published overwrote the bench's value (revue lot refonte, constat 5).
+     */
+    private val CUTOFF_KEY = "bench_stop_at_minutes"
 
     private fun log(m: String) {
         Log.i("BANC", m)
@@ -192,18 +197,24 @@ class BancDataLayer {
     }
 
     /**
-     * The local cut-off time, read and laid down. It is an ordinary user setting — `Preflight` and
-     * `StopConditions` read it from `stop_at_minutes` — and the bench must be able to push it
-     * aside.
+     * The local cut-off time, read and laid down. The user sets it on the phone (kept on the watch
+     * under `stop_at_minutes`); the bench pushes it aside with its own key, `bench_stop_at_minutes`,
+     * which `StopConditions.stopAtMinutes` puts before the phone's value. The log line keeps its
+     * keys (`BANC_BUTOIR existait/avant/existe/apres`), quoted in the bench log.
      *
      * Why: `minDelayBeforeCutoffMs` **compresses** with the rest (14.4 s at scale 250) while the
-     * cut-off time itself is a **local time of day**, which does not compress. Past 10 in the
-     * morning, every bench recording therefore stops after 14.4 s — before the sensor FIFO, itself
-     * uncompressed, has delivered its first burst at 30 s. See §11.5.5: without this setting, the
-     * compressed bench cannot produce a single real sample.
+     * cut-off itself is a **local time of day**, which does not compress. Since 0.3.0 the
+     * cut-off is the first occurrence of that time **after the start** (a start past 10:00 runs
+     * until 10:00 the next day, or until the compressed ten-hour bound), so a bench recording is
+     * only cut short when it starts less than 30 s before the cut-off: it then stops at the
+     * cut-off (14.4 s after the start at the earliest), before the sensor FIFO, itself
+     * uncompressed, has delivered its first burst at 30 s (§11.5.5). Before 0.3.0 that happened to every bench recording started past
+     * 10:00, and `-e minutes 1439` was required; it is now only needed for a bench run that
+     * would start just before the cut-off.
      *
-     * `-e minutes 1439` to push it back, `-e minutes defaut` to return the key to its absence. The
-     * call without an argument only reads.
+     * `-e minutes 1439` to push it back, `-e minutes defaut` to return the bench key to its
+     * absence, which gives the cut-off back to the phone's setting. The call without an argument
+     * only reads.
      */
     @Test
     fun heureButoir() {

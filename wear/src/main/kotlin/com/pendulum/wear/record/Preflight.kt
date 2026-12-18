@@ -2,6 +2,7 @@ package com.pendulum.wear.record
 
 import android.Manifest
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorManager
@@ -116,16 +117,7 @@ object Preflight {
         }
         if (!sealed) blockers += Issue(IssueId.CONTEXT_NOT_SEALED)
 
-        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(PREF_FGS_REFUSED, false)) {
-            blockers += Issue(IssueId.FGS_REFUSED)
-        }
-        if (prefs.getBoolean(PREF_SCALE_MISMATCH, false)) {
-            blockers += Issue(
-                IssueId.BENCH_SCALE_MISMATCH,
-                listOf(com.pendulum.wear.time.TimeScaling.DIVISOR.toString()),
-            )
-        }
+        blockers += refusalBlockers(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
 
         val bm = ctx.getSystemService(BatteryManager::class.java)
         val battery = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
@@ -142,6 +134,36 @@ object Preflight {
         }
 
         return PreflightResult(blockers, warnings, battery, free, pending)
+    }
+
+    /** The blockers recorded by the service when it refused a start. */
+    fun refusalBlockers(prefs: SharedPreferences): List<Issue> {
+        val out = ArrayList<Issue>()
+        if (prefs.getBoolean(PREF_FGS_REFUSED, false)) {
+            out += Issue(IssueId.FGS_REFUSED)
+        }
+        if (prefs.getBoolean(PREF_SCALE_MISMATCH, false)) {
+            out += Issue(
+                IssueId.BENCH_SCALE_MISMATCH,
+                listOf(com.pendulum.wear.time.TimeScaling.DIVISOR.toString()),
+            )
+        }
+        return out
+    }
+
+    /**
+     * Forgets the refusals the service recorded, so that the next attempt decides.
+     *
+     * Both flags describe the **last** attempt, not the watch: `startForeground` is refused when
+     * the start comes from the background (watchdog, `START_STICKY`, a request from the phone),
+     * and allowed when it comes from this screen. Kept as blockers with nothing to lift them, they
+     * greyed "Start" out for good — the only line that set `fgs_refused` back to `false` was a
+     * successful start, which the greyed-out button forbids, and restarting the watch, as the
+     * message advised, did not touch the preference. Called by "Check again" and at boot; if the
+     * next start is refused again, the service records it again and the blocker comes back.
+     */
+    fun clearStartRefusals(prefs: SharedPreferences) {
+        prefs.edit().remove(PREF_FGS_REFUSED).remove(PREF_SCALE_MISMATCH).apply()
     }
 
     private fun phoneReachable(ctx: Context): Boolean = try {

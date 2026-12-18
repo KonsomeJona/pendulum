@@ -1,5 +1,7 @@
 package com.pendulum.phone.ui.model
 
+import com.pendulum.phone.ui.text.plural
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import com.pendulum.phone.R
 import com.pendulum.phone.ui.text.UiText
@@ -88,7 +90,8 @@ object Aggregate {
      * The hourly count **stays** — it is the language of sleep physicians — but in second place on
      * screen and in first place in the report for the doctor.
      *
-     * @param nightsNoun what the `n` of an aggregate of this quantity counts.
+     * @param nightsNoun what the `n` of an aggregate of this quantity counts — a `<plurals>`
+     *   carrying the number itself ("%1$d eligible nights"), so that noun and number agree.
      *
      * The two quantities do not aggregate the same nights, and the interval line is drawn for both
      * by the same component. The hourly count takes every eligible night; the rhythm takes only
@@ -97,12 +100,32 @@ object Aggregate {
      * to the headline figure, a count of eligible nights that the rest of the product contradicted.
      */
     enum class Quantity(
-        @StringRes val unit: Int,
+        @StringRes val unit: Int?,
         val decimals: Int,
-        @StringRes val nightsNoun: Int,
+        @PluralsRes val nightsNoun: Int,
     ) {
-        RHYTHM_SECONDS(R.string.trend_unit_seconds, 0, R.string.trend_nights_noun_fitted_rhythm),
-        HOURLY_COUNT(R.string.trend_unit_per_hour, 0, R.string.trend_nights_noun_eligible),
+        RHYTHM_SECONDS(R.string.trend_unit_seconds, 0, R.plurals.trend_nights_noun_fitted_rhythm),
+        HOURLY_COUNT(R.string.trend_unit_per_hour, 0, R.plurals.trend_nights_noun_eligible),
+
+        /**
+         * The two quality medians of the trend card. Dimensionless, hence `unit = null`: a rate
+         * and an index are ratios, and there is nothing to print after the figure. Absence is
+         * `null` here as it is everywhere else in the model (`plmi`, `missRate`, the `UiText?` of
+         * [qualifyPeriodicity]); it used to be an empty string resource, which printed nothing
+         * just as well but needed an exemption in the "no resource string is empty" guard rail to
+         * exist — and an exemption is the door through which the next empty string, the
+         * accidental one, walks in beside the deliberate one.
+         *
+         * They are quantities of this enum and not two hand-rolled medians because
+         * `Mapping.aggregate` is the only producer of a [Result], hence the only place where
+         * [MIN_NIGHTS_AGGREGATE] is applied and the only one that returns the interval and the `n`
+         * P2 demands. Rolled by hand, they were computed over one night, without an interval and
+         * without an `n`, and the report printed "Median periodicity index: 0.58" — above the
+         * published RLS threshold — two lines under "Pendulum computes no aggregate below three
+         * eligible nights".
+         */
+        MISS_RATE(null, 2, R.plurals.trend_nights_noun_measured_rate),
+        PERIODICITY(null, 2, R.plurals.trend_nights_noun_valid_periodicity),
     }
 
     /**
@@ -222,7 +245,7 @@ object Aggregate {
         /** `null` below three nights: the refusal screen states no position sentence. */
         fun sentence(): UiText? = when (this) {
             Refusal -> null
-            is Provisional -> text(R.string.trend_position_provisional, nights)
+            is Provisional -> plural(R.plurals.trend_position_provisional, nights, nights)
             BelowThreshold -> text(R.string.trend_below_threshold)
             AboveThreshold -> text(R.string.trend_above_threshold)
             SpansThreshold -> text(R.string.trend_spans_threshold)

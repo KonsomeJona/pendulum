@@ -78,6 +78,13 @@ class Durations(divisor: Long) {
      */
     val minDelayBeforeCutoffMs: Long = TimeScale.ms(TimeUnit.HOURS.toMillis(1), divisor)
 
+    /**
+     * How long a `CLOSED` or `ERASED` night state is kept once its directory is gone: far beyond
+     * any announcement still under way (a GMS call times out after 60 s), so that it finds the
+     * tombstone; removed after, so that the states read at every resume do not grow for ever.
+     */
+    val nightStateRetentionMs: Long = TimeScale.ms(TimeUnit.DAYS.toMillis(30), divisor)
+
     companion object {
 
         /** The catalogue of the compiled variant. A single point of reading, a single divisor. */

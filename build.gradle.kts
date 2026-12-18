@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.ksp) apply false
+    alias(libs.plugins.room) apply false
 }
 
 // The version, in a single place for both applications.
@@ -23,6 +24,13 @@ val pendulumVersionName: String =
     (providers.gradleProperty("pendulum.versionName").orNull ?: "0.0.0-dev")
 val pendulumVersionCode: Int =
     (providers.gradleProperty("pendulum.versionCode").orNull?.toIntOrNull() ?: 1)
+
+// The watch carries this code plus 1 000 000 (`wear/build.gradle.kts`): Play requires a version code
+// unique across form factors under one package. Below that bound the phone's range and the watch's
+// never meet; `v100.0.0` would reach it, and is refused here rather than at upload.
+require(pendulumVersionCode in 1 until 1_000_000) {
+    "pendulum.versionCode must be in 1..999999 (the watch adds 1 000 000), got $pendulumVersionCode"
+}
 
 extra["pendulumVersionName"] = pendulumVersionName
 extra["pendulumVersionCode"] = pendulumVersionCode
@@ -46,10 +54,11 @@ subprojects {
         extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
             lint {
                 disable += setOf(
-                    // `targetSdk` 35 under `compileSdk` 36 is the intended setting, not an
-                    // oversight: targeting 35 exempts the application from the Android 16
-                    // behaviour changes, which is exactly what is wanted of a foreground service
-                    // that must survive eight hours. To be revisited the day a store requires 36.
+                    // Applies to `:wear` only. The watch targets 35 under `compileSdk` 36 on purpose:
+                    // Play requires API 35 for Wear OS and 36 for phones, and targeting 35 exempts
+                    // the foreground service that must survive eight hours from the Android 16
+                    // behaviour changes. `:phone` targets 36, so this rule would not fire there
+                    // anyway. To be revisited the day Play requires 36 for Wear OS.
                     "OldTargetApi",
                 )
                 warningsAsErrors = false

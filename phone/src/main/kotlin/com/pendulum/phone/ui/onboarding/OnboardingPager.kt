@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.onboarding
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import android.os.Build
+import android.content.pm.PackageManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -42,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import com.pendulum.phone.R
 import com.pendulum.phone.data.PairingState
 import com.pendulum.phone.data.WatchState
+import com.pendulum.phone.data.WatchPairing
 import com.pendulum.phone.health.SleepReader
 import com.pendulum.phone.health.SleepSources
 import com.pendulum.phone.ui.HealthState
@@ -65,7 +71,7 @@ import kotlinx.coroutines.launch
  *   application appears on the watch.
  * @param health `null` until Health Connect has been queried. An empty list of sources, on the
  *   other hand, is an answer.
- * @param installation last result of opening the store on the watch, consumed once.
+ * @param installation last result of pressing the installation button, consumed once.
  */
 @Immutable
 data class OnboardingUi(
@@ -73,7 +79,7 @@ data class OnboardingUi(
     val watch: WatchState,
     val health: HealthState?,
     val preferredSource: String?,
-    val installation: Boolean?,
+    val installation: WatchPairing.InstallOutcome?,
 )
 
 /**
@@ -356,7 +362,7 @@ private fun Requirement(title: String, body: String) {
 @Composable
 fun PairingPage(
     watch: WatchState,
-    installation: Boolean?,
+    installation: WatchPairing.InstallOutcome?,
     onOpenCompanion: () -> Boolean,
     onInstall: () -> Unit,
     onContinue: () -> Unit,
@@ -396,6 +402,12 @@ fun PairingPage(
             }
 
             PairingState.APP_MISSING_OR_OUT_OF_RANGE -> {
+                // The label and both outcomes follow the route, so that a Play build and a GitHub
+                // build cannot leave a button that says "store" in front of a guide, or the reverse.
+                val context = LocalContext.current
+                val guide = remember(context) {
+                    WatchPairing.installRoute(context) is WatchPairing.InstallRoute.GuideOnPhone
+                }
                 PendulumCard {
                     Text(
                         stringResource(R.string.onboarding_pairing_app_missing_title),
@@ -408,11 +420,20 @@ fun PairingPage(
                     Spacer(Modifier.height(Spacing.s.dp))
                     Paragraph(stringResource(R.string.onboarding_pairing_app_missing_body))
                     installation?.let {
+                        val opened = it != WatchPairing.InstallOutcome.FAILED
                         Spacer(Modifier.height(Spacing.s.dp))
                         Paragraph(
-                            if (it) stringResource(R.string.onboarding_pairing_install_opened)
-                            else stringResource(R.string.onboarding_pairing_install_failed),
-                            color = if (it) c.textSecondary else c.attention,
+                            stringResource(
+                                when {
+                                    guide && opened -> R.string.onboarding_pairing_guide_opened
+                                    guide -> R.string.onboarding_pairing_guide_failed
+                                    it == WatchPairing.InstallOutcome.OPENED_ON_PHONE ->
+                                        R.string.onboarding_pairing_install_opened_on_phone
+                                    opened -> R.string.onboarding_pairing_install_opened
+                                    else -> R.string.onboarding_pairing_install_failed
+                                },
+                            ),
+                            color = if (opened) c.textSecondary else c.attention,
                         )
                     }
                 }
@@ -420,7 +441,14 @@ fun PairingPage(
                     onClick = onInstall,
                     shape = PendulumShapes.button,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.onboarding_pairing_install_on_watch)) }
+                ) {
+                    Text(
+                        stringResource(
+                            if (guide) R.string.onboarding_pairing_open_guide
+                            else R.string.onboarding_pairing_install_on_watch,
+                        ),
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.height(16.dp).width(16.dp))
                     Spacer(Modifier.width(Spacing.s.dp))
@@ -616,8 +644,9 @@ private fun SourceList(
             Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs.dp)) {
                 Text(source.packageName, style = PendulumType.body, color = c.textPrimary)
                 Text(
-                    stringResource(
-                        R.string.onboarding_sleep_coverage,
+                    pluralStringResource(
+                        R.plurals.onboarding_sleep_coverage,
+                        source.nights,
                         source.nights,
                         SleepSources.OBSERVED_DAYS,
                         stringResource(
@@ -746,16 +775,50 @@ fun NotificationsPage(onFinish: () -> Unit) {
         // manifest is not enough. Without it, the evening reminder does not appear, and forgetting
         // to start the recording is not a random event — it is forgotten on evenings of tiredness
         // or of travel, that is, on evenings correlated with the result one is trying to measure.
+        // Accepting a refusal and saying nothing about it are two different things, and this
+        // callback used to be empty. Whatever the answer, the screen was identical before and
+        // after: the one gesture the step asks for produced no visible trace, so the only way to
+        // know it had worked was to leave the application and open the system settings.
+        //
+        // The outcome is read from the system rather than remembered from the callback, so a
+        // permission granted outside this screen shows correctly on a return.
+        val context = LocalContext.current
+        fun granted() = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+
+        var allowed by remember { mutableStateOf(granted()) }
+        var answered by remember { mutableStateOf(false) }
+
         val notificationsLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestPermission(),
-        ) { /* refusal accepted: the reminder is a comfort, not a condition */ }
+        ) {
+            allowed = granted()
+            answered = true
+        }
 
         Button(
             onClick = { notificationsLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS) },
             shape = PendulumShapes.button,
+            enabled = !allowed,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(stringResource(R.string.onboarding_notif_allow))
+            Text(
+                stringResource(
+                    if (allowed) R.string.onboarding_notif_allowed
+                    else R.string.onboarding_notif_allow
+                )
+            )
+        }
+
+        // Amber and not red on a refusal, following the rule the rest of the product keeps: red is
+        // for what is broken, amber for a situation the user chose. Losing the reminder is a
+        // situation — the measurement itself is unaffected — and the line says what it costs
+        // rather than scolding.
+        if (allowed) {
+            Paragraph(stringResource(R.string.onboarding_notif_granted), color = c.accent)
+        } else if (answered) {
+            Paragraph(stringResource(R.string.onboarding_notif_denied), color = c.attention)
         }
         Paragraph(stringResource(R.string.onboarding_notif_reason))
         Button(onClick = onFinish, shape = PendulumShapes.button, modifier = Modifier.fillMaxWidth()) {

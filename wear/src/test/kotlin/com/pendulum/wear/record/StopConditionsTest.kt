@@ -5,6 +5,9 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.TimeZone
 
 /**
  * The automatic stop conditions and their bounds.
@@ -19,7 +22,16 @@ class StopConditionsTest {
 
     private companion object {
         const val START = 0L
-        const val TWO_HOURS = 2 * 3_600_000L
+        const val HOUR = 3_600_000L
+        const val TWO_HOURS = 2 * HOUR
+
+        /** A cut-off far enough not to interfere with the tests of the other conditions. */
+        const val FAR_CUTOFF = START + 24 * HOUR
+
+        val PARIS: ZoneId = ZoneId.of("Europe/Paris")
+
+        fun paris(y: Int, mo: Int, d: Int, h: Int, mi: Int): Long =
+            ZonedDateTime.of(y, mo, d, h, mi, 0, 0, PARIS).toInstant().toEpochMilli()
     }
 
     /**
@@ -31,12 +43,24 @@ class StopConditionsTest {
      * has nothing to do with what they check: the stop logic itself does not depend on the speed
      * at which time passes.
      */
-    private fun conditions(stopAt: Int = 600) = StopConditions(
-        startWallMs = START,
-        stopAtLocalMinutes = stopAt,
+    private fun conditions(
+        cutoff: Long = FAR_CUTOFF,
+        start: Long = START,
+        maxDurationMs: Long = 10 * HOUR,
+    ) = StopConditions(
+        startWallMs = start,
+        cutoffWallMs = cutoff,
         chargingDebounceMs = 60_000L,
-        maxDurationMs = 10 * 3_600_000L,
+        maxDurationMs = maxDurationMs,
         minDelayBeforeCutoffMs = 3_600_000L,
+    )
+
+    /** The conditions of a night started at [start] in Paris with the 10:00 cut-off, the way
+     *  `RecordingService` builds them. */
+    private fun parisNight(start: Long, maxDurationMs: Long = 10 * HOUR) = conditions(
+        cutoff = StopConditions.cutoffWallMs(start, 600, TimeZone.getTimeZone(PARIS)),
+        start = start,
+        maxDurationMs = maxDurationMs,
     )
 
     /** A healthy night at 3 a.m.: no condition should present itself. */
@@ -45,9 +69,8 @@ class StopConditionsTest {
         isCharging: Boolean = false,
         batteryPct: Int = 50,
         freeBytes: Long = 1L shl 30,
-        localMinutes: Int = 180,
         wakeRatio: Double = 0.0,
-    ): StopReason? = evaluate(nowMs, isCharging, batteryPct, freeBytes, localMinutes, wakeRatio)
+    ): StopReason? = evaluate(nowMs, isCharging, batteryPct, freeBytes, wakeRatio)
 
     @Test
     @DisplayName("a healthy night does not stop")
@@ -127,21 +150,102 @@ class StopConditionsTest {
     @Test
     @DisplayName("the cut-off time only counts if the night is more than an hour old")
     fun `cut-off time and a night that has only just started`() {
-        // Recording started at 11 a.m. with a cut-off at 10 a.m.: local time is past the cut-off
-        // from the very first millisecond. Without the one-hour guard rail, the night would stop
-        // before it had existed.
-        assertThat(conditions().eval(nowMs = START + 1, localMinutes = 660)).isNull()
+        // Recording started half an hour before the cut-off. Without the one-hour guard rail, the
+        // night would stop half an hour after it began.
+        val c = conditions(cutoff = START + 30 * 60_000L)
+        assertThat(c.eval(nowMs = START + 30 * 60_000L)).isNull()
         // Exactly one hour is not enough: the bound is strictly beyond.
-        assertThat(conditions().eval(nowMs = START + 3_600_000, localMinutes = 660)).isNull()
-        assertThat(conditions().eval(nowMs = START + 3_600_001, localMinutes = 660))
+        assertThat(c.eval(nowMs = START + 3_600_000)).isNull()
+        assertThat(c.eval(nowMs = START + 3_600_001)).isEqualTo(StopReason.TIME_LIMIT)
+    }
+
+    @Test
+    @DisplayName("the cut-off instant itself stops; the millisecond before carries on")
+    fun `cut-off time bound`() {
+        val cutoff = START + 7 * HOUR
+        assertThat(conditions(cutoff).eval(nowMs = cutoff - 1)).isNull()
+        assertThat(conditions(cutoff).eval(nowMs = cutoff)).isEqualTo(StopReason.TIME_LIMIT)
+    }
+
+    // -------------------------------------------------------------------------------------
+    // Cut-off across midnight (A1). Real dates in Europe/Paris, cut-off 10:00.
+    // -------------------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("a night started at 22:00 is still running at 23:01 and stops at 10:00 the next day")
+    fun `evening start crosses midnight`() {
+        val start = paris(2026, 12, 16, 22, 0)
+        // The old comparison read 23:01 (1381 min) as past 10:00 (600 min) and the night as an
+        // hour old: TIME_LIMIT at 23:01.
+        assertThat(parisNight(start).eval(nowMs = paris(2026, 12, 16, 23, 1))).isNull()
+        assertThat(parisNight(start).eval(nowMs = paris(2026, 12, 17, 0, 30))).isNull()
+        // With the nominal ten-hour bound, a 22:00 night ends at 08:00 on that bound.
+        assertThat(parisNight(start).eval(nowMs = paris(2026, 12, 17, 8, 0) - 1)).isNull()
+        assertThat(parisNight(start).eval(nowMs = paris(2026, 12, 17, 8, 0)))
+            .isEqualTo(StopReason.MAX_DURATION)
+        // The cut-off alone, isolated from the ten-hour bound: 10:00 the next day, not before.
+        val long = parisNight(start, maxDurationMs = 14 * HOUR)
+        assertThat(long.eval(nowMs = paris(2026, 12, 17, 10, 0) - 1)).isNull()
+        assertThat(long.eval(nowMs = paris(2026, 12, 17, 10, 0))).isEqualTo(StopReason.TIME_LIMIT)
+    }
+
+    @Test
+    @DisplayName("a night started at 23:30 runs past midnight up to the next 10:00")
+    fun `start at 23h30`() {
+        val start = paris(2026, 12, 16, 23, 30)
+        val c = parisNight(start, maxDurationMs = 14 * HOUR)
+        assertThat(c.eval(nowMs = paris(2026, 12, 17, 0, 31))).isNull()
+        assertThat(c.eval(nowMs = paris(2026, 12, 17, 9, 59))).isNull()
+        assertThat(c.eval(nowMs = paris(2026, 12, 17, 10, 0))).isEqualTo(StopReason.TIME_LIMIT)
+    }
+
+    @Test
+    @DisplayName("a night started at 01:00 stops at 10:00 the same day")
+    fun `start at 01h00`() {
+        val start = paris(2026, 12, 17, 1, 0)
+        assertThat(parisNight(start).eval(nowMs = paris(2026, 12, 17, 10, 0) - 1)).isNull()
+        assertThat(parisNight(start).eval(nowMs = paris(2026, 12, 17, 10, 0)))
             .isEqualTo(StopReason.TIME_LIMIT)
     }
 
     @Test
-    @DisplayName("the cut-off minute itself stops; the minute before carries on")
-    fun `cut-off time bound`() {
-        assertThat(conditions().eval(localMinutes = 599)).isNull()
-        assertThat(conditions().eval(localMinutes = 600)).isEqualTo(StopReason.TIME_LIMIT)
+    @DisplayName("a recording started at 11:00, after the cut-off, is never cut by it the same day")
+    fun `start after the cut-off`() {
+        val start = paris(2026, 12, 17, 11, 0)
+        // The case the one-hour guard rail used to protect: local time is past 10:00 from the
+        // first millisecond. The old code still stopped it at 12:01; the cut-off is now 10:00
+        // the next day, and the ten-hour bound comes first.
+        assertThat(parisNight(start).eval(nowMs = start + 1)).isNull()
+        assertThat(parisNight(start).eval(nowMs = paris(2026, 12, 17, 12, 1))).isNull()
+        assertThat(parisNight(start).eval(nowMs = paris(2026, 12, 17, 21, 0)))
+            .isEqualTo(StopReason.MAX_DURATION)
+    }
+
+    @Test
+    @DisplayName("a cut-off across a change of time lands on 10:00 local time")
+    fun `change of time`() {
+        val tz = TimeZone.getTimeZone(PARIS)
+        // Spring forward (29 March 2026, 02:00 -> 03:00): 22:00 CET to 10:00 CEST is 11 hours.
+        val spring = paris(2026, 3, 28, 22, 0)
+        assertThat(StopConditions.cutoffWallMs(spring, 600, tz)).isEqualTo(paris(2026, 3, 29, 10, 0))
+        assertThat(paris(2026, 3, 29, 10, 0) - spring).isEqualTo(11 * HOUR)
+        // Fall back (25 October 2026, 03:00 -> 02:00): 22:00 CEST to 10:00 CET is 13 hours.
+        val autumn = paris(2026, 10, 24, 22, 0)
+        assertThat(StopConditions.cutoffWallMs(autumn, 600, tz)).isEqualTo(paris(2026, 10, 25, 10, 0))
+        assertThat(paris(2026, 10, 25, 10, 0) - autumn).isEqualTo(13 * HOUR)
+    }
+
+    @Test
+    @DisplayName("the cut-off instant: same day before 10:00, next day from 10:00 on")
+    fun `cut-off instant`() {
+        val tz = TimeZone.getTimeZone(PARIS)
+        assertThat(StopConditions.cutoffWallMs(paris(2026, 12, 17, 9, 59), 600, tz))
+            .isEqualTo(paris(2026, 12, 17, 10, 0))
+        assertThat(StopConditions.cutoffWallMs(paris(2026, 12, 17, 10, 0), 600, tz))
+            .isEqualTo(paris(2026, 12, 18, 10, 0))
+        // Seconds and milliseconds of the start do not leak into the cut-off.
+        assertThat(StopConditions.cutoffWallMs(paris(2026, 12, 16, 22, 0) + 12_345, 600, tz))
+            .isEqualTo(paris(2026, 12, 17, 10, 0))
     }
 
     // -------------------------------------------------------------------------------------
@@ -191,6 +295,59 @@ class StopConditionsTest {
         assertThat(conditions().eval(wakeRatio = 0.9, freeBytes = 0))
             .isEqualTo(StopReason.WAKE_DETECTED)
     }
+
+    // --- the stop time chosen on the phone (December 2026) ---
+
+    @Test
+    @DisplayName("no setting from the phone and none stored: 10:00, unchanged")
+    fun `default stop time`() {
+        assertThat(StopConditions.stopAtMinutes(fromPhone = null, stored = null)).isEqualTo(600)
+        // Started at 01:00: the 10:00 cut-off comes before the ten hours.
+        val start = paris(2026, 12, 17, 1, 0)
+        assertThat(StopConditions.plannedStopWallMs(start, 600, TimeZone.getTimeZone(PARIS)))
+            .isEqualTo(paris(2026, 12, 17, 10, 0))
+    }
+
+    @Test
+    @DisplayName("07:30 set on the phone is the cut-off of the next night")
+    fun `07 30 applied`() {
+        val minutes = StopConditions.stopAtMinutes(fromPhone = 450, stored = 600)
+        assertThat(minutes).isEqualTo(450)
+        val start = paris(2026, 12, 16, 22, 0)
+        assertThat(StopConditions.plannedStopWallMs(start, minutes, TimeZone.getTimeZone(PARIS)))
+            .isEqualTo(paris(2026, 12, 17, 7, 30))
+        val night = conditions(cutoff = StopConditions.cutoffWallMs(start, minutes, TimeZone.getTimeZone(PARIS)), start = start)
+        assertThat(night.evaluate(paris(2026, 12, 17, 7, 29), false, 50, Long.MAX_VALUE, 0.0)).isNull()
+        assertThat(night.evaluate(paris(2026, 12, 17, 7, 30), false, 50, Long.MAX_VALUE, 0.0)).isEqualTo(StopReason.TIME_LIMIT)
+    }
+
+    @Test
+    @DisplayName("a stop time from the phone outside 05:00–12:00 is refused: the last value stands")
+    fun `out of bounds refused`() {
+        assertThat(StopConditions.stopAtMinutes(fromPhone = 735, stored = 480)).isEqualTo(480)
+        assertThat(StopConditions.stopAtMinutes(fromPhone = 290, stored = null)).isEqualTo(600)
+        assertThat(StopConditions.stopAtMinutes(fromPhone = 455, stored = null)).isEqualTo(600)
+        // The stored value is the phone's last one: held to the same bounds (revue lot refonte,
+        // constat 5 — it is no longer the bench's lever).
+        assertThat(StopConditions.stopAtMinutes(fromPhone = null, stored = 1439)).isEqualTo(600)
+    }
+
+    @Test
+    @DisplayName("the bench's own key wins over the phone's setting, and stays a plain time of day (revue lot refonte, constat 5)")
+    fun `the bench key wins`() {
+        assertThat(StopConditions.stopAtMinutes(fromPhone = 450, stored = 450, bench = 1439)).isEqualTo(1439)
+        assertThat(StopConditions.stopAtMinutes(fromPhone = 450, stored = 450, bench = 1440)).isEqualTo(450)
+        assertThat(StopConditions.stopAtMinutes(fromPhone = 450, stored = 450, bench = null)).isEqualTo(450)
+    }
+
+    @Test
+    @DisplayName("a night started after the stop time runs for the maximum duration")
+    fun `started after the stop time`() {
+        // 07:30 chosen, night started at 08:00: the next 07:30 is 23.5 h away, ten hours win.
+        val start = paris(2026, 12, 17, 8, 0)
+        assertThat(StopConditions.plannedStopWallMs(start, 450, TimeZone.getTimeZone(PARIS)))
+            .isEqualTo(paris(2026, 12, 17, 18, 0))
+    }
 }
 
 /**
@@ -224,15 +381,44 @@ class WakeDetectorTest {
     @Test
     @DisplayName("an epoch flips on a strict majority of active seconds, not on a tie")
     fun `majority bound within the epoch`() {
-        // First epoch: 31 calls (the 31st closes it). 16 active seconds out of 31 = majority.
+        // The verdict only exists once the window holds its 20 epochs: the first epoch carries
+        // the majority under test, the 19 that follow are sleep epochs. 31 calls close the first
+        // epoch, then 30 per epoch. 16 active seconds out of 31 = majority.
         val active = WakeDetector()
-        feed(active, activeSeconds = 16, totalSeconds = 31)
-        assertThat(active.ratio).isEqualTo(1.0)
+        feed(active, activeSeconds = 16, totalSeconds = 31 + 19 * 30)
+        assertThat(active.ratio).isCloseTo(0.05, within(1e-9)) // 1 active epoch out of 20
 
         // 15 out of 31: a rounded tie is not enough, the epoch stays a sleep epoch.
         val quiet = WakeDetector()
-        feed(quiet, activeSeconds = 15, totalSeconds = 31)
+        feed(quiet, activeSeconds = 15, totalSeconds = 31 + 19 * 30)
         assertThat(quiet.ratio).isEqualTo(0.0)
+    }
+
+    @Test
+    @DisplayName("the walk to bed just after START never stops the night")
+    fun `no verdict before the window is full`() {
+        // The defect this pins: the ratio used to divide by the number of epochs closed *so far*,
+        // so the very first active epoch read 1.0, and the first minute tick after START —
+        // pressed on the watch, then a walk to the bed at several m/s^2 — closed the night as
+        // WAKE_DETECTED after one minute. The sleeper only found out in the morning.
+        val d = WakeDetector()
+        var ts = T0
+
+        // START, then two minutes of walking to the bed: 4 epochs, every one of them active.
+        repeat(121) {
+            d.onSecond(ACTIVE_RMS, ts)
+            ts += 1_000_000_000L
+        }
+        assertThat(d.ratio).isEqualTo(0.0)
+
+        // Then the person lies down. The window fills with sleep epochs and the ratio never
+        // reaches the 0.80 of StopConditions — at its fullest, 4 active epochs out of 20.
+        repeat(16 * 30) {
+            d.onSecond(QUIET_RMS, ts)
+            ts += 1_000_000_000L
+            assertThat(d.ratio).isLessThan(0.80)
+        }
+        assertThat(d.ratio).isCloseTo(0.20, within(1e-9))
     }
 
     @Test

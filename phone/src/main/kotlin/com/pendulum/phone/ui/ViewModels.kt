@@ -12,6 +12,9 @@ import com.pendulum.phone.data.EveningEntry
 import com.pendulum.phone.data.PendulumPreferences
 import com.pendulum.phone.data.PendulumRepository
 import com.pendulum.phone.data.WatchCommands
+import com.pendulum.phone.data.WatchSettingsPublication
+import com.pendulum.format.wire.StopTime
+import com.pendulum.format.wire.WatchSettings
 import com.pendulum.phone.DataEraser
 import com.pendulum.phone.export.NightExporter
 import com.pendulum.phone.export.ReportExporter
@@ -124,6 +127,7 @@ class TrendViewModel(app: Application) : AndroidViewModel(app) {
     ): TrendUiState {
         val r = rhythm
         val c = count
+        val periodicity = Mapping.periodicityAggregate(aggregatableNights)
 
         // The waking status strip: a pure function, fed by the facts the repository has read. It
         // was wired onto `WakingState.None`, so the strip was never rendered and the five states
@@ -158,17 +162,28 @@ class TrendViewModel(app: Application) : AndroidViewModel(app) {
             // The position sentence applies to the **hourly count** and to it alone: the
             // fundamental rhythm has no published threshold transposable to an ankle measurement.
             position = Aggregate.position(c.ciLow, c.ciHigh, c.nights),
-            qualifiedPeriodicity = Aggregate.qualifyPeriodicity(medianPeriodicity, r.nights),
-            missRate = medianMissRate,
+            // Both quality medians go through `Mapping.aggregate`, like the rhythm and the count:
+            // it is the only place the three-night minimum is applied and the only one that returns
+            // the interval and the `n`. `TrendState.medianPeriodicity` / `medianMissRate` are
+            // hand-rolled without either, and the qualifier was gated on `r.nights` — the accepted
+            // rhythm fits — and not on the nights whose index is valid.
+            qualifiedPeriodicity = Aggregate.qualifyPeriodicity(
+                periodicity?.median,
+                periodicity?.nights ?: 0,
+            ),
+            missRate = Mapping.missRateAggregate(aggregatableNights),
             chart = trendChart(r),
             recordedNights = recordedNights,
             eligibleNights = eligibleNights,
             excludedNights = excludedNights,
             rule = text(R.string.settings_rule_aasm),
             mask = text(R.string.settings_health_connect),
-            // `mapNotNull`: a night without a denominator does not carry this rate, and including
-            // it as zero would lower the average by that much. `null` when none is left.
-            plmw = aggregatableNights.mapNotNull { it.plmiSpt }.takeIf { it.isNotEmpty() }?.average(),
+            // A dash, until the `comparable_night` view carries `plmw`. This line used to be the
+            // arithmetic mean of `plmiSpt` — PLMS per hour of sleep period, a different quantity,
+            // one that grows with *sleep* movements — shown under "Movements while awake": 7/h on a
+            // night whose measured PLMW was 3/h. The view exposes `plmiSpt` and not `plmw`, so the
+            // right figure cannot be read from here; the wrong one is not shown in its place.
+            plmw = null,
             waking = waking,
             wakingSession = wakingFacts?.sessionHex,
             customProfile = customProfile,
@@ -274,15 +289,16 @@ class TrendViewModel(app: Application) : AndroidViewModel(app) {
         val byHex = nights.associateBy { it.sessionHex }
         fun date(p: NightPoint) = byHex[p.sessionHex]?.readableDate.orEmpty()
         fun value(v: Float) = Math.round(v).toString()
-        return res.getString(
-            R.string.chart_trend_description,
+        return res.getQuantityString(
+            R.plurals.chart_trend_description,
+            points.size,
             points.size,
             date(points.first()),
             date(points.last()),
             Math.round(r.median).toString(),
             value(points.minOf { it.value }),
             value(points.maxOf { it.value }),
-            res.getString(Aggregate.Quantity.RHYTHM_SECONDS.unit),
+            Aggregate.Quantity.RHYTHM_SECONDS.unit?.let { res.getString(it) }.orEmpty(),
         )
     }
 }
@@ -632,8 +648,8 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
     val health: StateFlow<HealthState?> = _health
 
     /** Last result of an attempt to open the store on the watch, consumed once. */
-    private val _installation = MutableStateFlow<Boolean?>(null)
-    val installation: StateFlow<Boolean?> = _installation
+    private val _installation = MutableStateFlow<WatchPairing.InstallOutcome?>(null)
+    val installation: StateFlow<WatchPairing.InstallOutcome?> = _installation
 
     /**
      * The step is written on **leaving** the page, and never on entering it: a step begun and then
@@ -685,7 +701,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
 
     fun installOnWatch() {
         viewModelScope.launch {
-            _installation.value = WatchPairing.openStoreOnWatch(getApplication())
+            _installation.value = WatchPairing.openInstallRoute(getApplication())
         }
     }
 
@@ -756,6 +772,24 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         rereadSpace()
+        // Re-put on every opening of the screen: deduplicated when it already went through,
+        // and the catch-up of a put that failed when it did not.
+        viewModelScope.launch {
+            val minutes = prefs.stopAtMinutes.first()
+            withContext(Dispatchers.IO) { WatchSettingsPublication.put(getApplication(), WatchSettings(minutes)) }
+        }
+    }
+
+    /**
+     * Moves the stop time by [steps] quarters of an hour, within 05:00–12:00, and hands it to the
+     * watch. Applied from the next night: the night being recorded keeps the time it started with.
+     */
+    fun stepStopTime(steps: Int) {
+        viewModelScope.launch {
+            val next = StopTime.step(prefs.stopAtMinutes.first(), steps)
+            prefs.setStopAtMinutes(next)
+            withContext(Dispatchers.IO) { WatchSettingsPublication.put(getApplication(), WatchSettings(next)) }
+        }
     }
 
     fun rereadSpace() {
@@ -768,10 +802,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val settings: StateFlow<SettingsUi> = combine(
         prefs.preferredSleepSource,
         prefs.strapReference,
-        prefs.theme,
+        combine(prefs.theme, prefs.stopAtMinutes, ::Pair),
         _spaceUsed,
         _import,
-    ) { source, reference, theme, space, imported ->
+    ) { source, reference, (theme, stopAt), space, imported ->
         SettingsUi(
             rule = text(R.string.settings_rule_aasm),
             preferredSource = source?.let { text(Mapping.appName(it)) }
@@ -780,8 +814,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             wearingReference = text(reference.ifBlank { NOT_SET }),
             // The value used to say the word of the label — "Automatic stop: Automatic stop".
             // It now says **when** the watch stops, which is what `StopConditions` decides:
-            // charging, waking, or maximum duration.
-            autoStop = text(R.string.settings_auto_stop_value),
+            // charging, waking, maximum duration, and the stop time chosen here.
+            autoStop = text(R.string.settings_auto_stop_value, StopTime.label(stopAt)),
+            stopAtMinutes = stopAt,
             watch = text(NOT_SET),
             healthConnect = text(NOT_SET),
             spaceUsed = text(space),
@@ -835,6 +870,28 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             rereadSpace()
+        }
+    }
+
+    /**
+     * Advances the theme by one: system, then light, then dark, then round again.
+     *
+     * The row that shows the theme was an inert value for as long as this setter had no caller —
+     * it displayed a stored choice it could not change, so the only reachable theme was the
+     * default. The order starts at `System` because that is the one a reader looking for a light
+     * screen wants first, and dark stays the default for the reason `PendulumTheme` gives: this
+     * application is read at 7 a.m. or in the middle of the night, and a light screen dazzles.
+     */
+    fun cycleTheme() {
+        viewModelScope.launch {
+            val current = prefs.theme.first()
+            prefs.setTheme(
+                when (current) {
+                    PendulumPreferences.THEME_DARK -> PendulumPreferences.THEME_SYSTEM
+                    PendulumPreferences.THEME_SYSTEM -> PendulumPreferences.THEME_LIGHT
+                    else -> PendulumPreferences.THEME_DARK
+                }
+            )
         }
     }
 

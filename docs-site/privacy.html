@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pendulum — privacy policy</title>
+<meta name="description" content="What data the Pendulum Android and Wear OS applications process, where it is stored, how long it is kept, and where it goes: between your watch and your phone, and nowhere else unless you export it.">
+<link rel="canonical" href="https://konsomejona.github.io/pendulum/privacy.html">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="wordmark" href="index.html" style="color:inherit;text-decoration:none">Pendulum</a>
+    <nav class="topnav" aria-label="Primary">
+      <a href="index.html#rhythm">The thesis</a>
+      <a href="index.html#install">Install</a>
+      <a href="index.html#night">The detector</a>
+      <a href="index.html#chain">The chain</a>
+      <a href="index.html#screens">The application</a>
+      <a href="index.html#faq">Questions</a>
+      <a href="index.html#limits">Limits</a>
+      <a class="topnav-repo" href="https://github.com/KonsomeJona/pendulum">Repository</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<section class="band">
+  <div class="wrap">
+    <h1>Privacy policy</h1>
+    <p class="measure">Last updated 18 December 2026. This policy covers the Pendulum phone
+    application and the Pendulum Wear OS application. It is written from what the code does; the
+    source is public, so every statement below can be checked in
+    <a href="https://github.com/KonsomeJona/pendulum">the repository</a>.</p>
+
+    <h2>Who is responsible</h2>
+    <p class="measure">The developer named on the Google Play listing, <strong>Takohi - タコ火</strong>. Questions about this policy or about your data, including
+    requests that you would rather not make in public:
+    <a href="mailto:contact@takohi.me">contact@takohi.me</a>. Reports of anything that contradicts this
+    page, and any other question that is not about you personally, can also go to the
+    <a href="https://github.com/KonsomeJona/pendulum/issues">issues of the GitHub repository</a>, which
+    are public.</p>
+
+    <h2>In short</h2>
+    <p class="measure">Neither application declares the <span class="mono">INTERNET</span>
+    permission, so neither can open a network connection of its own. The developer receives no data
+    from them: there is no account, no server, no analytics, no advertising and no crash reporting.
+    Your data is stored on your watch and your phone. Between the two it goes over Bluetooth or, when
+    Bluetooth is unavailable, through Google&rsquo;s servers, end-to-end encrypted (see
+    <em>Where it goes</em>). It leaves the pair of devices otherwise only if you export it yourself.</p>
+
+    <h2>What is processed</h2>
+    <p class="measure">All of it is processed on your devices, to compute the measurement the
+    application exists for.</p>
+    <ul class="measure">
+      <li><strong>Raw acceleration from the watch.</strong> The watch application records the
+      accelerometer at 50 Hz while a night is being recorded, and stores it on the watch until it has
+      been transferred to the phone.</li>
+      <li><strong>Technical telemetry from the watch</strong>, recorded with each night to judge
+      whether the recording can be trusted: battery level and charge state, battery temperature,
+      off-wrist detection, and the status of the night (started, stopped, interrupted).</li>
+      <li><strong>The evening form, which you fill in on the phone.</strong> Which leg the watch is
+      on, how the strap is worn, whether you are alone in bed, medication taken, caffeine after 16:00,
+      alcohol units, unusual exercise, your bedtime and rising time, and an optional free-text note.
+      The form stays on the phone.</li>
+      <li><strong>The screening questionnaire</strong>, if you answer it: your answers are stored on
+      the phone with the date.</li>
+      <li><strong>Sleep sessions and stages from Health Connect.</strong> The phone application asks
+      for read access to sleep data, including in the background and beyond 30 days of history, to
+      compare the movements with the sleep they happen in. It reads; it writes nothing to Health
+      Connect. What is stored on the phone is the sleep sessions and stages themselves, the raw
+      answer Health Connect gave, and the package name of the application that wrote each session,
+      so that the source can be chosen and shown. The permission can be withdrawn at any time in
+      Health Connect.</li>
+      <li><strong>What the application computes from these</strong>: per-night results, quality
+      checks, the trend across nights, and a log of when you chose to reveal a night&rsquo;s result.</li>
+      <li><strong>Files you give it.</strong> The phone application can import a night from a data
+      bundle you select in the system file picker; it reads only the file you choose.</li>
+      <li><strong>Notifications.</strong> On the phone, the application asks for permission to post two
+      notifications, an evening reminder and a notice when the watch has finished recording a night.
+      On the watch, it posts the notification that accompanies a recording in progress and a prompt
+      saying the recording is ready to start. None of them carries a result.</li>
+    </ul>
+
+    <h2>Where it is stored</h2>
+    <p class="measure">In the private storage of each application, on the watch and on the phone.
+    Cloud backup and device-to-device transfer are switched off for both applications, so the data
+    is not copied to a backup or to a new phone or watch by the system. Nothing is stored anywhere the
+    developer can reach.</p>
+
+    <h2>How long it is kept</h2>
+    <ul class="measure">
+      <li><strong>On the phone</strong>, nights, results, evening forms, questionnaire answers and
+      Health Connect data are kept until you erase it or uninstall the application. There is no
+      automatic expiry: the measurement compares nights with each other, so the history is the
+      product.</li>
+      <li><strong>On the watch</strong>, each piece of a night&rsquo;s raw recording is deleted as soon
+      as the phone has acknowledged receiving it. A night that has not been transferred yet stays on
+      the watch until it has been, or until you erase your data or uninstall the application.</li>
+      <li><strong>Settings and exported files.</strong> Settings such as the strap hole, the preferred
+      sleep source, the theme and the progress of the introduction are kept until you uninstall the
+      application; <em>Erase all data</em> does not remove them, and keeps the time of the last erasure
+      and the random identifiers of the nights it erased, so that the watch cannot send them back. Files you exported are copies in a
+      place you chose; they are not erased by the application, and the application can no longer
+      reach them.</li>
+    </ul>
+
+    <h2>Where it goes</h2>
+    <ul class="measure">
+      <li><strong>Between your watch and your phone.</strong> From the watch: the raw recording, its
+      technical telemetry, the status of the night with its start and end times and time zone, a live
+      preview while it records (elapsed time, battery level, gaps), and a request to open the evening
+      form on the phone. To the watch: the fact that the evening form has been sealed, with its date
+      and the time it was sealed &mdash; not its content &mdash;, the stop time you set,
+      acknowledgements of what has been received, and the orders to start, to resend or to erase
+      (with the identifiers of the nights erased).
+      This goes through the Wearable Data Layer of Google Play services, which only carries data
+      between applications with the same package name and signature. Google&rsquo;s documentation
+      describes two routes: over Bluetooth when the devices are connected, and, when Bluetooth is
+      unavailable, through Google&rsquo;s servers, where &ldquo;all data transferred through Google
+      Cloud is end-to-end encrypted&rdquo;
+      (<a href="https://developer.android.com/training/wearables/data/overview">Data Layer
+      overview</a>). Pendulum itself opens no connection and does not choose the route.</li>
+      <li><strong>Out of the application, only by your action.</strong> The export screens write a
+      report (Markdown or CSV) or a data bundle to a location you pick in the system file picker. From
+      there it is your file: what you do with it, and who you give it to, is up to you. The reports
+      include the log of when results were revealed.</li>
+      <li><strong>To the developer or anyone else, by the applications themselves: nothing.</strong>
+      Without the INTERNET permission they have no way to send anything. Both applications do hold
+      ACCESS_NETWORK_STATE, which the WorkManager library adds; it lets the system read whether a
+      network is up, and the applications use it for nothing else.</li>
+    </ul>
+
+    <h2>Security</h2>
+    <p class="measure">Data is kept in each application&rsquo;s private storage, which other
+    applications cannot read. Pendulum does not encrypt it at rest beyond the encryption of the
+    device&rsquo;s own storage. Between watch and phone it is encrypted by Google Play services:
+    Bluetooth encryption, or end-to-end encryption through Google&rsquo;s servers. <em>Erase all
+    data</em> also compacts the phone&rsquo;s database, so that deleted records cannot be recovered
+    from its free pages.</p>
+
+    <h2>Your choices</h2>
+    <ul class="measure">
+      <li>Settings &rsaquo; <em>Erase all data</em> deletes, on the phone, the raw signal of every
+      night, every night with its results, charts and quality checks, every sealed evening form, every
+      questionnaire answer and the sleep stages kept alongside each night, and sends the watch an
+      order to delete what it holds. Settings such as the strap hole and the theme, and files you
+      exported, are not erased.</li>
+      <li>Uninstalling an application deletes its data on that device.</li>
+      <li>Health Connect, notification and other permissions can be withdrawn in the system settings.
+      The analysis still runs on the watch&rsquo;s accelerometer alone if Health Connect is not allowed.</li>
+    </ul>
+
+    <h2>Your rights</h2>
+    <p class="measure">Data protection law, such as the GDPR in the European Union, gives you the right
+    of access to your personal data, to its rectification and to its erasure, and the right to lodge a
+    complaint with a supervisory authority (in the European Union, the data protection authority of
+    your country). The data Pendulum processes is kept on your watch and your phone, and the developer
+    receives none of it, so you exercise them yourself: the application&rsquo;s screens and its
+    exports give access to what the phone holds, <em>Erase all data</em> erases it on the phone and
+    asks the watch to erase its copy, uninstalling erases what that device holds, and
+    the developer holds no copy that could need rectifying. For any question about these rights, write
+    to <a href="mailto:contact@takohi.me">contact@takohi.me</a>.</p>
+
+    <h2>Health information</h2>
+    <p class="measure">Sleep, medication and questionnaire answers are health data. They are processed
+    only as described above, on your devices. Pendulum is a measurement tool, not a medical device and
+    not a diagnosis.</p>
+    <p class="measure"><strong>Health Connect.</strong> Pendulum&rsquo;s use of the data it reads from
+    Health Connect is limited to providing the features visible in the application: comparing the
+    watch&rsquo;s movements with the sleep stages of the same night. That data is never used for
+    advertising, never sold, never transferred to anyone, and never used to decide credit or lending.
+    The developer does not receive it. The application asks only for the Health Connect permissions it
+    reads with: sleep, background reading and history beyond 30 days.</p>
+
+    <h2>Changes and contact</h2>
+    <p class="measure">If the applications ever change what they do with data, this page changes in
+    the same commit as the code; the history is public in the repository. Questions about privacy go
+    to <a href="mailto:contact@takohi.me">contact@takohi.me</a>; for a security vulnerability, follow
+    <a href="https://github.com/KonsomeJona/pendulum/blob/main/SECURITY.md">SECURITY.md</a> instead
+    of opening a public issue.</p>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p class="foot-main">
+      <strong>Pendulum</strong> is a measurement tool, not a medical device and not a diagnosis. It has
+      not been reviewed or approved by any health authority and is not affiliated with any medical
+      body. Take the result to a physician; do not take a treatment decision from it.
+    </p>
+    <p class="foot-meta">
+      Source under the GNU Affero General Public License v3.0 · documentation under CC BY-NC-SA 4.0 ·
+      the authoritative working documents are those under <span class="mono">docs/workings/</span> ·
+      <a href="privacy.html">Privacy policy</a>.
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>

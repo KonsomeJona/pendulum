@@ -35,9 +35,9 @@ import com.pendulum.wear.time.Durations
 import com.pendulum.wear.transfer.DataLayerTransfer
 import com.pendulum.wear.transfer.SyncWorker
 import com.pendulum.wear.ui.MainActivity
-import java.util.Calendar
 import java.util.TimeZone
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Foreground service of type `health`: the capture, and everything that must survive eight hours
@@ -68,19 +68,31 @@ class RecordingService : Service() {
 
         const val RATE_HZ = 50
 
-        /** One tick every ten seconds of **awake** time. See [tick]. */
+        /** The period of the `fsync`, and the unit the 30 s and 60 s jobs are multiples of. See
+         *  [periodic]. */
         private val TICK_MS = Durations.ACTIVE.serviceTickMs
 
+        /**
+         * The instance recording, by its [token] (revue lot 1c, constat 1). Only the instance that
+         * set it clears it: one being destroyed clears it late, on its own recording thread, and
+         * must not erase the next instance's night.
+         */
+        private val running = AtomicReference<Any?>(null)
+
         /** Seen from the watchdog: a `bindService` to answer a binary question would cost more
-         *  in complexity than the `@Volatile` it replaces. */
-        @Volatile
-        var isRunning: Boolean = false
-            private set
+         *  in complexity than the atomic it reads. */
+        val isRunning: Boolean get() = running.get() != null
     }
+
+    /** This instance, as [running] knows it. */
+    private val token = Any()
 
     private lateinit var recordThread: HandlerThread
     private lateinit var handler: Handler
     private val syncExecutor = Executors.newSingleThreadExecutor()
+
+    /** The bounded read of the phone's settings at a start: see [StopTimeSetting]. */
+    private val settingsExecutor = Executors.newSingleThreadExecutor()
 
     private lateinit var sessionStore: SessionStore
     private var marker: SessionMarker? = null
@@ -96,7 +108,7 @@ class RecordingService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
 
     private var startElapsedMs = 0L
-    private var ticks = 0
+    private var schedule: TickSchedule? = null
     private var closedChunks = 0
     private var lastClosedIdx = -1
 
@@ -110,6 +122,14 @@ class RecordingService : Service() {
     private var offBodySeconds = 0L
     private val batterySeries = ArrayList<Int>(600)
     private var stopping = false
+
+    /**
+     * Set first thing in [onDestroy], read by a [startSession] already running on the recording
+     * thread (revue lot 1b, constat 2): `removeCallbacksAndMessages` drops the starts still
+     * queued, not the one under way.
+     */
+    @Volatile
+    private var destroyed = false
 
     // --- lifecycle ---
 
@@ -146,11 +166,50 @@ class RecordingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        isRunning = false
+        destroyed = true
         handler.removeCallbacksAndMessages(null)
+        // `finalizeSession` releases everything before it stops the service. When the system
+        // destroys the service any other way — the `stopSelf` of a refused `promoteToForeground`
+        // while a night was running — nothing did: the wake lock stayed held until the process
+        // died, the sensor kept delivering into a looper that had quit, and the open chunk was
+        // never `fsync`ed. Released on the recording thread, which owns the store, as the last
+        // message before `quitSafely`. The chunk is not closed: the marker stays, and the resume
+        // or the finalisation seals it (`UnfinishedChunks`).
+        //
+        // `isRunning` and the writer are cleared there too, not here (revue lot 1b, constats 2
+        // and 7): here, on the main thread, the sensor is still delivering and a start may still
+        // be running on the recording thread — declared dead now, the writer could see its live
+        // chunk sealed by a crash close, and a start finishing afterwards would set `isRunning`
+        // and the writer again, for good. The recording thread runs `releaseOnDestroy` after
+        // whatever it is doing, and after the sensor has stopped.
+        //
+        // Posted whatever `stopping` says (revue lot 1c, constat 3): a STOP sets it, and a START
+        // that comes in before this `onDestroy` starts a night on this instance. Skipped, nothing
+        // cleared `isRunning` again before the process died, and the night stayed OPEN with the
+        // wake lock held. After a completed `finalizeSession` it finds nothing left to do: every
+        // step is idempotent.
+        handler.post(::releaseOnDestroy)
         recordThread.quitSafely()
         syncExecutor.shutdown()
+        settingsExecutor.shutdown()
         super.onDestroy()
+    }
+
+    /** Idempotent: a stopped source, an unregistered listener, a closed store and a released
+     *  wake lock are all left as they are. */
+    private fun releaseOnDestroy() {
+        source?.stop()
+        source = null
+        offBodySensor?.let { getSystemService(SensorManager::class.java).unregisterListener(offBodyListener) }
+        offBodySensor = null
+        try {
+            store?.sync()
+        } catch (e: Exception) {
+            Log.e(TAG, "fsync on destroy failed", e)
+        }
+        releaseWakeLock()
+        running.compareAndSet(token, null)
+        SessionCustody.detach(marker?.sessionHex, token)
     }
 
     /**
@@ -183,7 +242,7 @@ class RecordingService : Service() {
      *   It is only read by [SourceFactory], which only does anything with it in the debug variant.
      */
     private fun startSession(resume: Boolean, intent: Intent?) {
-        if (isRunning) return
+        if (isRunning || destroyed) return
 
         val existing = sessionStore.readMarker()
         if (resume && existing == null) {
@@ -265,23 +324,99 @@ class RecordingService : Service() {
         )
 
         val now = System.currentTimeMillis()
-        val stopAtMinutes = stopAtLocalMinutes()
         val current = if (resume && existing != null) {
-            existing.copy(modeFlags = m.modeFlags, nominalRateHz = m.rateHz)
+            // The chunk being written when the process died has no end marker, and a chunk
+            // without one is never sent. No writer is attached to this directory yet: it is
+            // sealed now, the marker rewritten and this service declared its writer, in one step
+            // under `SessionCustody` — a crash close running at the same moment either sees the
+            // writer and leaves the night alone, or has already closed it and we stop here.
+            val resumed = SessionCustody.claimResume(
+                hex = existing.sessionHex,
+                token = token,
+                dir = sessionStore.sessionDir(existing.sessionHex),
+                nights = sessionStore.nights,
+                giveUp = { destroyed },
+            ) { it.copy(modeFlags = m.modeFlags, nominalRateHz = m.rateHz) }
+            if (resumed == null) {
+                Log.i(TAG, "resume abandoned: ${existing.sessionHex} is no longer open, or this instance was destroyed")
+                src.stop()
+                source = null
+                // A destroyed instance does not stop the service: by now `stopSelf` would stop
+                // the next instance, the one that may have taken the night.
+                if (!destroyed) stopSelfClean()
+                return
+            }
+            val settled = resumed.settled
+            if (settled.sealed.isNotEmpty() || settled.discarded.isNotEmpty() || settled.failed.isNotEmpty()) {
+                Log.i(
+                    TAG,
+                    "resume: sealed ${settled.sealed}, removed empty ${settled.discarded}, " +
+                        "left unsealed ${settled.failed}",
+                )
+            }
+            resumed.marker
         } else {
-            SessionMarker(
+            // Resolved now, and frozen into the night's state: a change on the phone applies from
+            // the next night the watch starts after receiving it, and a resume keeps the time
+            // the night started with. The read waits two seconds at most (`StopTimeSetting`).
+            val stopAtMinutes = StopTimeSetting.resolve(
+                read = { DataLayerTransfer.readSettings(this)?.stopAtLocalMinutes },
+                store = StopTimeSetting.of(prefs()),
+                executor = settingsExecutor,
+            )
+            val fresh = SessionMarker(
                 sessionHex = SessionStore.newSessionHex(),
                 startWallMs = now,
-                plannedStopWallMs = plannedStop(now, stopAtMinutes),
+                plannedStopWallMs = StopConditions.plannedStopWallMs(now, stopAtMinutes, TimeZone.getDefault()),
                 lastChunkIndex = -1,
                 modeFlags = m.modeFlags,
                 nominalRateHz = m.rateHz,
                 zoneId = SessionStore.currentZoneId(),
                 stopAtLocalMinutes = stopAtMinutes,
             )
+            val left = try {
+                SessionCustody.beginNew(fresh, token, sessionStore.nights, giveUp = { destroyed })
+            } catch (e: Exception) {
+                // No state on disk, no night: a recording nothing could resume or close.
+                Log.e(TAG, "the new night could not be written down", e)
+                src.stop()
+                source = null
+                stopSelfClean()
+                return
+            }
+            if (left == null) {
+                // Destroyed while this start waited: nothing opened, and no `stopSelf` — by now
+                // it would stop the next instance (revue lot refonte, constat 1).
+                Log.i(TAG, "start abandoned: the service was destroyed before the night opened")
+                src.stop()
+                source = null
+                return
+            }
+            // Nights a dead service left OPEN: closed as CRASH, no longer overwritten.
+            left.forEach { SyncWorker.enqueue(this, it) }
+            fresh
         }
         marker = current
-        sessionStore.begin(current)
+
+        if (destroyed) {
+            // `onDestroy` came in while this start was claiming the session: nothing is opened
+            // and no sensor started. A resumed night keeps its marker, for the next resume or the
+            // crash close; a new one takes its marker with it (revue lot 1c, constat 4).
+            Log.i(TAG, "start abandoned: the service was destroyed meanwhile")
+            src.stop()
+            source = null
+            if (resume) {
+                SessionCustody.detach(current.sessionHex, token)
+            } else {
+                SessionCustody.abandonNew(
+                    current.sessionHex,
+                    token,
+                    sessionStore.nights,
+                    sessionStore.sessionDir(current.sessionHex),
+                )
+            }
+            return
+        }
 
         val cs = ChunkStore(
             sessionDir = sessionStore.sessionDir(current.sessionHex),
@@ -307,13 +442,22 @@ class RecordingService : Service() {
         gaps = gm
         envelope = env
         pipeline = pl
-        stopConditions = StopConditions(current.startWallMs, stopAtMinutes)
+        // From the marker, not from the preference read above: on a resume the cut-off is the one
+        // the night started with, in the zone it started in.
+        stopConditions = StopConditions(
+            current.startWallMs,
+            StopConditions.cutoffWallMs(
+                current.startWallMs,
+                current.stopAtLocalMinutes,
+                TimeZone.getTimeZone(current.zoneId),
+            ),
+        )
         wakeDetector = WakeDetector()
         batterySeries.clear()
         closedChunks = 0
         lastClosedIdx = current.lastChunkIndex
-        ticks = 0
         startElapsedMs = SystemClock.elapsedRealtime()
+        schedule = TickSchedule(TICK_MS, startElapsedMs)
         stopping = false
 
         if (resume) {
@@ -322,7 +466,7 @@ class RecordingService : Service() {
             pl.markNextBlock(ChunkFormat.FLAG_GAP_BEFORE)
         }
 
-        publishSessionOpen(current, m)
+        publishSessionOpen(current)
 
         src.start(m, handler, sink)
         offBodySensor = sm.getDefaultSensor(Sensor.TYPE_LOW_LATENCY_OFFBODY_DETECT)?.also {
@@ -332,14 +476,15 @@ class RecordingService : Service() {
         }
         if (m.needsWakeLock) acquireWakeLock()
 
-        isRunning = true
+        running.set(token)
         Watchdog.start(this)
         handler.postDelayed(::tick, TICK_MS)
         publishUiState()
     }
 
     private fun stopSelfClean() {
-        isRunning = false
+        running.compareAndSet(token, null)
+        SessionCustody.detach(marker?.sessionHex, token)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -349,6 +494,10 @@ class RecordingService : Service() {
     /** Samples, wherever they come from, go here and nowhere else. */
     private val sink = SampleSink { x, y, z, tsNs, arrivalNs, nowMs ->
         pipeline?.onEvent(x, y, z, tsNs, arrivalNs, nowMs)
+        // `nowMs` is `SystemClock.elapsedRealtime()`: the one clock that advances while the SoC
+        // is suspended. Deciding the periods here, in the wake of a wake-up that draining the
+        // FIFO causes anyway, costs no wake-up and bounds their latency by `maxReportLatencyUs`.
+        periodic(nowMs)
     }
 
     /** Off-body stays wired straight to `SensorManager`: it does not go through [SensorPipeline],
@@ -365,34 +514,67 @@ class RecordingService : Service() {
     }
 
     /**
-     * Single tick, every ten seconds of uptime. A `Handler` does not advance while the SoC is
-     * suspended: this tick therefore causes **no wake-up**, it runs in the wake of the wake-ups
-     * that draining the FIFO causes anyway. That is also why there is only one timer and not
-     * three — the 30 s and 60 s periods are counted multiples of it.
+     * Single timer, every ten seconds of uptime. A `Handler` does not advance while the SoC is
+     * suspended: this tick causes **no wake-up**, it runs in the wake of the wake-ups that
+     * draining the FIFO causes anyway. It is the safety net of [periodic] for the stretches in
+     * which no sample arrives — the decision itself is not taken here, and not on this clock.
      */
     private fun tick() {
         if (!isRunning || stopping) return
-        ticks++
-        try {
-            store?.sync()
-        } catch (e: Exception) {
-            Log.e(TAG, "fsync failed", e)
-        }
-
-        gaps?.consumePendingStep()?.let(::applyDegradation)
-
-        if (ticks % 3 == 0) publishUiState()
-        if (ticks % 6 == 0) minuteTick()
-
+        periodic(SystemClock.elapsedRealtime())
         handler.postDelayed(::tick, TICK_MS)
     }
 
-    private fun minuteTick() {
+    /**
+     * The periodic work, decided on `elapsedRealtime` and never on the ticks of the `Handler`.
+     *
+     * The three periods — `fsync`, state publication, the minute — used to be counted in ticks of
+     * [tick], that is, in **uptime**, which does not advance while the SoC is suspended. In the
+     * nominal `WAKEUP 30 s` mode the processor is awake a few per cent of the time between two
+     * bursts, so sixty seconds of uptime were on the order of half an hour of night: the six
+     * stop conditions were evaluated every half hour (a `LOW_BATTERY` seen thirty minutes late is
+     * a watch the system switches off before the clean close and the final burst; the 10:00
+     * cut-off fell towards 10:30), the telemetry points the phone counts as "one a minute" came
+     * one per half hour, and the "five points per chunk" the rotation was supposed to guarantee
+     * did not exist — the rotation runs on `elapsedRealtime`, the tick did not. The bench never
+     * saw it, running on the dock with adb attached, which keeps the processor awake; nor did the
+     * degraded modes, whose wake lock is exactly what makes the two clocks agree.
+     *
+     * Called from the sink at every sample and from [tick]: cheap when nothing is due, and the
+     * work is **posted** rather than run in line. Coming from the sink we are in the middle of a
+     * burst, and the minute can finalise the session — closing the store under the samples still
+     * being delivered would open a new chunk after the close. The post runs once the burst is
+     * drained, on this same thread.
+     */
+    private fun periodic(nowElapsedMs: Long) {
+        if (!isRunning || stopping) return
+        val due = schedule?.due(nowElapsedMs) ?: return
+        if (!due.any) return
+        handler.post { runDue(due) }
+    }
+
+    private fun runDue(due: TickSchedule.Due) {
+        if (!isRunning || stopping) return
+        if (due.sync) {
+            try {
+                store?.sync()
+            } catch (e: Exception) {
+                Log.e(TAG, "fsync failed", e)
+            }
+            gaps?.consumePendingStep()?.let(::applyDegradation)
+        }
+        if (due.ui) publishUiState()
+        due.minuteCoveredMs?.let(::minuteTick)
+    }
+
+    /** @param sinceMs real elapsed time since the previous minute job: what the off-body counter
+     *   has to add, since a minute job that comes late covers more than sixty seconds. */
+    private fun minuteTick(sinceMs: Long) {
         val bm = getSystemService(BatteryManager::class.java)
         val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
         val charging = bm?.isCharging ?: false
         if (pct >= 0) batterySeries += pct
-        if (offBody) offBodySeconds += 60
+        if (offBody) offBodySeconds += sinceMs / 1_000
         writeTelemetry(bm, pct, charging)
 
         val reason = stopConditions?.evaluate(
@@ -400,7 +582,6 @@ class RecordingService : Service() {
             isCharging = charging,
             batteryPct = pct,
             freeBytes = filesDir.usableSpace,
-            localMinutes = localMinutes(),
             wakeRatio = wakeDetector.ratio,
         )
         if (reason != null) {
@@ -422,16 +603,18 @@ class RecordingService : Service() {
      * lines, zero gaps, zero escalation, no wake lock and the same PID over thirty-two minutes of
      * deep Doze. That is the result not to spoil. Telemetry therefore adds **no periodic
      * `Handler`, no alarm and no wake lock**: it is carried by [minuteTick], that is, by the
-     * service's only tick, whose KDoc explains that it lives on the uptime clock — which does not
-     * advance while the SoC is suspended. The point therefore falls in the wake of a wake-up that
-     * draining the FIFO causes anyway, and never in place of a stretch of sleep.
+     * minute of [periodic], decided on `elapsedRealtime` in the wake of a FIFO flush. The point
+     * therefore falls in the wake of a wake-up that draining the FIFO causes anyway, and never in
+     * place of a stretch of sleep.
      *
      * The choice of the minute rather than another period follows the same logic: it is the
      * branch that **already reads the battery**, and its period is also that of [GapMonitor]'s
      * measurement window — each point therefore carries a freshly closed window rather than a
      * half-filled one. And 60 s divides the 300 s of the chunk rotation, which guarantees that a
      * complete chunk carries five points: without that division, a lost chunk would take with it
-     * a telemetry gap that no other chunk would fill. See
+     * a telemetry gap that no other chunk would fill. That guarantee only holds because both
+     * periods now run on the same clock — counted in uptime, the minute stretched to half an hour
+     * in batched mode and a chunk carried zero or one point. See
      * [WireProtocol.TELEMETRY_PERIOD_MS][com.pendulum.format.wire.WireProtocol.TELEMETRY_PERIOD_MS].
      *
      * The counters are only consumed if the point can actually go out: otherwise we would lose
@@ -518,20 +701,36 @@ class RecordingService : Service() {
         src.start(next, handler, sink)
 
         marker = marker?.copy(modeFlags = next.modeFlags, nominalRateHz = next.rateHz)
-        sessionStore.updateMode(next.modeFlags, next.rateHz)
+        updateNight { it.copy(modeFlags = next.modeFlags, nominalRateHz = next.rateHz) }
     }
 
     private fun onChunkClosed(idx: Int) {
         closedChunks++
         lastClosedIdx = idx
-        sessionStore.updateLastChunkIndex(idx)
-        marker = marker?.copy(lastChunkIndex = idx)
+        val closedAt = System.currentTimeMillis()
+        updateNight { it.copy(lastChunkIndex = idx, lastWriteWallMs = closedAt) }
+        marker = marker?.copy(lastChunkIndex = idx, lastWriteWallMs = closedAt)
         writeSidecar(null, null)
         // One burst every three closed chunks, that is, a quarter of an hour. Going to one burst
         // per chunk would only multiply the cost by 1.7 — the fixed wake-up dominates the
         // transmission time — but as long as the battery budget is not measured, we keep the
         // cautious version.
         if (closedChunks % DataLayerTransfer.PUSH_EVERY_N_CHUNKS == 0) push(force = false)
+    }
+
+    /**
+     * The night's state on disk, updated under `SessionCustody` and only while it is still OPEN and
+     * this instance's: an erasure's tombstone is never overwritten by the next chunk index. A
+     * failed write is logged — the next chunk writes again — rather than thrown on the recording
+     * thread.
+     */
+    private fun updateNight(change: (SessionMarker) -> SessionMarker) {
+        val hex = marker?.sessionHex ?: return
+        try {
+            SessionCustody.update(hex, token, sessionStore.nights, change)
+        } catch (e: Exception) {
+            Log.w(TAG, "state of night $hex not updated", e)
+        }
     }
 
     /** The push lives on its own thread: it blocks for several seconds and has no reason to
@@ -549,6 +748,19 @@ class RecordingService : Service() {
         val flags = m.modeFlags
         syncExecutor.execute {
             try {
+                // The announcement is a prerequisite of the burst, not a courtesy. On the phone
+                // the chunk row carries a cascading foreign key to the session row: a chunk that
+                // lands before `/pendulum/session/<hex>` is written to disk, then rejected by the
+                // key, swallowed, and acknowledged as nothing — the watch keeps pushing, the
+                // phone keeps ignoring, and the night shows two hours out of eight. If the
+                // announcement failed at START it is retried here, before any chunk leaves.
+                if (!sessionAnnounced) {
+                    sessionAnnounced = announceSession(m)
+                    if (!sessionAnnounced) {
+                        Log.w(TAG, "burst withheld: session not announced yet")
+                        return@execute
+                    }
+                }
                 val dir = sessionStore.sessionDir(m.sessionHex)
                 backlogged = DataLayerTransfer.pushChunks(this, m.sessionHex, dir, urgentLast = true)
                 DataLayerTransfer.putLive(
@@ -599,12 +811,35 @@ class RecordingService : Service() {
         writeSidecar(System.currentTimeMillis(), reason)
 
         if (m != null) {
-            val total = lastClosedIdx + 1
+            // OPEN → CLOSING under `SessionCustody`, with what the announcement says fixed now: a
+            // failed announcement is retried by `SyncWorker` from this state, and says the same
+            // thing. Null when the night was erased meanwhile: nothing is announced.
+            val decided = NightClose(lastClosedIdx + 1, System.currentTimeMillis(), reason)
+            val stop = SessionCustody.closeOnStop(m.sessionHex, token, sessionStore.nights, decided)
+            val closing = when (stop) {
+                is SessionCustody.StopClose.Closing -> stop.record
+                SessionCustody.StopClose.NothingToAnnounce -> null
+                SessionCustody.StopClose.Unwritten -> {
+                    // Retried and still refused by the disk. This instance has already let go of
+                    // the night and `SessionCustody` holds the stop, so in this process it is not
+                    // resumed, the work enqueued now does not find it alive, and it closes the
+                    // night with this stop's reason — carried in the work's input too, for a
+                    // close that runs in a new process. Only a reboot before that close is written
+                    // would see the night OPEN on disk (see `closeOnStop`).
+                    SyncWorker.enqueue(this, m.sessionHex, decided)
+                    null
+                }
+            }
             // We wait for the last burst: it is what turns "the watch died at 3 a.m." into "the
             // watch closed at 3 a.m. and sent everything".
             val task = syncExecutor.submit {
+                if (closing != null) {
+                    val outcome = SessionCustody.announceClose(m.sessionHex, sessionStore.nights) { r ->
+                        SyncWorker.announceClose(this, r)
+                    }
+                    if (outcome == SessionCustody.CrashClose.FAILED) SyncWorker.enqueue(this, m.sessionHex)
+                }
                 try {
-                    DataLayerTransfer.closeSession(this, m, System.currentTimeMillis(), total, reason)
                     val dir = sessionStore.sessionDir(m.sessionHex)
                     DataLayerTransfer.pushChunks(this, m.sessionHex, dir, urgentLast = true)
                 } catch (e: Exception) {
@@ -619,7 +854,6 @@ class RecordingService : Service() {
         }
 
         releaseWakeLock()
-        sessionStore.clearActive()
         Watchdog.stop(this)
         SyncWorker.enqueue(this)
 
@@ -631,7 +865,6 @@ class RecordingService : Service() {
                 chunksPending = Preflight.pendingChunkCount(sessionStore.chunksRoot),
             ),
         )
-        isRunning = false
         stopSelfClean()
     }
 
@@ -661,28 +894,41 @@ class RecordingService : Service() {
 
     // --- utilities ---
 
-    private fun publishSessionOpen(m: SessionMarker, mode: AcquisitionMode) {
-        syncExecutor.execute {
-            try {
-                DataLayerTransfer.putSession(
-                    this,
-                    SessionHeader(
-                        sessionHex = m.sessionHex,
-                        startWallMs = m.startWallMs,
-                        tzOffsetMin = TimeZone.getDefault().getOffset(m.startWallMs) / 60_000,
-                        zoneId = m.zoneId,
-                        nominalRateHz = mode.rateHz,
-                        modeFlags = mode.modeFlags,
-                        plannedStopWallMs = m.plannedStopWallMs,
-                        state = SessionState.OPEN,
-                    ),
-                )
-            } catch (e: Exception) {
-                // Without this item, the phone will not know a night exists until it receives its
-                // first chunk. That is a display delay, not a loss of data.
-                Log.w(TAG, "session announcement failed", e)
-            }
-        }
+    /** True once `/pendulum/session/<hex>` has been put with `OPEN`. Written and read on the
+     *  transfer thread only. */
+    private var sessionAnnounced = false
+
+    private fun publishSessionOpen(m: SessionMarker) {
+        syncExecutor.execute { sessionAnnounced = announceSession(m) }
+    }
+
+    /**
+     * Puts the `OPEN` header. Transfer thread only.
+     *
+     * The failure used to be logged as "a display delay, not a loss of data", and never retried:
+     * the phone would learn of the night from its first chunk. It does not — the chunk row on the
+     * phone is the child of a cascading foreign key to the session row, so a chunk without its
+     * session is rejected, swallowed and acknowledged as nothing, and the whole night after it
+     * with it. [push] calls this again before every burst until it succeeds.
+     */
+    private fun announceSession(m: SessionMarker): Boolean = try {
+        DataLayerTransfer.putSession(
+            this,
+            SessionHeader(
+                sessionHex = m.sessionHex,
+                startWallMs = m.startWallMs,
+                tzOffsetMin = TimeZone.getDefault().getOffset(m.startWallMs) / 60_000,
+                zoneId = m.zoneId,
+                nominalRateHz = m.nominalRateHz,
+                modeFlags = m.modeFlags,
+                plannedStopWallMs = m.plannedStopWallMs,
+                state = SessionState.OPEN,
+            ),
+        )
+        true
+    } catch (e: Exception) {
+        Log.w(TAG, "session announcement failed, retried at the next burst", e)
+        false
     }
 
     private fun publishUiState() {
@@ -792,22 +1038,6 @@ class RecordingService : Service() {
 
     private fun prefs() = getSharedPreferences(Preflight.PREFS, Context.MODE_PRIVATE)
 
-    private fun stopAtLocalMinutes(): Int = prefs().getInt("stop_at_minutes", 10 * 60)
-
-    private fun localMinutes(): Int = Calendar.getInstance().let {
-        it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE)
-    }
-
-    /** The nearer of "ten hours of night" and the local cut-off time. */
-    private fun plannedStop(nowMs: Long, stopAtMinutes: Int): Long {
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
-        val nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-        cal.set(Calendar.HOUR_OF_DAY, stopAtMinutes / 60)
-        cal.set(Calendar.MINUTE, stopAtMinutes % 60)
-        cal.set(Calendar.SECOND, 0)
-        if (nowMinutes >= stopAtMinutes) cal.add(Calendar.DAY_OF_YEAR, 1)
-        return minOf(nowMs + StopConditions.MAX_DURATION_MS, cal.timeInMillis)
-    }
 
     private fun formatElapsed(ms: Long): String {
         val minutes = ms / 60_000

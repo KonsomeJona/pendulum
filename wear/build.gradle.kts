@@ -4,6 +4,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+/** Added to the shared versionCode for the watch; see `defaultConfig` below. */
+val WATCH_VERSION_CODE_OFFSET = 1_000_000
+
 android {
     namespace = "com.pendulum.wear"
     compileSdk = 36
@@ -13,14 +16,16 @@ android {
         // and the same signature**: `applicationId` is therefore shared with the `phone` module,
         // only the `namespace` differs. Direct consequence: no relative class name (`.Xxx`) in the
         // manifest any more, since relative names resolve against `applicationId`.
-        applicationId = "com.pendulum"
+        applicationId = "me.takohi.pendulum"
         minSdk = 33
         targetSdk = 35
         // See the root `build.gradle.kts`: a single definition for both applications, injected
-        // from the Git tag at publication. Both modules must carry the same value — the Data Layer
-        // only exchanges between packages with the same `applicationId`, and a watch newer than its
-        // phone is a situation we want to be able to read.
-        versionCode = rootProject.extra["pendulumVersionCode"] as Int
+        // from the Git tag at publication. A single versionName for both applications; the
+        // watch's versionCode is offset by 1 000 000 because Play requires a version code unique
+        // across form factors under one package. The Data Layer depends on `applicationId` and
+        // signature, not on versionCode. The root build keeps the shared code below 1 000 000, so
+        // the two ranges never meet (`WatchVersionCodeTest`, and `VersionCodeTest` in `:phone`).
+        versionCode = WATCH_VERSION_CODE_OFFSET + rootProject.extra["pendulumVersionCode"] as Int
         versionName = rootProject.extra["pendulumVersionName"] as String
 
         // Instrumented tests. They did not exist here, and the bench added them through a patch
@@ -37,18 +42,27 @@ android {
     // debug key — a debug-signed artefact passing itself off as a release is exactly the kind of
     // confusion that ends up being published. `assembleRelease` therefore fails cleanly locally,
     // and only CI produces signed artefacts.
+    //
+    // Blank counts as absent, exactly as in `:phone`. On GitHub Actions a secret that was never
+    // created still reaches the build as an **empty** variable — `${{ secrets.X }}` expands to ""
+    // and the runner exports it anyway — so `System.getenv` returns "" and not `null`. Written
+    // against `null`, the two fallbacks below (`"pendulum"` for the alias, the store password for
+    // the key) never fired in CI, and the signer failed with an empty alias twenty minutes into
+    // the job, after every test and lint had passed.
+    fun releaseEnv(name: String) = System.getenv(name)?.takeIf { it.isNotBlank() }
+
     val keystoreFile = rootProject.file("release.keystore")
     val hasKeystore = keystoreFile.exists() &&
-        System.getenv("PENDULUM_KEYSTORE_PASSWORD") != null
+        releaseEnv("PENDULUM_KEYSTORE_PASSWORD") != null
 
     signingConfigs {
         if (hasKeystore) {
             create("release") {
                 storeFile = keystoreFile
-                storePassword = System.getenv("PENDULUM_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("PENDULUM_KEY_ALIAS") ?: "pendulum"
-                keyPassword = System.getenv("PENDULUM_KEY_PASSWORD")
-                    ?: System.getenv("PENDULUM_KEYSTORE_PASSWORD")
+                storePassword = releaseEnv("PENDULUM_KEYSTORE_PASSWORD")
+                keyAlias = releaseEnv("PENDULUM_KEY_ALIAS") ?: "pendulum"
+                keyPassword = releaseEnv("PENDULUM_KEY_PASSWORD")
+                    ?: releaseEnv("PENDULUM_KEYSTORE_PASSWORD")
             }
         }
     }
@@ -164,6 +178,9 @@ dependencies {
 
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj.core)
+    // The real `org.json`, ahead of the android.jar stubs (which answer defaults here, see
+    // `isReturnDefaultValues`): `SessionStore`'s pending closes are tested on disk.
+    testImplementation("org.json:json:20240303")
     testRuntimeOnly(libs.junit.platform.launcher)
 
     // JUnit 4 and not 5: the Android orchestrator does not run the JUnit 5 platform. These

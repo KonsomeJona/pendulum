@@ -51,16 +51,15 @@ defect to be fixed in a later version.
 2. [`07-validation.md`](07-validation.md) — the adversarial account of the testing. Its §4.3 is the
    one that matters: the rhythm estimator, measured under the miss rate the detector actually
    produces, is wrong by 11 % where it answers at all and refuses to answer on 18 synthetic nights
-   out of 20. **Nothing here has been validated against polysomnography, and no night of real sleep
-   has ever been recorded with this software.**
+   out of 20. **Nothing here has been validated against polysomnography.**
 3. [`references.md`](references.md) — every source with its access status: read in full, abstract
    only, or known second-hand. Entries marked *none* are where this project is weakest.
 
 ### You want to read or change the code
 
 1. [`01-overview.md`](01-overview.md) — the problem, one night end to end, the decisions and their
-   reasons, the guard rails, and §5, which states plainly that the plan was departed from and that
-   the hardware gate P1 has still not been passed.
+   reasons, the guard rails, and §5, which states plainly that the plan was departed from and how
+   the hardware gate P1 is now computed from recorded nights.
 2. [`04-architecture.md`](04-architecture.md) — module layout, the watch capture service, the binary
    chunk format byte by byte, the transfer protocol, and what survives a night that is interrupted.
 3. [`03-algorithm.md`](03-algorithm.md) — every stage from raw acceleration to published index, with
@@ -71,7 +70,7 @@ defect to be fixed in a later version.
    the first for the rules the interface obeys, the second for what it currently looks like on real
    hardware.
 5. [`../CONTRIBUTING.md`](../CONTRIBUTING.md) before opening a pull request. It carries the
-   contributor licence agreement, the three rules that are not negotiable in `algo`, and a short list
+   licensing terms of contributions and the DCO sign-off, the three rules that are not negotiable in `algo`, and a short list
    of changes that will be refused whatever their quality.
 
 ### You want to judge whether the method holds
@@ -177,7 +176,7 @@ who lands there from a search engine has to be warned there, not here.
 
 | Divergence | Act on |
 |---|---|
-| `workings/ALGO-v2.md` §5.5 commissions T6 (`F1 ≥ 0.90`, index error ≤ 0.10). Its denominator was changed after measurement, T22 was added to publish the cost, and T12 was never written at all. *Flagged in place* | [`07-validation.md`](07-validation.md) §3 and §4.1 |
+| `workings/ALGO-v2.md` §5.5 commissions T6 (`F1 ≥ 0.90`, index error ≤ 0.10). Its denominator was changed after measurement, T22 was added to publish the cost, and T8 to T17 — T12 among them — were never written at all. *Flagged in place* | [`07-validation.md`](07-validation.md) §3 and §4.1 |
 | `workings/SPEC-v2.md` §5.3 states the harmonic deconvolution is "well posed even at `p = 0.39`". Measured on the model's own best case, it returns 2 valid fits out of 20. *Flagged in place* | [`07-validation.md`](07-validation.md) §4.3 |
 | `workings/UX.md` §2.6 specifies per-night parameter sliders and a per-night recompute. That is the exact artefact the third guard rail exists to prevent | [`01-overview.md`](01-overview.md) §4 |
 | `workings/UX.md` §2.2 has no evening seal; `workings/SPEC-v2.md` §1 attributes the seal gate to `workings/CAPTURE-ARCHITECTURE.md` §5, which does not contain it. The seal is specified in the numbered files only | [`06-interface.md`](06-interface.md) §2.2 |
@@ -197,12 +196,12 @@ came to be published with two different volume numbers. **One authority table** 
 
 Stated so that silence is not read as coverage.
 
-- **No night of real sleep has been recorded.** Every runtime figure in
-  [`04-architecture.md`](04-architecture.md) is an engineering estimate, and the hardware gate P1
-  has not been passed. [`01-overview.md`](01-overview.md) §5 is explicit about it.
+- **The runtime figures are estimates.** Every one of them in
+  [`04-architecture.md`](04-architecture.md) is an engineering estimate; the measured ones come from
+  the P1 report, which the application computes from recorded nights.
+  [`01-overview.md`](01-overview.md) §5 says how.
 - **There is no user manual.** [`09-release.md`](09-release.md) §1 covers installation and first run;
-  beyond that the interface is meant to be legible without one, which is a claim nobody has tested on
-  a second person.
+  beyond that the interface is meant to be legible without one.
 - **The Compose implementation guide exists in one place only**, [`workings/UX.md`](workings/UX.md)
   §8 — and that is the file which is otherwise superseded on interface questions.
 - **Nothing here is a clinical document.** Restless legs syndrome is diagnosed on five criteria

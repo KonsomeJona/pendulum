@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.trend
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -161,7 +162,7 @@ fun TonightCard(
             )
             ValueRow(
                 stringResource(R.string.tonight_row_battery),
-                stringResource(R.string.tonight_row_battery_value, rec.batteryPct, rec.gaps),
+                pluralStringResource(R.plurals.tonight_row_battery_value, rec.gaps, rec.batteryPct, rec.gaps),
             )
             Spacer(Modifier.height(Spacing.s.dp))
             // Refreshed every 60 s, screen on and application in the foreground only. No phone

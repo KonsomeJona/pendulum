@@ -6,6 +6,7 @@ import com.pendulum.phone.data.TrendState
 import com.pendulum.phone.db.PlmResultEntity
 import com.pendulum.phone.db.PendulumDatabase
 import com.pendulum.phone.ui.model.Aggregate
+import com.pendulum.phone.ui.model.Mapping
 import com.pendulum.phone.ui.model.NightState
 import com.pendulum.phone.ui.model.NightUi
 import com.pendulum.phone.ui.text.resolve
@@ -174,8 +175,31 @@ object ReportExporter {
 
             appendLine("## Estimated miss rate and periodicity")
             appendLine()
-            appendLine("- Median estimated miss rate: ${fmt(state.medianMissRate)}")
-            appendLine("- Median periodicity index: ${fmt(state.medianPeriodicity)}")
+            // Through `Mapping.missRateAggregate` / `periodicityAggregate`, the same call the trend
+            // card makes: the only producer that applies the three-night minimum and returns the
+            // interval and the `n`. This section used to print two medians rolled by hand in the
+            // repository, without either, so the report wrote "Median periodicity index: 0.58" —
+            // above the published RLS threshold — over one night, two lines under the sentence
+            // saying no aggregate is computed below three.
+            val eligible = state.aggregatableNights
+            appendLine(
+                qualityRow(
+                    "Estimated miss rate",
+                    Aggregate.Quantity.MISS_RATE,
+                    Mapping.missRateAggregate(eligible),
+                    eligible.count { Mapping.missRate(it) != null },
+                    res,
+                )
+            )
+            appendLine(
+                qualityRow(
+                    "Periodicity index",
+                    Aggregate.Quantity.PERIODICITY,
+                    Mapping.periodicityAggregate(eligible),
+                    eligible.count { it.periodicityValid },
+                    res,
+                )
+            )
             appendLine()
             appendLine(MISS_RATE_NOTE)
             appendLine()
@@ -239,7 +263,13 @@ object ReportExporter {
         val session = db.nightDao().find(sessionHex) ?: error("unknown session: $sessionHex")
         val results = db.derivedDao().resultsOf(sessionHex, params.paramsHash)
         val nightContext = db.contextDao().findForSession(sessionHex)
-        val hc = db.hcSnapshotDao().latest(sessionHex)
+        // The last **reading**, not the last attempt: `hc_snapshot` logs every rung of the fetch
+        // ladder, and the ladder carries on after a success. With `latest` here, a rung that read
+        // nothing at T+4 h made the "Denominator" section print `NO_HC_NOTE` — "no external
+        // hypnogram … circular" — under a table that still carried `HEALTH_CONNECT` rows: the
+        // figure and its explanation contradicted each other in the document handed to the
+        // physician.
+        val hc = db.hcSnapshotDao().latestWithSession(sessionHex)
         val comparable = db.trendDao().forNight(sessionHex, params.paramsHash).firstOrNull()
 
         val zone = runCatching { ZoneId.of(session.zoneId) }.getOrDefault(ZoneId.systemDefault())
@@ -284,7 +314,7 @@ object ReportExporter {
             appendLine()
             appendLine(UNDER_COUNTING)
             appendLine()
-            appendLine("| Rules | Mask | Movements | Analysable sleep | aPLM-i | Respiratory upper bound | Publication |")
+            appendLine(NIGHT_TABLE_HEADER)
             appendLine("|---|---|---|---|---|---|---|")
             for (r in results.sortedWith(compareBy({ it.maskSource }, { it.rule }))) {
                 appendLine(row(r))
@@ -360,7 +390,24 @@ object ReportExporter {
 
     // -------------------------------------------------------------------------------------
 
-    private fun row(r: PlmResultEntity): String =
+    /**
+     * The header of the single-night table, and the row that goes under it. Both `internal` so
+     * that `ReportTableTest` can pin the pairing between the sixth cell and `plmiRespWorstCase`.
+     *
+     * That cell used to read "Respiratory upper bound". `plmiRespWorstCase` is the index
+     * recomputed after removing every series whose median interval falls in the apnoeic band — by
+     * construction (`Indices.kt`, `plmsCountRespWorst <= plmsCount` over the same denominator) it
+     * is never above the aPLM-i beside it: a **lower** bound, exactly as the night detail names
+     * it (`ComputationPath`) and as the LIMITS block below now says. The report therefore printed
+     * `12.40 /h | 8.20 /h` under "aPLM-i | Respiratory upper bound": an upper bound smaller than
+     * the value. A physician reading that either distrusts the table or reads 12.4 as already
+     * corrected for respiration — the one misreading the column exists to prevent.
+     */
+    internal const val NIGHT_TABLE_HEADER =
+        "| Rules | Mask | Movements | Analysable sleep | aPLM-i | " +
+            "aPLM-i excluding apnoeic-band series (lower bound) | Publication |"
+
+    internal fun row(r: PlmResultEntity): String =
         "| ${r.rule} | ${r.maskSource} | ${r.plmsCount} | ${fmt(r.analysableTstMin)} min | " +
             "${fmt(r.plmi)} /h | ${fmt(r.plmiRespWorstCase)} /h | ${r.gate} |"
 
@@ -383,11 +430,34 @@ object ReportExporter {
      * A median never leaves without its interval or its `n`: that is P2, and the report is the
      * last place where one could be tempted to keep only the round figure.
      */
-    private fun aggregateRow(r: Aggregate.Result, unit: String): String {
-        val label = if (r.ciCalibrated) "95 % CI" else "interval (not calibrated below ${Aggregate.MIN_NIGHTS_CALIBRATED_CI} nights)"
-        return "- Median: ${fmt(r.median)} $unit — $label ${fmt(r.ciLow)}–${fmt(r.ciHigh)} $unit, " +
-            "n = ${r.nights} nights"
+    private fun aggregateRow(r: Aggregate.Result, unit: String): String =
+        "- Median: ${fmt(r.median)} $unit — ${ciLabel(r)} ${fmt(r.ciLow)}–${fmt(r.ciHigh)} $unit, " +
+            "n = ${r.nights} ${if (r.nights == 1) "night" else "nights"}"
+
+    /**
+     * One of the two dimensionless quality aggregates of the campaign, or the reason it is not
+     * there. Same shape as [aggregateRow] — median, interval, `n` — with the `n` named after what
+     * it counts, in the screen's own words: for these two it is usually far smaller than the
+     * eligible nights, and a bare "n = 2" under "eligible: 9" would read as a contradiction.
+     */
+    private fun qualityRow(
+        title: String,
+        quantity: Aggregate.Quantity,
+        r: Aggregate.Result?,
+        measured: Int,
+        res: Resources,
+    ): String {
+        return if (r == null) {
+            val counted = res.getQuantityString(quantity.nightsNoun, measured, measured)
+            "- $title: not reported, $counted for ${Aggregate.MIN_NIGHTS_AGGREGATE} required."
+        } else {
+            "- $title: median ${fmt(r.median)} — ${ciLabel(r)} ${fmt(r.ciLow)}–${fmt(r.ciHigh)}, " +
+                "n = " + res.getQuantityString(quantity.nightsNoun, r.nights, r.nights)
+        }
     }
+
+    private fun ciLabel(r: Aggregate.Result): String =
+        if (r.ciCalibrated) "95 % CI" else "interval (not calibrated below ${Aggregate.MIN_NIGHTS_CALIBRATED_CI} nights)"
 
     /**
      * `21,34` in French and `21.34` in English **are not the same document**, and a report that a
@@ -560,8 +630,12 @@ object ReportExporter {
           awake epoch in two (specificity ~0.52). Sleep time being the denominator, the index
           comes out **under-estimated**.
         - **The numerator may be overestimated** in the presence of breathing-related movements.
-          The "respiratory upper bound" column gives the index recomputed assuming that every
-          series whose median interval falls in the apnoeic band is of respiratory origin.
+          The single-night report carries a second column, "aPLM-i excluding apnoeic-band series
+          (lower bound)": the index recomputed after removing every series whose median interval
+          falls in the apnoeic band, as if all of them were of respiratory origin. It is a
+          guaranteed **lower** bound — by construction never above the aPLM-i beside it — and the
+          true figure lies between the two, nothing allowing it to be located inside that
+          interval.
         - **These two biases do not cancel out.** They run in opposite directions, their
           magnitudes are unknown and independent; adding them up mentally to conclude "it evens
           out" would be a mistake.

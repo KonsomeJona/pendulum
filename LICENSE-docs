@@ -1,12 +1,15 @@
 Pendulum — licence de la documentation
 
-Les documents du repertoire docs/ sont mis a disposition sous licence
-Creative Commons Attribution - Pas d'Utilisation Commerciale - Partage dans les
-Memes Conditions 4.0 International (CC BY-NC-SA 4.0).
+Les documents du repertoire docs/, ainsi que les textes du README et du site,
+sont mis a disposition sous licence Creative Commons Attribution - Pas
+d'Utilisation Commerciale - Partage dans les Memes Conditions 4.0 International
+(CC BY-NC-SA 4.0).
 
 Le code source, lui, est sous licence AGPL-3.0 : voir le fichier LICENSE.
 Une licence commerciale distincte est disponible pour la documentation comme
-pour le code ; ouvrir une issue intitulee "commercial licence".
+pour le code ; ouvrir une issue intitulee "commercial licence". Elle ne couvre
+que les parties dont le mainteneur detient les droits : les contributions de
+tiers restent sous la licence des fichiers qu'elles touchent.
 
 Resume lisible : https://creativecommons.org/licenses/by-nc-sa/4.0/deed.fr
 

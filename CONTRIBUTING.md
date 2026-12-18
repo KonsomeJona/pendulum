@@ -1,26 +1,34 @@
 # Contributing to Pendulum
 
 Contributions are welcome. Before you spend time on a change, please read this — in particular the
-section on the Contributor Licence Agreement, which is unusual enough that you should know about it
-before, not after, opening a pull request.
+section on licensing and sign-off, which says under what terms your contribution enters the project.
 
-## Contributor Licence Agreement
+## Licensing of contributions, and sign-off
 
-Pendulum is dual-licensed: AGPL-3.0 for everyone, and a separate commercial licence for anyone who wants
-to use it without the AGPL's obligations. Offering that second licence requires holding the rights
-to the entire work. If a contribution arrives under the AGPL alone, that part of the code can no
-longer be included in a commercially licensed build — and the dual-licensing model breaks for the
-whole project.
+There is no Contributor Licence Agreement to sign. Contributions are accepted under the licence of the
+files they touch — the same terms you received them under ("inbound = outbound"):
 
-So contributions require a CLA. You **keep your copyright**; you grant the maintainer a perpetual,
-worldwide, irrevocable licence to sublicense your contribution under other terms, including
-proprietary ones. This is the same arrangement used by Qt, Grafana, and most dual-licensed projects.
+- source code and build files: **AGPL-3.0**, see [`LICENSE`](LICENSE);
+- documentation — the documents in `docs/`, and the prose of the README and of the site:
+  **CC BY-NC-SA 4.0**, see [`LICENSE-docs`](LICENSE-docs).
 
-A bot will ask you to accept it on your first pull request.
+You keep your copyright. Please sign off each commit with a `Signed-off-by:` line, which certifies the
+[Developer Certificate of Origin](https://developercertificate.org/): that you wrote the change, or
+otherwise have the right to submit it under the licence above. Git adds the line for you:
 
-If you would rather not sign, that is entirely reasonable — open an issue describing the change and
-it can be reimplemented independently. Bug reports, measurements, and reviews need no agreement at
-all, and are just as valuable.
+```bash
+git commit -s
+```
+
+Forgot it? `git commit --amend -s` for the last commit, or `git rebase --signoff <base>` for a series.
+
+One consequence worth stating, because the README offers a separate commercial licence: that offer
+can only cover what the maintainer holds the rights to. A contribution received under the AGPL (code)
+or under CC BY-NC-SA (documentation) stays under that licence, and including it in a commercially
+licensed build would need its author's separate permission. Nothing is asked of you here on that
+account.
+
+Bug reports, measurements, and reviews need no sign-off at all, and are just as valuable.
 
 ## What is most useful
 
@@ -45,8 +53,11 @@ In rough order of value to the project:
   `SampleBlock` interface. This is what makes it testable against synthetic signals, and it is not
   negotiable.
 - **Pure functions, explicit sampling rate, no wall clock, no un-seeded randomness.** The whole
-  module must be reproducible bit-for-bit from the same input. There is a regression test that
-  checks exactly this.
+  module must be reproducible bit-for-bit from the same input. That is a rule the module is written
+  to, not a property anything asserts end to end: T13, the determinism row of the non-regression
+  table, is not written (`docs/07-validation.md` §3). What is checked is one stage of it —
+  `ImmobilityMaskTest` builds the same mask twice and compares. So the rule is yours to keep; no
+  test will catch you breaking it.
 - **Parameters come from the tables in `docs/03-algorithm.md` §8 (or `docs/workings/ALGO-v2.md` §6, the authoritative original)**, with their published justification.
   A parameter without a reason recorded next to it will be questioned.
 - **Every clinical rule cites its source.** AASM v3 and WASM 2016 differ in ways that matter — most
@@ -60,6 +71,13 @@ In rough order of value to the project:
 ```bash
 ./gradlew :format:test :algo:test
 ```
+
+That is the fast half. CI also runs the Android modules' own unit tests —
+`:wear:testDebugUnitTest`, `:phone:testDebugUnitTest`, `:sleepwriter:testSourceADebugUnitTest` and
+the two release-variant guard rails — and it requires **each of those tasks to have executed at
+least one test**, so a test source set that no longer compiles fails the job by its own empty
+report instead of passing under cover of the hundreds of tests the other modules did run. The
+instrumented tests run on top of that, on an emulator.
 
 A change to the detector must come with a regression case in `algo/src/test/kotlin/com/pendulum/algo/regression/`. The
 suite is built on a synthetic night generator with injected ground truth, precisely so that

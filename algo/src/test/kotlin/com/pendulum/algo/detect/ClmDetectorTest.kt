@@ -160,4 +160,47 @@ class ClmDetectorTest {
         assertThat(clms.single().tiltChangeDeg).isGreaterThan(80f)
         assertThat(clms.single().reject).isEqualTo(ClmRejectReason.GROSS_BODY)
     }
+
+    // -------------------------------------------------------------------------------------
+    // Exact duration bounds (S9). The detector measures a burst longer than the burst itself
+    // (offset hold and envelope window; that inflation is an open question of the audit, left
+    // as it is here). The burst lengths below were chosen by measurement so that the **measured**
+    // duration lands exactly on 0.48 / 0.50 / 10.00 / 10.02 s; each test asserts that measured
+    // duration first, so a change of the inflation shows up as such and not as a moved bound.
+    // -------------------------------------------------------------------------------------
+
+    private fun detectOne(burstSec: Double): Clm {
+        val m = quietMagnitude(60.0)
+        burst(m, startSec = 10.0, durSec = burstSec, ampG = 0.15f)
+        return detect(m).single()
+    }
+
+    @Test
+    @DisplayName("a movement measured at exactly 0.5 s is a CLM; at 0.48 s it is not")
+    fun minimumDurationIsInclusive() {
+        val atBound = detectOne(burstSec = 0.34)
+        assertThat(atBound.durationMs).isEqualTo(500)
+        assertThat(atBound.isClm).isTrue()
+        assertThat(atBound.reject).isNull()
+
+        // Below the bound, in this fixture, the morphology criterion rejects the event before
+        // the duration rule is reached: the assertion is on the verdict, not on its reason.
+        val below = detectOne(burstSec = 0.32)
+        assertThat(below.durationMs).isEqualTo(480)
+        assertThat(below.isClm).isFalse()
+    }
+
+    @Test
+    @DisplayName("a movement measured at exactly 10 s is a CLM; at 10.02 s it is LM_LONG")
+    fun maximumDurationIsInclusive() {
+        val atBound = detectOne(burstSec = 9.84)
+        assertThat(atBound.durationMs).isEqualTo(10_000)
+        assertThat(atBound.isClm).isTrue()
+        assertThat(atBound.flags and ClmFlags.LM_LONG).isZero()
+
+        val above = detectOne(burstSec = 9.86)
+        assertThat(above.durationMs).isEqualTo(10_020)
+        assertThat(above.isClm).isFalse()
+        assertThat(above.flags and ClmFlags.LM_LONG).isNotZero()
+    }
 }

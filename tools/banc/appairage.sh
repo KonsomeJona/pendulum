@@ -63,8 +63,8 @@ echo "=== 5. the only fact that proves a live Data Layer ==="
 # configuration read: if this blocker disappears, bytes have crossed.
 "$ADB" -s "$WATCH" shell input keyevent KEYCODE_WAKEUP > /dev/null 2>&1
 "$ADB" -s "$WATCH" shell svc power stayon true > /dev/null 2>&1
-"$ADB" -s "$WATCH" shell am force-stop com.pendulum > /dev/null 2>&1
-"$ADB" -s "$WATCH" shell am start -n com.pendulum/.wear.ui.MainActivity > /dev/null 2>&1
+"$ADB" -s "$WATCH" shell am force-stop me.takohi.pendulum > /dev/null 2>&1
+"$ADB" -s "$WATCH" shell am start -n me.takohi.pendulum/com.pendulum.wear.ui.MainActivity > /dev/null 2>&1
 sleep 20
 
 if ADB="$ADB" python3 "$UICTL" "$WATCH" find "Fill in the evening form" 2>/dev/null | grep -q UICTL_OK; then

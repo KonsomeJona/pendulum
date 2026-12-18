@@ -48,7 +48,10 @@ Known, with reasonable confidence:
 - The inter-movement interval (IMI) distribution is **log-normal**, with a mode at **22–26 s** in
   RLS (Ferri), and a distinct secondary mode at **2–4 s** corresponding to sub-movements within a
   single event.
-- Typical movement magnitude at the ankle during sleep is **377 ± 63 mg** (Sicbaldi et al. 2025).
+- The mean magnitude of all movements during actigraphy-defined sleep is **377 ± 63 mg** (Sicbaldi
+  et al. 2025, Table 1: mean ± standard error, 12 healthy adults, five accelerometers on the wrists,
+  ankles and lower back, a movement spanning several of them summed over them). It is neither an
+  ankle figure nor the amplitude of a turn.
 
 Not known:
 
@@ -82,7 +85,7 @@ surface EMG of the anterior tibialis muscle.
 |---|---|---|
 | Onset of a limb movement | EMG rises **8 µV above resting EMG** | Same |
 | Offset | **start** of a period lasting **≥ 0.5 s** during which EMG does not exceed **2 µV above resting** | Same |
-| Duration of a candidate movement (CLM) | **0.5–10 s** | **≥ 0.5 s**, no upper bound (see below) |
+| Duration of a candidate movement (CLM) | **0.5–10 s** | **0.5–10 s** (rule 3.3.1); a longer movement is not a CLM and **ends the sequence** (see below) |
 | Morphology | no rule | must contain a **≥ 0.5 s** period whose **median** amplitude exceeds the offset threshold (rule 3.2.1-d, new in 2016) |
 | Series length | **≥ 4** consecutive CLM | **≥ 4** CLM (= 3 intervals) |
 | Inter-movement interval, onset to onset | **5–90 s** | **10–90 s** |
@@ -248,8 +251,10 @@ before the estimate of `p` is trusted.
 | Night-to-night tracking (the trend, the main screen) | Fundamental period `μ` in seconds, and the periodicity index | Stable, no denominator, no improperly transposed threshold |
 | Report for a physician (export) | Hourly count, with its denominator stated explicitly, its error bars, and the estimated miss rate | It is what a sleep specialist can read |
 
-A bare "0.58" is not shown to anyone. Periodicity is presented as **a rhythm in seconds**; an
-interval is intuitive, a dimensionless index is not.
+The screens show no bare "0.58". Periodicity is presented there as **a rhythm in seconds** and, for
+the index itself, as a qualifier that appears only once five nights carry a valid index: an interval
+is intuitive, a dimensionless index is not. The exported report does print the median index as a
+number, because it is written for a reader who knows that scale.
 
 ---
 
@@ -284,9 +289,16 @@ can be perfect at its own job and still recover only 61 % of the EMG events.
 
 Two things follow directly:
 
-1. **The 15/h threshold does not transfer.** It is defined on bilateral EMG. Comparing an
-   accelerometric index to it is a category error, and Pendulum does not draw a line at 15/h in any
-   graph.
+1. **The 15/h threshold does not transfer.** It is defined on bilateral EMG, and an accelerometric
+   index is not on its scale. Pendulum nevertheless shows it, because it is the number a physician
+   will ask about: no chart draws a line at 15/h (the trend chart is built with `reference = null`); a caption under
+   the trend chart names it as a polysomnography threshold (`chart_threshold_15_legend`); the trend screen places the interval
+   above, below or across it with a sentence (`trend_above_threshold`, `trend_below_threshold`,
+   `trend_spans_threshold`); and the number of nights asked for depends on that position
+   (`Aggregate.requiredNights`: 3 above, 14 below, 7 across). The sentence for the position below the
+   threshold says outright that a low figure is the chain's expected behaviour even when movements
+   are numerous, and sends the reader to a physician on symptoms whatever the figure. No line is drawn
+   for the rhythm, which has no threshold that applies at the ankle.
 2. **Synthetic ground truth must carry two label sets**, `emgTruth` and `accelTruth`. Detector
    performance is scored against `accelTruth`. Scored against `emgTruth`, the F1 score would be
    capped near 0.76 by sensitivity alone, for reasons that have nothing to do with the algorithm.
@@ -346,6 +358,8 @@ largest single error term in the whole system (see below).
 | Mattress-vibration parameters (amplitude, 0.05–0.4 s ring-down, 8–20 Hz) | Hypothesis, unmeasured |
 | `ankleOnlyFraction = 0.39` in the generator | Taken from Terrill's EMG-versus-accelerometer figure and transposed to a mechanism-level parameter |
 | Calibration fraction `f_cal = 0.12` (a movement counts if it reaches 12 % of a voluntary dorsiflexion) | Engineering choice |
+| Off-body detection: for 10 min, on each axis and each 60 s window, deviation below 5 mg once 2 % of the samples are set aside, and the medians of the 20 s thirds and of consecutive windows within one quantisation step (0.49 mg, or one step of a coarser sensor) | Engineering choice. A case at rest keeps its orientation; a leg drifts. A leg holding within about 0.05–0.1° for ten minutes is still taken for a table, on 2 nights out of 20 on the generator (`07-validation.md` §4.6). The bound assumes that a sleeping ankle drifts by more than one step within ten minutes and that a bedside table does not; it was chosen on the generator's model of leg drift and the sensor's noise, and widens to one native step of a coarser sensor (the median of the chunk headers; a declared step above 8 mg is read as an error and ignored). The watch's hardware off-body flag is not used |
+| Gross-body bar `40 × Θ_on / k_on`, i.e. 0.6 × the night's gain on a calibrated night, with the gain taken from the events that bar flags | Engineering choice, known to reject strong leg movements and to feed that rejection back into the gain. Two corrections (bar at 1.6 × gain, with or without a gain from turns only) were measured and rejected: they count short gross body movements as leg movements (`07-validation.md` §4.6) |
 | AASM v3 numeric criteria | Triangulated from the official Summary of Updates, the AASM FAQ and the Sleep ISR help pages. **The v3 manual itself is paywalled and was not read.** |
 | Periodicity index formula: strict lower bound, inclusive upper bound, numerator in intervals | Reconstructed from three verbatim citations. Ferri 2006 was not read; both an interval-based and a movement-based form exist in Ferri's own papers, and they must never be mixed |
 
@@ -408,18 +422,26 @@ for the Galaxy Watch 3 against PSG, sensitivity 0.954, specificity 0.524, TST bi
 *stages* from such devices are worse still (four-stage accuracy 0.651, Cohen's κ 0.34–0.47), which is
 why Pendulum uses them for the wake/sleep boundary only and never reports an index by stage.
 
-**A single night means nothing.** In confirmed RLS patients the 15/h threshold is exceeded on only
-about **34 %** of individual nights (52 % at 10/h, 70 % at 5/h); across five nights the probability
-of exceeding it at least once rises to 63 %.
+The coarsest form of that same error is removed rather than tolerated. The other device knows nothing
+of when the ankle watch stopped, so its sleep session routinely runs on for hours past the last
+recorded sample — a watch whose battery died at 3 a.m. does not stop the phone that goes on scoring
+the night. That sleep can enter no numerator, since no movement can be detected where nothing was
+recorded, and it used to divide the index by as much as two. External sleep is therefore clipped to
+the span actually recorded before it becomes a denominator. What clipping cannot reach is the
+over-reporting *inside* that span, which is the bias described above.
 
-> **These four figures carry no source, and until one is found they should be read as an
-> illustration rather than as data.** They appear in six places across this repository and the
-> project site, including the structured data a search engine indexes, and no entry in
-> `references.md` supports them. Either the paper they come from is identified and cited here, or
-> the sentence is rewritten to say only what is sourced — that within-subject variability is large
-> enough to make a single night uninformative, which Skeba 2016 does establish. Leaving four precise
-> percentages unsourced in the document written for physicians is the one thing this file exists to
-> avoid.
+**A single night means nothing.** In untreated RLS patients measured by polysomnography on two
+consecutive nights, the hourly count varies by **43.2 % ± 37.1** of the two-night mean (Skeba et
+al. 2016, table above).
+
+> Earlier versions of this paragraph gave four further figures — the 15/h threshold exceeded on
+> about 34 % of individual nights (52 % at 10/h, 70 % at 5/h), and 63 % over five nights. No entry
+> in `references.md` supports them, so they were removed from the README, the project site, the
+> application and this document on 2026-12-17. They survive only in the working documents
+> (`workings/SPEC-v1.md`, `workings/UX.md`, `workings/CRITICAL-REVIEW.md`), which record what was
+> believed at the time, and in four source comments (`Aggregate.kt`, `Components.kt`,
+> `TrendScreen.kt`, `GuardRailsTest.kt`) that no screen displays. If their source is found, it belongs in `references.md` before they come
+> back anywhere.
 
 Within-subject night-to-night variability is of the same
 order as the effect being looked for, before any measurement error is added. Comparing last night to

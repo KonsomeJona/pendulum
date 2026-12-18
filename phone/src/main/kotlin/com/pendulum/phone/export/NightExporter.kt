@@ -1,11 +1,11 @@
 package com.pendulum.phone.export
 
 import android.content.Context
-import com.pendulum.phone.db.ChunkEntity
 import com.pendulum.phone.db.HcSnapshotEntity
 import com.pendulum.phone.db.NightContextEntity
 import com.pendulum.phone.db.NightSessionEntity
 import com.pendulum.phone.db.PendulumDatabase
+import com.pendulum.phone.ingest.ChunkIngestor
 import com.pendulum.phone.ingest.ChunkStore
 import com.pendulum.phone.work.AnalysisParams
 import com.pendulum.format.wire.WirePaths
@@ -38,7 +38,13 @@ object NightExporter {
         val session = db.nightDao().find(sessionHex)
             ?: error("unknown session: $sessionHex")
         val nightContext = db.contextDao().findForSession(sessionHex)
-        val snapshot = db.hcSnapshotDao().latest(sessionHex)
+        // The last **reading**, not the last attempt. `hc_snapshot` logs every rung of the fetch
+        // ladder, and the ladder carries on after a success; with `latest` here, a rung that read
+        // nothing at T+4 h (Health Connect updating, permission revoked) made the bundle leave
+        // without the hypnogram the database still held — the backup lost its denominator, and a
+        // phone restored from it scored the night without its mask. The same row feeds the manifest
+        // and the CSV, so the two stay consistent with each other.
+        val snapshot = db.hcSnapshotDao().latestWithSession(sessionHex)
         val reference = db.contextDao().reference()
         val params = WorkScheduler.activeParams(context)
 
@@ -68,10 +74,12 @@ object NightExporter {
      * Reimport. Rebuilds the night **identically**: same chunk bytes, same context, same retained
      * hypnogram.
      *
-     * This is the path `BundleRoundTripTest` exercises: a database rebuilt from a bundle must
-     * produce a result identical bit for bit. If a field were missing here, the test would fail on
-     * the figure rather than on the field — which is exactly the right place to fail, because it
-     * is the figure that matters.
+     * `BundleRoundTripTest` proves the half that runs on the JVM — bundle bytes in, identical
+     * analysis out. It does **not** call this function, and this KDoc used to say it did: what
+     * happens here, the writing of the database rows, is covered by `BundleImportTest`
+     * (androidTest), which needs Room. The distinction cost a real loss — see the chunk loop
+     * below — that the round-trip test could not see, because the rows it never wrote were the
+     * ones that were wrong.
      *
      * @return the identifier of the imported night.
      */
@@ -103,24 +111,27 @@ object NightExporter {
 
         for ((idx, bytes) in content.chunks) {
             store.write(hex, idx, bytes)
-            val complete = store.fileFor(hex, idx).inputStream().buffered().use {
-                com.pendulum.format.ChunkReader.forEachBlock(it) { }.complete
+
+            // This loop used to walk the file for `complete` alone: the telemetry was decoded,
+            // CRC-checked, and dropped, and the chunk row was written with `sampleCount = 0,
+            // tFirstNs = 0, tLastNs = 0, flagsOr = 0`. A campaign carried to a new phone therefore
+            // arrived with `telemetry_point` empty on every night — no metrology band on the night
+            // detail, an empty `Metrology.summary` in the "why" block, and the P1 battery criterion
+            // `UNDETERMINED` for the whole campaign, so that the P1 report exported from the new
+            // phone contradicted the one from the old phone on the same nights. `Entities.kt` says
+            // the table cannot be reconstituted from the database; it can from the chunk bytes,
+            // which is exactly what the bundle carries — and `ChunkIngestor.scan` is the one
+            // function that turns them back into the row and the points, the same way for a live
+            // arrival, a recovery from disk and an import.
+            val scanned = ChunkIngestor.scan(hex, idx, store.fileFor(hex, idx), System.currentTimeMillis())
+
+            // Written **before** the chunk row, in the same order as ingestion. A v1 chunk carries
+            // no `TLM!` block: the list is empty and the night has no metrology band, which is the
+            // truth of that night and not a failure of the import.
+            if (scanned.telemetry.isNotEmpty()) {
+                db.telemetryDao().insertAllIfAbsent(scanned.telemetry)
             }
-            db.chunkDao().insertIfAbsent(
-                ChunkEntity(
-                    sessionHex = hex,
-                    idx = idx,
-                    path = store.fileFor(hex, idx).absolutePath,
-                    size = bytes.size,
-                    crc32 = ChunkStore.crc32(bytes),
-                    sampleCount = 0,
-                    tFirstNs = 0L,
-                    tLastNs = 0L,
-                    flagsOr = 0,
-                    complete = complete,
-                    receivedAtMs = System.currentTimeMillis(),
-                )
-            )
+            db.chunkDao().insertIfAbsent(scanned.row)
         }
 
         // The context is sealed on import as it was originally — `sealedAtMs` is copied across,

@@ -7,6 +7,7 @@ import com.pendulum.phone.ui.model.Aggregate
 import com.pendulum.phone.ui.model.ComputationPath
 import com.pendulum.phone.ui.model.Mapping
 import com.pendulum.phone.R
+import com.pendulum.phone.ui.text.plural
 import com.pendulum.phone.ui.text.text
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -94,17 +95,31 @@ class ThresholdsTest {
 
     @Test
     fun `below six nights, the label does not promise 95 percent`() {
-        // The fourth argument is the noun the `n` is counted in: it differs between the rhythm and
+        // The third argument is the counted noun, `n` included: it differs between the rhythm and
         // the hourly count, which do not aggregate the same nights.
-        val noun = Resources.read(R.string.trend_nights_noun_eligible)
         val uncalibrated = Resources.resolve(
-            text(R.string.trend_interval_uncalibrated, "18", "26", 3, noun),
+            text(R.string.trend_interval_uncalibrated, "18", "26", plural(R.plurals.trend_nights_noun_eligible, 3, 3)),
         )
         // The figure 95 does appear, but **denied**: "not a calibrated 95% interval". What must not
         // appear is the canonical form that asserts it.
         assertThat(uncalibrated).doesNotContain("95% CI")
         assertThat(uncalibrated).contains("not a calibrated")
-        assertThat(Resources.resolve(text(R.string.trend_interval_and_n, "18", "26", 6, noun)))
+        assertThat(Resources.resolve(text(R.string.trend_interval_and_n, "18", "26", plural(R.plurals.trend_nights_noun_eligible, 6, 6))))
+            .contains("95% CI")
+    }
+
+    @Test
+    fun `the second-rank hourly count obeys the same calibration rule`() {
+        // The hourly count line had its own resource with "95% CI" written into it, and the screen
+        // formatted it without consulting `ciCalibrated`: on four eligible nights the rhythm above
+        // said "not a calibrated 95% interval" and this line promised one, on the figure the
+        // physician reads. The rendered forms are checked, as for the headline.
+        val uncalibrated = Resources.resolve(
+            plural(R.plurals.trend_count_second_rank_uncalibrated, 4, 18, 11, 27, 4),
+        )
+        assertThat(uncalibrated).doesNotContain("95% CI")
+        assertThat(uncalibrated).contains("not a calibrated")
+        assertThat(Resources.resolve(plural(R.plurals.trend_count_second_rank, 6, 18, 11, 27, 6)))
             .contains("95% CI")
     }
 
@@ -215,6 +230,22 @@ class ThresholdsTest {
         // already said "the lower bound": the screen was therefore showing a negative number under
         // a note promising "the value the index would take".
         assertThat(Resources.resolve(b.lines[6].value)).startsWith("16.3")
+    }
+
+    @Test
+    fun `a refused fit leaves the missed-rate row on a dash, whatever the column holds`() {
+        // `MISS_RATE_SATURATED`: the fit is refused and the column holds 0.90 — the ceiling of the
+        // model, not a measurement. The block read the column raw and printed "90.0%" in the one
+        // place meant to make the figure verifiable.
+        val refused = ComputationPath.of(
+            n = night().copy(rhythmValid = false, missRate = 0.90),
+            result = result(),
+            recordedDurationMin = 461.0,
+            movementsKept = 96,
+            rule = text(R.string.settings_rule_aasm),
+            sleepSource = text("Samsung Health"),
+        )!!
+        assertThat(Resources.resolve(refused.lines[5].value)).isEqualTo(Mapping.DASH)
     }
 
     @Test

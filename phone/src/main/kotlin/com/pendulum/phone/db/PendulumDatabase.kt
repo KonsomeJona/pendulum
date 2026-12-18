@@ -21,16 +21,19 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * first installation of a version whose schema number has moved.
  *
  * In practice: every evolution goes through an explicit `Migration` passed to `addMigrations`, and
- * the schema is exported into `phone/schemas/` (`room.schemaLocation`) so that the migration is
- * verifiable rather than taken on trust. `exportSchema = true` stays true **even now that the
- * database is at v1 and there is not a single migration left**: it is today's export that will
- * make tomorrow's migration verifiable, and it cannot be produced after the fact.
+ * the schema is exported into `phone/schemas/` (the Room Gradle plugin, `phone/build.gradle.kts`)
+ * so that the migration is verifiable rather than taken on trust. The v1 export is committed there,
+ * `SchemaExportTest` fails without it and CI fails when a build changes it. `exportSchema = true`
+ * stays true **even now that the database is at v1 and there is not a single migration left**: it
+ * is today's export that will make tomorrow's migration verifiable, and it cannot be produced after
+ * the fact.
  *
  * ### The version went back to 1 on 7 August 2026, and the four migrations were removed
  *
  * The database carried `version = 5` and four migrations (1 -> 2, 2 -> 3, 3 -> 4, 4 -> 5). None of
- * them ever ran anywhere other than on the development device: **the application has been
- * installed on nobody's phone**, there is no database to migrate, anywhere. Four migrations that
+ * them can meet a database of this package: no installation of `me.takohi.pendulum` holds one
+ * older than v1, the 0.1.0 and 0.2.0 releases having been published under the earlier application
+ * id `com.pendulum`, whose database this package never opens. Four migrations that
  * recount the hesitations of the schema are paid for at every re-reading and above all at every
  * subsequent migration — each one is one more path to keep correct — without protecting a single
  * piece of data. The first real installation will therefore create a v1 database, which is today's

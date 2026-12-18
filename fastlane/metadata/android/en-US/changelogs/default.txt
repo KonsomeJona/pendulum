@@ -1,0 +1,5 @@
+The watch records the night's leg movements; the phone analyses them and sets them
+against the sleep recorded in Health Connect. The signal-processing chain is covered
+by unit tests on the two pure-JVM modules. Not validated against a sleep study.
+
+A measurement tool. Not a diagnosis, not a medical device.

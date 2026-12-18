@@ -2,6 +2,7 @@ package com.pendulum.wear
 
 import android.content.Context
 import android.content.Intent
+import android.os.BatteryManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
@@ -12,10 +13,15 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.pendulum.wear.record.BootReceiver
 import com.pendulum.wear.record.RecordingService
+import com.pendulum.wear.record.SessionMarker
 import com.pendulum.wear.record.SessionStore
+import com.pendulum.wear.record.StopConditions
 import com.pendulum.wear.time.Durations
+import com.pendulum.wear.transfer.SyncWorker
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.delay
 
 /**
  * Safety net against the memory killer.
@@ -87,6 +93,68 @@ object Watchdog {
 
     const val RESTART_NAME = "pendulum-restart"
     const val KEY_RESTART = "restart"
+
+    /** What a run of the watchdog does with the night it finds. */
+    sealed class Decision {
+        object Nothing : Decision()
+        object Resume : Decision()
+        data class Close(val hex: String) : Decision()
+        /**
+         * On the charger for less than the service's minute: read the charger again after that
+         * minute, then decide with [decide]'s `chargingForMs` set.
+         */
+        object RecheckCharging : Decision()
+    }
+
+    /**
+     * The decision of a periodic run, pure so that it is tested.
+     *
+     * A night past its time with no service behind it is closed, not left alone (revue lot
+     * refonte-2, constat 2). It used to answer "nothing to do" and keep running every fifteen
+     * minutes: a night whose resume the system refused from the background stayed `OPEN` on the
+     * watch and on the phone until the next START, a reboot or a sync asked from the phone, the
+     * chunk being written at the crash neither sealed nor sent — the watch put on its charger in
+     * the morning changed nothing, since nothing listens to the charger. The watchdog is the one
+     * thing still running at that point.
+     */
+    /**
+     * Whether the watchdog may cancel itself after handing [closedHex]'s close over, read again
+     * just before (revue finale, constat 7). Between the first read and the cancel, a START can
+     * open a new night and enqueue its own watchdog; cancelling the unique work then took that
+     * night's away, and it ran without a net. So the cancel only goes when the marker read again
+     * is gone or still the closed night, and no service runs. What is left is the time between
+     * this read and the cancel itself.
+     */
+    internal fun mayStop(closedHex: String, markerNow: SessionMarker?, running: Boolean): Boolean =
+        !running && (markerNow == null || markerNow.sessionHex == closedHex)
+
+    /**
+     * @param chargingForMs how long the charger has been read as connected without a break; 0 on
+     *   a first read. The charger only counts once it has held for the same minute the service
+     *   waits (`StopConditions.CHARGING_DEBOUNCE_MS`, revue finaux, constat 7): a magnetic charger
+     *   makes brief false contacts, and a watch brushed against it at 3:20 closed the night that a
+     *   running service would have kept.
+     */
+    internal fun decide(
+        marker: SessionMarker?,
+        running: Boolean,
+        nowMs: Long,
+        charging: Boolean,
+        chargingForMs: Long = 0L,
+    ): Decision {
+        if (marker == null || running) return Decision.Nothing
+        val chargerHeld = charging && chargingForMs >= StopConditions.CHARGING_DEBOUNCE_MS
+        // The same rule as the resume after reboot, and the same code: a recording whose time
+        // has passed is never restarted just because its state says OPEN (`SessionMarker.isStale`),
+        // and on the charger the night is over (revue finale, constat 6). Reading only the time,
+        // a night crashed at 3 a.m. and put on its charger at 7 was resumed, refused from the
+        // background, and retried every fifteen minutes until its planned stop.
+        return when {
+            !BootReceiver.resumeAllowed(marker, nowMs, isCharging = chargerHeld) -> Decision.Close(marker.sessionHex)
+            charging -> Decision.RecheckCharging
+            else -> Decision.Resume
+        }
+    }
 }
 
 class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
@@ -98,17 +166,37 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             return start(ctx, RecordingService.ACTION_START)
         }
 
-        val marker = SessionStore(ctx).readMarker()
-            ?: return Result.success() // no active night: nothing to watch
-
-        if (RecordingService.isRunning) return Result.success()
-
-        // The same guard rails as the resume after reboot, and now the same code: we never
-        // restart a recording whose time has passed just because a marker is lying around. See
-        // `SessionMarker.isStale`.
-        if (marker.isStale(System.currentTimeMillis())) return Result.success()
-
-        return start(ctx, RecordingService.ACTION_RESUME)
+        var d = Watchdog.decide(
+            SessionStore(ctx).readMarker(), RecordingService.isRunning, System.currentTimeMillis(), charging = isCharging(ctx),
+        )
+        if (d == Watchdog.Decision.RecheckCharging) {
+            // The service's minute, waited here: a worker may run for ten minutes. A watch taken
+            // off the charger meanwhile is resumed as before.
+            delay(StopConditions.CHARGING_DEBOUNCE_MS)
+            val still = isCharging(ctx)
+            d = Watchdog.decide(
+                SessionStore(ctx).readMarker(),
+                RecordingService.isRunning,
+                System.currentTimeMillis(),
+                charging = still,
+                chargingForMs = if (still) StopConditions.CHARGING_DEBOUNCE_MS else 0L,
+            )
+        }
+        return when (d) {
+            // `RecheckCharging` cannot come back with `chargingForMs` at the full minute; left
+            // alone if it ever did, the next periodic run reads again.
+            Watchdog.Decision.Nothing, Watchdog.Decision.RecheckCharging -> Result.success()
+            Watchdog.Decision.Resume -> start(ctx, RecordingService.ACTION_RESUME)
+            is Watchdog.Decision.Close -> {
+                // The close has its own unique work, retried until it goes through; the
+                // watchdog has nothing left to watch.
+                SyncWorker.enqueue(ctx, d.hex)
+                if (Watchdog.mayStop(d.hex, SessionStore(ctx).readMarker(), RecordingService.isRunning)) {
+                    Watchdog.stop(ctx)
+                }
+                Result.success()
+            }
+        }
     }
 
     private fun start(ctx: Context, action: String): Result = try {
@@ -121,6 +209,9 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         Log.e(TAG, "service restart refused from the background", e)
         Result.retry()
     }
+
+    private fun isCharging(ctx: Context): Boolean =
+        ctx.getSystemService(BatteryManager::class.java)?.isCharging == true
 
     private companion object {
         const val TAG = "PendulumWatchdog"

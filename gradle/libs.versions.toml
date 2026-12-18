@@ -93,3 +93,7 @@ kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+# Declares the Room schema directory as an input and output of the compile tasks, per variant: the
+# raw `room.schemaLocation` KSP argument it replaces was neither, and a build restored from the cache
+# wrote no schema at all.
+room = { id = "androidx.room", version.ref = "room" }

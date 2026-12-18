@@ -2,8 +2,11 @@ package com.pendulum.phone.health
 
 import android.app.Activity
 import android.os.Bundle
-import android.text.method.ScrollingMovementMethod
+import android.text.method.LinkMovementMethod
+import android.text.util.Linkify
+import android.widget.ScrollView
 import android.widget.TextView
+import com.pendulum.phone.privacy.PrivacyPolicy
 
 /**
  * The Health Connect permissions rationale screen.
@@ -26,16 +29,20 @@ class PermissionsRationaleActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The privacy policy must be shown on this screen, and a link that cannot be followed is
+        // not shown. `LinkMovementMethod` makes the link tappable but no longer scrolls a bare
+        // `TextView`, hence the `ScrollView` around it.
         val text = TextView(this).apply {
             setPadding(48, 48, 48, 48)
-            movementMethod = ScrollingMovementMethod()
             textSize = 16f
             text = RATIONALE
+            Linkify.addLinks(this, Linkify.WEB_URLS)
+            movementMethod = LinkMovementMethod.getInstance()
         }
-        setContentView(text)
+        setContentView(ScrollView(this).apply { addView(text) })
     }
 
-    private companion object {
+    internal companion object {
         val RATIONALE = """
             Why Pendulum reads your sleep data
 
@@ -56,8 +63,14 @@ class PermissionsRationaleActivity : Activity() {
             on waking, but when its own battery policy decides to — sometimes several hours later,
             phone locked.
 
+            Reading history older than 30 days is necessary because the analysis can be recomputed
+            over every night of a campaign, and a campaign can last longer than a month; without
+            it, Health Connect refuses the older nights.
+
             This data does not leave your phone. The application does not declare the Internet
             access permission: it technically cannot send it anywhere else.
+
+            Privacy policy: ${PrivacyPolicy.URL}
         """.trimIndent()
     }
 }

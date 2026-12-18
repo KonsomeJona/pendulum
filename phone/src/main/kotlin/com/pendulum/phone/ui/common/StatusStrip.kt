@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.common
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,7 +43,19 @@ fun StatusStrip(
 
         is WakingState.AwaitingTransfer -> PendulumCard {
             Title(stringResource(R.string.waking_pending_title, state.date))
-            Paragraph(stringResource(R.string.waking_pending_body, state.mb, state.minutes))
+            // The size and the delay are one estimate, and it exists only once the watch has
+            // announced its chunk count. Before that — a night it has not closed — the model
+            // carries `null` for both, and the body says so in words: the formatted variant used
+            // to be filled with "0.0 MB" and "1 minutes" on exactly that morning.
+            val mb = state.mb
+            val minutes = state.minutes
+            Paragraph(
+                if (mb != null && minutes != null) {
+                    pluralStringResource(R.plurals.waking_pending_body, minutes, mb, minutes)
+                } else {
+                    stringResource(R.string.waking_pending_body_unknown)
+                },
+            )
             Spacer(Modifier.height(Spacing.sm.dp))
             Button(onClick = onAction, shape = PendulumShapes.button) {
                 Text(stringResource(R.string.waking_pending_action))
@@ -67,7 +80,7 @@ fun StatusStrip(
             Spacer(Modifier.height(Spacing.s.dp))
             // Three step labels and not one more. The technical log lives in Settings.
             Text(stringResource(state.step.label), style = PendulumType.body)
-            Text(stringResource(R.string.waking_analysis_remaining, state.secondsRemaining), style = PendulumType.caption)
+            Text(pluralStringResource(R.plurals.waking_analysis_remaining, state.secondsRemaining, state.secondsRemaining), style = PendulumType.caption)
         }
 
         // The NORMAL state at waking. No alert icon, no red, the word "provisional" in the title
@@ -138,6 +151,13 @@ private fun Title(text: String) {
 @Composable
 private fun PreviewPending() = PendulumTheme {
     StatusStrip(WakingState.AwaitingTransfer("12 March", "8.8", 4))
+}
+
+@Preview(name = "Wake-up — state 1 pending, night not closed", widthDp = 411, backgroundColor = 0xFF0E1116, showBackground = true)
+@Composable
+private fun PreviewPendingUnknownSize() = PendulumTheme {
+    // The watch has gone quiet without closing: no chunk count, hence no size and no delay.
+    StatusStrip(WakingState.AwaitingTransfer("12 March", null, null))
 }
 
 @Preview(name = "Wake-up — state 2 transfer", widthDp = 411, backgroundColor = 0xFF0E1116, showBackground = true)

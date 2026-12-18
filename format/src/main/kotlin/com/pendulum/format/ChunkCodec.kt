@@ -279,17 +279,7 @@ class ChunkWriter(
      */
     fun finish() {
         if (finished) return
-        val f = ByteBuffer.allocate(ChunkFormat.FOOTER_SIZE).order(ByteOrder.LITTLE_ENDIAN)
-        f.put(ChunkFormat.FILE_FOOTER_MAGIC)    // 8  -> 8
-        f.putInt(blocksWritten)                 // 4  -> 12
-        f.putLong(samplesWritten)               // 8  -> 20
-        f.putLong(lastTimestampNs)              // 8  -> 28
-        // The two bytes that v1 left at zero. A v1 chunk read back here therefore announces zero
-        // telemetry points, which is the truth and not a default value.
-        f.putShort(telemetryPointsWritten.coerceAtMost(0xFFFF).toShort()) // 2 -> 30
-        val bytes = f.array()
-        val crc = ChunkFormat.crc16(bytes, 0, ChunkFormat.FOOTER_SIZE - 2)
-        putShortLe(bytes, ChunkFormat.FOOTER_SIZE - 2, crc.toShort())
+        val bytes = encodeFooter(blocksWritten, samplesWritten, lastTimestampNs, telemetryPointsWritten)
         out.write(bytes)
         out.flush()
         bytesWritten += ChunkFormat.FOOTER_SIZE
@@ -310,6 +300,32 @@ class ChunkWriter(
         buf[offset] = (v.toInt() and 0xFF).toByte()
         buf[offset + 1] = ((v.toInt() shr 8) and 0xFF).toByte()
     }
+}
+
+/**
+ * The end-of-file marker (F-37) for exactly these counts. Shared by [ChunkWriter.finish] and
+ * [ChunkRepair.seal], so that a sealed chunk carries the marker the writer itself would have
+ * written.
+ */
+internal fun encodeFooter(
+    blocks: Int,
+    samples: Long,
+    lastTimestampNs: Long,
+    telemetryPoints: Int,
+): ByteArray {
+    val f = ByteBuffer.allocate(ChunkFormat.FOOTER_SIZE).order(ByteOrder.LITTLE_ENDIAN)
+    f.put(ChunkFormat.FILE_FOOTER_MAGIC)    // 8  -> 8
+    f.putInt(blocks)                        // 4  -> 12
+    f.putLong(samples)                      // 8  -> 20
+    f.putLong(lastTimestampNs)              // 8  -> 28
+    // The two bytes that v1 left at zero. A v1 chunk read back here therefore announces zero
+    // telemetry points, which is the truth and not a default value.
+    f.putShort(telemetryPoints.coerceAtMost(0xFFFF).toShort()) // 2 -> 30
+    val bytes = f.array()
+    val crc = ChunkFormat.crc16(bytes, 0, ChunkFormat.FOOTER_SIZE - 2)
+    bytes[ChunkFormat.FOOTER_SIZE - 2] = (crc and 0xFF).toByte()
+    bytes[ChunkFormat.FOOTER_SIZE - 1] = ((crc shr 8) and 0xFF).toByte()
+    return bytes
 }
 
 /** Reason why a byte range was rejected on read-back. */
@@ -458,10 +474,16 @@ object ChunkReader {
         /** The telemetry points of the chunk. Ignored by default: most callers — the watch's
          *  burst, the export, the reassembly — are only interested in the signal. */
         onTelemetry: (TelemetryPoint) -> Unit = {},
+        /** The chunk header, delivered **before** the first block. The header is also returned in
+         *  [ChunkScanResult], but that only arrives once the whole chunk has been read: a caller
+         *  that must tag each block with something the header carries — the nominal rate, which
+         *  changes from one chunk to the next after an auto-degradation — cannot wait for it. */
+        onHeader: (ChunkHeader) -> Unit = {},
         onBlock: (DecodedBlock) -> Unit,
     ): ChunkScanResult {
         val sc = ByteScanner(input, BUFFER_SIZE)
         val header = readHeader(sc)
+        onHeader(header)
 
         val blockHeader = ByteArray(ChunkFormat.BLOCK_HEADER_SIZE)
         val payload = ByteArray(ChunkFormat.MAX_SAMPLES_PER_BLOCK * ChunkFormat.BYTES_PER_SAMPLE)
@@ -694,6 +716,14 @@ object ChunkReader {
             declaredTelemetryPointCount = declaredTelemetry,
         )
     }
+
+    /**
+     * The file header alone, checked as [forEachBlock] checks it (magic, version, CRC), without
+     * reading a single block: for a caller that only needs to know when a chunk opened.
+     *
+     * @throws IOException if the header is invalid, as [forEachBlock] does.
+     */
+    fun header(input: InputStream): ChunkHeader = readHeader(ByteScanner(input, MAX_HEADER_SIZE))
 
     /** Materialised reading. See [forEachBlock] for the API to use over a whole night. */
     fun read(input: InputStream): ChunkFile {
