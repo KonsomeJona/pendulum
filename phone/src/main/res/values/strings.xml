@@ -627,7 +627,7 @@
 
     <string name="trend_compare">Compare two periods</string>
     <string name="trend_compare_subtitle">Before / after a change of treatment</string>
-    <string name="trend_questionnaire">Screening questionnaire</string>
+    <string name="trend_questionnaire">Symptom questionnaire</string>
     <string name="trend_report">Prepare a report for the physician</string>
 
     <!--
@@ -797,7 +797,7 @@
          Questionnaire
          ===================================================================================== -->
 
-    <string name="quiz_title">Screening questionnaire</string>
+    <string name="quiz_title">Symptom questionnaire</string>
     <string name="quiz_single_question">When you try to relax in the evening or to sleep, do you sometimes feel an irresistible urge to move your legs, or unpleasant sensations in your legs, that are relieved when you move?</string>
     <string name="quiz_yes">Yes</string>
     <string name="quiz_no">No</string>
@@ -805,14 +805,15 @@
     <!--
       "Rules out" was a clinical conclusion, in a product that promises to measure without
       interpreting. Three defects fitted into two sentences. The verb first: ruling out a diagnosis
-      is a medical act, and a single question does not authorise it — at best it makes the syndrome
-      less likely. The destination next: the "detailed questionnaire" does not exist, there is
+      is a medical act, and a single question does not authorise it. Saying that a "no" makes the
+      syndrome "less likely" was the same act in a softer word — a probability of disease from one
+      answer — and was removed too (revue Neon n°3). The destination next: the "detailed questionnaire" does not exist, there is
       neither screen nor route, so the text promised an imaginary way out to whoever doubted their
       answer. The placement last, corrected in `ScreeningQuizScreen`: this sentence **replaced** the
       notice instead of being added to it, so that the only path where the notice disappeared was
       the reassuring path. The person who needed it most did not get it.
     -->
-    <string name="quiz_answer_no">A negative answer makes restless legs syndrome less likely, but it does not rule it out: the diagnosis is clinical, and it rests on five criteria that only a physician can check.</string>
+    <string name="quiz_answer_no">A “no” does not rule out restless legs syndrome: the diagnosis is clinical, and it rests on five criteria that only a physician can check.</string>
     <string name="quiz_header">This questionnaire is about what you feel while awake. It is independent of the measurement made by the watch: the two go together, neither replaces the other.</string>
 
     <!--
@@ -820,10 +821,10 @@
       single question cannot make answers "consistent" or "not consistent" with a disease, and "not
       consistent" was the reassuring sentence `quiz_answer_no` above exists to avoid.
     -->
-    <string name="quiz_outcome_consistent">You answered yes to the screening question</string>
-    <string name="quiz_outcome_not_consistent">You answered no to the screening question</string>
+    <string name="quiz_outcome_consistent">You answered yes to the question</string>
+    <string name="quiz_outcome_not_consistent">You answered no to the question</string>
     <string name="quiz_outcome_incomplete">Questionnaire incomplete</string>
-    <string name="quiz_outcome_body">This questionnaire is a screening tool. It makes no diagnosis: the five diagnostic criteria must be checked by a physician, in particular to rule out the conditions that mimic RLS (cramps, neuropathy, positional discomfort, drug-induced akathisia).</string>
+    <string name="quiz_outcome_body">This questionnaire makes no diagnosis: the five diagnostic criteria must be checked by a physician, in particular to rule out the conditions that mimic RLS (cramps, neuropathy, positional discomfort, drug-induced akathisia).</string>
     <string name="quiz_outcome_export">Your answers are included in the exportable report.</string>
     <string name="quiz_review">Review my answers</string>
 

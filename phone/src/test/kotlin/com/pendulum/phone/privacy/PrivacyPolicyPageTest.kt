@@ -78,7 +78,7 @@ class PrivacyPolicyPageTest {
     @Test
     fun `the list of processed data covers what the code handles`() {
         for (item in listOf(
-            "screening questionnaire", "bedtime", "temperature", "off-wrist", "battery",
+            "symptom questionnaire", "bedtime", "temperature", "off-wrist", "battery",
             "package name", "import", "CSV",
         )) assertThat(page).contains(item)
     }

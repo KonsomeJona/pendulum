@@ -225,13 +225,13 @@ object ReportExporter {
             appendLine()
 
             if (includeQuestionnaire) {
-                appendLine("## Screening questionnaire")
+                appendLine("## Symptom questionnaire")
                 appendLine()
                 if (questionnaires.isEmpty()) {
                     appendLine("Not filled in.")
                 } else {
                     for (q in questionnaires) {
-                        appendLine("- ${format(q.answeredAtMs, zone)} · `${q.kind}` · ${q.answersJson}")
+                        appendLine("- ${format(q.answeredAtMs, zone)} · ${questionnaireLabel(q.kind)} · ${q.answersJson}")
                     }
                 }
                 appendLine()
@@ -476,6 +476,17 @@ object ReportExporter {
     private fun fmt(v: Double?): String =
         if (v != null && v.isFinite()) "%.2f".format(Locale.UK, v) else "—"
 
+    /**
+     * The questionnaire's kind as the physician reads it. The stored identifier `screening-single`
+     * stays what it is in the database and in bundles — renaming it would orphan the answers
+     * already given — but it is not printed: "screening" is the vocabulary of detecting a disease,
+     * which this application does not do (revue Neon n°3). An unknown kind is printed as stored.
+     */
+    private fun questionnaireLabel(kind: String): String = when (kind) {
+        "screening-single" -> "single question"
+        else -> "`$kind`"
+    }
+
     private fun format(ms: Long, zone: ZoneId): String = stamp.withZone(zone).format(Instant.ofEpochMilli(ms))
 
     private val PREAMBLE = """
@@ -607,7 +618,7 @@ object ReportExporter {
     """.trimIndent()
 
     private val QUESTIONNAIRE_NOTE = """
-        This questionnaire is a screening tool and makes no diagnosis. The five diagnostic
+        This questionnaire makes no diagnosis. The five diagnostic
         criteria must be checked by a physician, in particular to rule out the conditions that
         mimic restless legs syndrome (cramps, neuropathy, positional discomfort, drug-induced
         akathisia). It is about what is felt while awake; the watch measures what happens during
