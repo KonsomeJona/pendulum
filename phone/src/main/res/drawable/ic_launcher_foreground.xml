@@ -7,50 +7,111 @@
   constructeur, pas a nous — cercle, squircle, goutte, cercle strict sur Wear OS — et le lanceur
   applique en plus un decalage de parallaxe. Tout ce qui sort du cercle de 66 dp peut disparaitre
   sur un appareil qu'on n'a pas teste. La verification tient en une ligne : la distance de chaque
-  point au centre (54, 54) doit rester sous 33.
+  point au centre (54, 54), plus son rayon, doit rester sous 33.
 
-    pivot  (54, 27)              distance 27
-    lentille  centre (69,4 ; 69,3) rayon 9,5   distance 21,7 + 9,5 = 31,2
-    arc  bas (54, 72)            distance 18
+    pivot  (54, 27) r 3,5                    27 + 3,5 = 30,5
+    lentille  (64,6 ; 66,6) r 8,5            16,5 + 8,5 = 25
+    arc de course, extremites (34,3 ; 75,9)  29,5 + 1,25 = 30,7
+    lune  (38,5 ; 38) r 6,2                  22,3 + 6,2 = 28,5
 
-  Le dessin est un pendule ecarte de 20 degres, avec l'arc de sa course. Le choix du sujet n'est
-  pas decoratif : la periode d'un pendule ne depend pas de l'amplitude de son ecart, et c'est
+  Le dessin est un pendule ecarte de 15 degres, suivi de deux positions passees (0 et -15 degres)
+  de plus en plus effacees, au-dessus de l'arc de sa course. Le choix du sujet n'est pas
+  decoratif : la periode d'un pendule ne depend pas de l'amplitude de son ecart, et c'est
   exactement l'argument du produit — le rythme entre les mouvements est stable la ou leur compte
-  ne l'est pas. L'arc porte l'amplitude, la tige porte la periode.
+  ne l'est pas. Les positions passees disent l'oscillation sans animation ; le croissant et trois
+  etoiles disent la nuit. Les trois masses forment un ensemble centre sous le pivot.
 
-  Aucune ombre, aucun degrade, aucun masque pre-applique : le lanceur s'en charge, et un asset
-  qui les embarque se retrouve avec deux ombres.
+  Le seul relief est dans la lentille (degrade radial eclaire en haut a gauche) et dans l'arc
+  (qui s'efface vers l'arriere du mouvement). Ils sont dans la couche avant et bougent avec elle
+  sous la parallaxe : le fond reste un aplat. Les degrades de vecteur existent depuis l'API 24,
+  minSdk vaut 30. Aucune ombre, aucun masque pre-applique : le lanceur s'en charge.
+
+  Meme dessin que `wear/.../ic_launcher_foreground.xml` et que l'icone 512 de la fiche Play.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- L'arc de course, en retrait : c'est l'amplitude, et l'amplitude est ce que le produit
-         ecarte au profit de la periode. Il doit se lire, pas dominer. -->
+    <!-- L'arc de course, qui s'efface vers l'arriere du mouvement (vers la gauche). -->
     <path
-        android:pathData="M38.61,69.29 A45,45 0 0 0 69.39,69.29"
-        android:strokeAlpha="0.55"
+        android:pathData="M34.26,75.86 A52.7,52.7 0 0,0 73.74,75.86"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.5">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="34.26"
+                android:startY="0"
+                android:endX="73.74"
+                android:endY="0"
+                android:startColor="#006FB2FF"
+                android:endColor="#B36FB2FF" />
+        </aapt:attr>
+    </path>
+
+    <!-- La nuit : un croissant et trois etoiles, en retrait du pendule. -->
+    <path
+        android:fillAlpha="0.88"
+        android:fillColor="#E6EAF0"
+        android:pathData="M37.87,31.83 A6.2,6.2 0 1,0 44.33,40.1 A5.3,5.3 0 0,1 37.87,31.83 Z" />
+
+    <path
+        android:fillAlpha="0.85"
+        android:fillColor="#A3ADBB"
+        android:pathData="M69.1,34 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0 Z M76.5,46.5 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0 Z M29.9,53.5 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0 Z" />
+
+    <!-- Les deux positions passees, de la plus ancienne a la plus recente. -->
+    <path
+        android:pathData="M54,27 L46,56.85"
+        android:strokeAlpha="0.12"
         android:strokeColor="#6FB2FF"
         android:strokeLineCap="round"
         android:strokeWidth="3" />
 
-    <!-- La tige. -->
     <path
-        android:pathData="M54,27 L69.39,69.29"
+        android:fillAlpha="0.16"
+        android:fillColor="#6FB2FF"
+        android:pathData="M34.89,66.6 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 Z" />
+
+    <path
+        android:pathData="M54,27 L54,57.9"
+        android:strokeAlpha="0.22"
         android:strokeColor="#6FB2FF"
         android:strokeLineCap="round"
-        android:strokeWidth="5" />
+        android:strokeWidth="3.5" />
 
-    <!-- Le pivot. -->
+    <path
+        android:fillAlpha="0.32"
+        android:fillColor="#6FB2FF"
+        android:pathData="M45.5,68 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 Z" />
+
+    <!-- La tige et le pivot. -->
+    <path
+        android:pathData="M54,27 L64.61,66.6"
+        android:strokeColor="#6FB2FF"
+        android:strokeLineCap="round"
+        android:strokeWidth="4.5" />
+
     <path
         android:fillColor="#6FB2FF"
-        android:pathData="M54,27 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0" />
+        android:pathData="M50.5,27 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 Z" />
 
-    <!-- La lentille. -->
-    <path
-        android:fillColor="#6FB2FF"
-        android:pathData="M69.39,69.29 m-9.5,0 a9.5,9.5 0 1,0 19,0 a9.5,9.5 0 1,0 -19,0" />
+    <!-- La lentille, seule piece en relief. -->
+    <path android:pathData="M56.11,66.6 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="61.61"
+                android:centerY="63.1"
+                android:gradientRadius="12.32">
+                <item android:offset="0" android:color="#FFB4D7FF" />
+                <item android:offset="0.5" android:color="#FF6FB2FF" />
+                <item android:offset="1" android:color="#FF4589D6" />
+            </gradient>
+        </aapt:attr>
+    </path>
 
 </vector>
