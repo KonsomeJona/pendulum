@@ -199,4 +199,29 @@ class FetchScheduleTest {
         assertThat(opportunistic(readAt + min(5), lastMs)).isFalse()
         assertThat(opportunistic(readAt + min(10), lastMs)).isTrue()
     }
+
+    @Test
+    fun `a background attempt that found no permission does not hold the foreground read back`() {
+        // The user grants the permission from the E-HC-02 card and comes back: the row written by
+        // the charger a few minutes earlier queried nothing.
+        val missingAt = end + h(1)
+        val rows = listOf(row(missingAt, SleepReader.Availability.PERMISSIONS_MISSING.name))
+
+        val lastMs = FetchSchedule.lastAttemptForBurstGuardMs(rows)
+
+        assertThat(lastMs).isNull()
+        assertThat(opportunistic(missingAt + min(5), lastMs)).isTrue()
+    }
+
+    @Test
+    fun `no outcome that stopped before querying Health Connect holds the burst guard`() {
+        val at = end + h(1)
+        for (outcome in listOf(
+            SleepReader.Availability.SDK_UNAVAILABLE,
+            SleepReader.Availability.UPDATE_REQUIRED,
+        )) {
+            assertThat(FetchSchedule.lastAttemptForBurstGuardMs(listOf(row(at, outcome.name))))
+                .describedAs(outcome.name).isNull()
+        }
+    }
 }
