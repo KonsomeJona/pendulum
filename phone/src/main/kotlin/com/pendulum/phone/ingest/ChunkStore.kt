@@ -1,6 +1,7 @@
 package com.pendulum.phone.ingest
 
 import android.content.Context
+import com.pendulum.format.ChunkFileName
 import com.pendulum.format.ChunkReader
 import java.io.File
 import java.util.zip.CRC32
@@ -15,7 +16,8 @@ import java.util.zip.CRC32
  * The index is zero-padded to five digits so that the lexicographic order of the names coincides
  * with the order of the chunks — failing which a plain `listFiles().sorted()` gives back chunk 10
  * before chunk 2, and the reassembly produces an out-of-order night without raising the slightest
- * error.
+ * error. The names are written in ASCII whatever the phone's language, and the files named under
+ * localised digits before that are still found and sorted by their index: see [ChunkFileName].
  */
 class ChunkStore(private val root: File) {
 
@@ -23,8 +25,7 @@ class ChunkStore(private val root: File) {
 
     fun sessionDir(sessionHex: String): File = File(root, sessionHex)
 
-    fun fileFor(sessionHex: String, idx: Int): File =
-        File(sessionDir(sessionHex), "%05d.pendulum".format(idx))
+    fun fileFor(sessionHex: String, idx: Int): File = ChunkFileName.find(sessionDir(sessionHex), idx)
 
     /**
      * Writes a chunk atomically: temporary file, `fsync`, then `rename`.
@@ -56,11 +57,11 @@ class ChunkStore(private val root: File) {
     fun listSessions(): List<String> =
         root.listFiles()?.filter { it.isDirectory }?.map { it.name }?.sorted().orEmpty()
 
-    /** The files of one session, **sorted by index** thanks to the zero-padding. */
+    /** The files of one session, **sorted by index** — the index read, not the name. */
     fun listChunkFiles(sessionHex: String): List<File> =
         sessionDir(sessionHex).listFiles()
-            ?.filter { it.isFile && it.name.endsWith(".pendulum") }
-            ?.sortedBy { it.name }
+            ?.filter { it.isFile && it.name.endsWith(ChunkFileName.SUFFIX) }
+            ?.let(ChunkFileName::byIndex)
             .orEmpty()
 
     fun deleteSession(sessionHex: String): Boolean = sessionDir(sessionHex).deleteRecursively()

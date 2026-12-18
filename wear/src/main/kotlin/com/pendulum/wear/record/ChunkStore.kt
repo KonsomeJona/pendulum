@@ -1,5 +1,6 @@
 package com.pendulum.wear.record
 
+import com.pendulum.format.ChunkFileName
 import com.pendulum.format.ChunkFormat
 import com.pendulum.format.ChunkHeader
 import com.pendulum.format.ChunkWriter
@@ -93,7 +94,8 @@ class ChunkStore(
         sessionDir.mkdirs()
     }
 
-    fun chunkFile(idx: Int): File = File(sessionDir, "%05d.pendulum".format(idx))
+    /** ASCII digits whatever the watch's language (revue Neon, constat 20): see [ChunkFileName]. */
+    fun chunkFile(idx: Int): File = File(sessionDir, ChunkFileName.of(idx))
 
     /** True if a chunk is open, and therefore if a telemetry point has somewhere to go. */
     val chunkOpen: Boolean get() = writer != null

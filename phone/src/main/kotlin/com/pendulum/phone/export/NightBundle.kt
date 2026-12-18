@@ -1,5 +1,6 @@
 package com.pendulum.phone.export
 
+import com.pendulum.format.ChunkFileName
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -75,7 +76,7 @@ object NightBundle {
             putText(zip, BASELINE, encodeMap(content.baseline))
             putText(zip, HYPNOGRAM, content.hypnogramCsv)
             for ((idx, bytes) in content.chunks.toSortedMap()) {
-                putBytes(zip, "$CHUNK_DIR%05d.pendulum".format(idx), bytes)
+                putBytes(zip, CHUNK_DIR + ChunkFileName.of(idx), bytes)
             }
             zip.finish()
         }
