@@ -101,14 +101,15 @@ and the current figure in the Console.
 - The **512×512 listing icon** is in place for both locales (`images/icon.png`), and both
   applications carry a launcher icon of their own rather than the system default.
 - The screenshots are real captures of the running application, not renderings, taken on
-  2026-12-18 from a debug build on two emulators (phone 1080×1920, round Wear OS 384×384). The
+  2026-12-18 from a debug build on two emulators (phone 1080×1920, round Wear OS 454×454). The
   nights they show are **synthetic**: the debug-only bench seeding
   (`phone/src/debug/.../bench/SeederReceiver.kt`, fixed seed), which no release build contains.
-  The watch screens show the preflight screen, not a recording: on emulators the Data Layer does not
-  carry the sealed evening context, so the watch stays at *Not ready*. The interface is in English
+  The watch screens show the preflight screen (*Not ready*, with its full instruction) and the START
+  button below it, not a recording: on emulators the Data Layer does not carry the sealed evening
+  context, so the watch stays at *Not ready*. The interface is in English
   only, so the `fr-FR` folders hold the same captures.
 - The **feature graphic** (`images/featureGraphic.png`, 1024×500, no alpha) is composed from those
-  captures: the trend chart and the watch screen, with the name and *Not a medical device*.
+  captures: the trend chart and the watch's START screen, with the name and *Not a medical device*.
 
 ## What is still missing before a listing could go live
 
