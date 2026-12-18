@@ -45,6 +45,10 @@ import java.time.temporal.ChronoUnit
  * `READ_SLEEP` **and** `READ_HEALTH_DATA_IN_BACKGROUND`. The second is not a comfort extra:
  * `SleepFetchWorker` runs by construction with the application closed, and without it the read
  * fails outside the foreground. This is a gap in SPEC v1, fixed here.
+ *
+ * On a phone whose Health Connect cannot read in the background, the second permission does not
+ * exist. `READ_SLEEP` alone is then asked for, and the night is read while the application is on
+ * screen ([Availability.BACKGROUND_READ_UNAVAILABLE]).
  */
 class SleepReader(private val context: Context) {
 
@@ -74,9 +78,12 @@ class SleepReader(private val context: Context) {
         PERMISSIONS_MISSING,
 
         /**
-         * Permissions granted but the background read is **not** available on this version. A case
-         * to handle separately: scheduling `SleepFetchWorker` anyway would produce silent failures
-         * all night long. See `hasBackgroundReadFeature`.
+         * `READ_SLEEP` granted, but this phone's Health Connect cannot serve background reads
+         * (`hasBackgroundReadFeature`). Reading is possible **only while the application is in the
+         * foreground**: `SleepFetchWorker` reads then, and records this state otherwise. Until
+         * revue Neon n°22 this state refused every read, the one made with the application on
+         * screen included, and was returned before the permissions were looked at — so
+         * `READ_SLEEP` was never even asked for on such a phone.
          */
         BACKGROUND_READ_UNAVAILABLE,
     }
@@ -88,17 +95,16 @@ class SleepReader(private val context: Context) {
                 return Availability.UPDATE_REQUIRED
         }
         val c = client ?: return Availability.SDK_UNAVAILABLE
-        // **The order matters.** The availability of the *feature* is checked BEFORE the
-        // permissions. On a provider that cannot read in the background,
-        // `READ_HEALTH_DATA_IN_BACKGROUND` does not exist: it can therefore never appear in
-        // `getGrantedPermissions()`. Testing it second returned `PERMISSIONS_MISSING` for ever and
-        // sent the user into a permission request that cannot succeed, instead of saying that the
-        // device cannot do it — the `BACKGROUND_READ_UNAVAILABLE` branch was dead.
-        if (!hasBackgroundReadFeature(c)) return Availability.BACKGROUND_READ_UNAVAILABLE
-        val granted = c.permissionController.getGrantedPermissions()
-        if (!granted.containsAll(REQUIRED_PERMISSIONS)) return Availability.PERMISSIONS_MISSING
-        return Availability.READY
+        return classify(hasBackgroundReadFeature(c), c.permissionController.getGrantedPermissions())
     }
+
+    /**
+     * The permissions to ask for on this phone: [requestable] for its background feature.
+     * [REQUIRED_PERMISSIONS] when Health Connect is not reachable — there is then no request to
+     * make anyway.
+     */
+    fun permissionsToRequest(): Set<String> =
+        client?.let { requestable(hasBackgroundReadFeature(it)) } ?: REQUIRED_PERMISSIONS
 
     /**
      * Check of the "background read" feature, **before** scheduling the worker. A granted
@@ -275,6 +281,39 @@ class SleepReader(private val context: Context) {
             HealthPermission.getReadPermission(SleepSessionRecord::class),
             HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND,
         )
+
+        private val READ_SLEEP: String = HealthPermission.getReadPermission(SleepSessionRecord::class)
+
+        /**
+         * The state, from the two facts `availability()` reads. Pure, so that it can be tested
+         * without a binder.
+         *
+         * **The order matters, twice.** `READ_SLEEP` first: without it nothing can be read, in
+         * the foreground or not, and the answer must be the one that offers the request. The
+         * feature next, before the background permission: on a provider that cannot read in the
+         * background, `READ_HEALTH_DATA_IN_BACKGROUND` does not exist and can never appear in
+         * [granted] — testing it first returned `PERMISSIONS_MISSING` for ever and sent the user
+         * into a request that cannot succeed. Before revue Neon n°22 the feature came first of all,
+         * which hid the `READ_SLEEP` request on those phones.
+         */
+        fun classify(backgroundFeature: Boolean, granted: Set<String>): Availability = when {
+            READ_SLEEP !in granted -> Availability.PERMISSIONS_MISSING
+            !backgroundFeature -> Availability.BACKGROUND_READ_UNAVAILABLE
+            !granted.containsAll(REQUIRED_PERMISSIONS) -> Availability.PERMISSIONS_MISSING
+            else -> Availability.READY
+        }
+
+        /**
+         * What to ask for: never a permission the phone does not have. Asking for
+         * `READ_HEALTH_DATA_IN_BACKGROUND` where it does not exist can only be refused, and the
+         * request screens read a refusal as a reason to send the user to the manual path.
+         */
+        fun requestable(backgroundFeature: Boolean): Set<String> =
+            if (backgroundFeature) REQUIRED_PERMISSIONS else setOf(READ_SLEEP)
+
+        /** The states in which Health Connect can be read with the application in the foreground. */
+        fun readableInForeground(availability: Availability?): Boolean =
+            availability == Availability.READY || availability == Availability.BACKGROUND_READ_UNAVAILABLE
 
         /** Contract to launch from the interface in order to request the permissions. */
         fun permissionRequestContract() =

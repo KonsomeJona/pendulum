@@ -426,11 +426,14 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                 // Health Connect rather than offer a request that would show nothing.
                 var homeRequestedAt by remember { mutableLongStateOf(0L) }
                 var homeSuppressed by remember { mutableStateOf(false) }
+                // What was asked for: `READ_SLEEP` alone on a phone without background reading,
+                // where the background permission does not exist and can never come back granted.
+                var homeRequested by remember { mutableStateOf(SleepReader.REQUIRED_PERMISSIONS) }
                 val homeLauncher = rememberLauncherForActivityResult(
                     contract = SleepReader.permissionRequestContract(),
                 ) { granted ->
                     val elapsed = SystemClock.elapsedRealtime() - homeRequestedAt
-                    homeSuppressed = !granted.containsAll(SleepReader.REQUIRED_PERMISSIONS) &&
+                    homeSuppressed = !granted.containsAll(homeRequested) &&
                         elapsed < SleepReader.SUPPRESSED_DIALOG_MS
                     vm.rereadHealth()
                 }
@@ -466,7 +469,8 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                                     ?: openHealthConnect(homeContext)
                             } else {
                                 homeRequestedAt = SystemClock.elapsedRealtime()
-                                homeLauncher.launch(SleepReader.REQUIRED_PERMISSIONS)
+                                homeRequested = SleepReader(homeContext).permissionsToRequest()
+                                homeLauncher.launch(homeRequested)
                             }
                         },
                     )
@@ -505,11 +509,12 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                 // stop offering a request that can no longer succeed and we show the manual path.
                 var requestedAt by remember { mutableLongStateOf(0L) }
                 var dialogSuppressed by remember { mutableStateOf(false) }
+                var requested by remember { mutableStateOf(SleepReader.REQUIRED_PERMISSIONS) }
                 val healthLauncher = rememberLauncherForActivityResult(
                     contract = SleepReader.permissionRequestContract(),
                 ) { granted ->
                     val elapsed = SystemClock.elapsedRealtime() - requestedAt
-                    val missing = !granted.containsAll(SleepReader.REQUIRED_PERMISSIONS)
+                    val missing = !granted.containsAll(requested)
                     dialogSuppressed =
                         missing && elapsed < SleepReader.SUPPRESSED_DIALOG_MS
                     vm.rereadHealth()
@@ -528,7 +533,8 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                         when {
                             permission && !dialogSuppressed -> {
                                 requestedAt = SystemClock.elapsedRealtime()
-                                healthLauncher.launch(SleepReader.REQUIRED_PERMISSIONS)
+                                requested = SleepReader(context).permissionsToRequest()
+                                healthLauncher.launch(requested)
                             }
                             // The system will show nothing more: the only gesture left is manual,
                             // and the user has to be taken there rather than told about it.

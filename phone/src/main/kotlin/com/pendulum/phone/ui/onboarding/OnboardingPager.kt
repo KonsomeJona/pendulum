@@ -565,21 +565,28 @@ fun SleepSourcePage(
             )
 
             SleepReader.Availability.PERMISSIONS_MISSING -> Button(
-                onClick = {
-                    healthLauncher.launch(SleepReader.REQUIRED_PERMISSIONS)
-                },
+                onClick = { healthLauncher.launch(health.toRequest) },
                 shape = PendulumShapes.button,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.onboarding_sleep_allow)) }
 
-            SleepReader.Availability.BACKGROUND_READ_UNAVAILABLE -> PendulumCard {
-                Text(
-                    stringResource(R.string.onboarding_sleep_background_title),
-                    style = PendulumType.titleM,
-                    color = c.textPrimary,
+            // `READ_SLEEP` granted, no background reading on this phone: the night is read when
+            // the application is opened, so the sources are real and the step can be completed.
+            SleepReader.Availability.BACKGROUND_READ_UNAVAILABLE -> {
+                PendulumCard {
+                    Text(
+                        stringResource(R.string.onboarding_sleep_background_title),
+                        style = PendulumType.titleM,
+                        color = c.textPrimary,
+                    )
+                    Spacer(Modifier.height(Spacing.s.dp))
+                    Paragraph(stringResource(R.string.onboarding_sleep_background_body))
+                }
+                SourceList(
+                    sources = health.sources.orEmpty(),
+                    preferredSource = preferredSource,
+                    onChooseSource = onChooseSource,
                 )
-                Spacer(Modifier.height(Spacing.s.dp))
-                Paragraph(stringResource(R.string.onboarding_sleep_background_body))
             }
 
             SleepReader.Availability.READY -> SourceList(
@@ -592,7 +599,7 @@ fun SleepSourcePage(
         ReasonedButton(
             label = stringResource(R.string.onboarding_needs_button),
             unavailableReason = stringResource(R.string.onboarding_sleep_button_blocked)
-                .takeIf { health?.availability != SleepReader.Availability.READY },
+                .takeIf { !SleepReader.readableInForeground(health?.availability) },
             onClick = onContinue,
         )
         TextButton(onClick = onContinue) {
