@@ -384,10 +384,11 @@ documentation — `docs/`, and the prose of this README and of the site — is u
 **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**
 ([`LICENSE-docs`](LICENSE-docs)).
 
-**Earlier versions.** Versions up to and including v0.3.0 were published under the GNU Affero General
-Public License v3.0, and they remain under it for anyone who received them (its section 2 grants
-its rights irrevocably, provided its conditions are met). The change applies from the commit that replaced
-[`LICENSE`](LICENSE) on 2026-12-19.
+**Earlier versions.** Everything published before 2026-12-19 was under the GNU Affero General Public
+License v3.0: the releases v0.1.0 to v0.3.0, and the `main` branch up to and including commit `25d23a9`.
+It remains under that licence for anyone who received it (its section 2 grants its rights irrevocably,
+provided its conditions are met). The new licence applies from the next commit, which replaced
+[`LICENSE`](LICENSE).
 
 **Commercial licensing.** Commercial use is reserved to the author. To use Pendulum commercially,
 open an issue titled `commercial licence`. A licence cannot compel anyone to share revenue; nothing

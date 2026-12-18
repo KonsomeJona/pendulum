@@ -18,8 +18,9 @@ that is settled:
   terms. Nothing of the kind exists yet; open an issue to ask before writing the change.
 
 The documentation (`docs/`, the prose of the README and of the site) stays under
-**CC BY-NC-SA 4.0**, see [`LICENSE-docs`](LICENSE-docs). Versions up to and including v0.3.0 were
-published under AGPL-3.0 and remain under it for anyone who received them.
+**CC BY-NC-SA 4.0**, see [`LICENSE-docs`](LICENSE-docs). Everything published before 2026-12-19 (the
+releases v0.1.0 to v0.3.0, and `main` up to and including commit `25d23a9`) was under AGPL-3.0 and
+remains under it for anyone who received it.
 
 ## What is most useful
 

@@ -64,8 +64,13 @@ class LicenceTextsTest {
             assertThat(text).describedAs(path).contains("PolyForm Noncommercial 1.0.0")
         }
         // The listings have no room left under 4 000 characters; the repository and the site say it.
-        for (path in listOf("README.md", "docs-site/index.html", "LICENSE-docs", "CONTRIBUTING.md")) {
-            assertThat(flat(textOf(path))).describedAs(path).containsPattern("v0\\.3\\.0.{0,40}(remain|restent|AGPL|Affero)")
+        // Not only the tagged releases: main was public under the AGPL up to 25d23a9, so the note names
+        // that commit too (revue v0.3.1, constat 1).
+        for (path in listOf("README.md", "docs-site/index.html", "docs-site/privacy.html", "LICENSE-docs",
+                "CONTRIBUTING.md", ".github/workflows/release.yml")) {
+            val text = flat(textOf(path))
+            assertThat(text).describedAs(path).contains("25d23a9")
+            assertThat(text).describedAs(path).doesNotContainPattern("(up to and including v0\\.3\\.0|jusqu'a v0\\.3\\.0 incluse|Releases up to 0\\.3\\.0|v0\\.3\\.0 and earlier remain)")
         }
         assertThat(flat(textOf("README.md"))).contains("source-available, free for non-commercial use")
         assertThat(flat(textOf("fastlane/metadata/android/en-US/full_description.txt")))

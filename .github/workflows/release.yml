@@ -254,8 +254,9 @@ jobs:
 
             Source-available, free for non-commercial use under the
             [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)
-            licence; commercial use is reserved to the author. Releases up to 0.3.0 were published
-            under AGPL-3.0 and remain under it for anyone who received them.
+            licence; commercial use is reserved to the author. Everything published before 2026-12-19
+            (releases 0.1.0 to 0.3.0, and `main` up to commit `25d23a9`) was under AGPL-3.0 and
+            remains under it for anyone who received it.
 
             ### What is in this release
 
