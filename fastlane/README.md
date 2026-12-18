@@ -117,12 +117,19 @@ not yet available there shows "item not found".
   the list view, and a qualification below the fold is one nobody reads.
 - The **512×512 listing icon** is in place for both locales (`images/icon.png`), and both
   applications carry a launcher icon of their own rather than the system default.
-- The screenshots are real captures of the running application, not renderings. They come from
-  `docs/images/screenshots/`, which is the same set the documentation shows.
+- The screenshots are real captures of the running application, not renderings, taken on
+  2026-12-18 from a debug build on two emulators (phone 1080×1920, round Wear OS 454×454). The
+  nights they show are **synthetic**: the debug-only bench seeding
+  (`phone/src/debug/.../bench/SeederReceiver.kt`, fixed seed), which no release build contains.
+  The watch screens show the preflight screen (*Not ready*, with its full instruction) and the START
+  button below it, not a recording: on emulators the Data Layer does not carry the sealed evening
+  context, so the watch stays at *Not ready*. The interface is in English
+  only, so the `fr-FR` folders hold the same captures.
+- The **feature graphic** (`images/featureGraphic.png`, 1024×500, no alpha) is composed from those
+  captures: the trend chart and the watch's START screen, with the name and *Not a medical device*.
 
 ## What is still missing before a listing could go live
 
-- A **feature graphic**, 1024×500, which Play requires and which does not exist.
 - ~~A privacy policy at a public URL~~ — now `docs-site/privacy.html`, served at
   <https://konsomejona.github.io/pendulum/privacy.html> once the site is published. Check that URL
   answers 200 before entering it in the Console.
