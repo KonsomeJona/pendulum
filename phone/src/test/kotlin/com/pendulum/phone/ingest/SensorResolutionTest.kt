@@ -43,6 +43,19 @@ class SensorResolutionTest {
     }
 
     @Test
+    @DisplayName("a resolution above the plausibility ceiling is dropped before the median, and the lower middle value is kept")
+    fun `the aberrant half is filtered before the median`() {
+        val files = listOf(
+            ErasureChunks.write(dir, "cc", 0, startWallMs = 1_757_000_000_000L),
+            ErasureChunks.write(dir, "cc", 1, startWallMs = 1_757_000_300_000L, sensorResolution = 9.8f),
+        )
+
+        val night = SessionReassembler.reassemble("cc", files, sessionStateClosed = true, declaredChunks = 2)
+
+        assertThat(night.sensorResolutionMs2).isEqualTo(0.0023956f)
+    }
+
+    @Test
     @DisplayName("the analysis is handed that resolution")
     fun `the analysis receives it`() {
         val runner = walkUpTo("src/main/kotlin/com/pendulum/phone/work/AnalysisRunner.kt")!!.readText()

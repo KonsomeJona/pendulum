@@ -1,5 +1,6 @@
 package com.pendulum.phone.ingest
 
+import com.pendulum.algo.dsp.TimelineConfig
 import com.pendulum.algo.model.SampleBlock
 import com.pendulum.format.ChunkHeader
 import com.pendulum.format.ChunkReader
@@ -65,7 +66,7 @@ object SessionReassembler {
         val epochResets: Int,
         /**
          * The accelerometer's resolution, m/s², the median of what the chunk headers record (the
-         * upper one of the two middle values for an even count); null when none records a usable
+         * lower one of the two middle values for an even count); null when none records a usable
          * one. The median and not the coarsest: one aberrant header must not decide for the whole
          * night (revue finaux, constat 3). It sets the off-body bound (`TimelineConfig.forSensorResolution`,
          * revue finale, constat 4).
@@ -109,7 +110,9 @@ object SessionReassembler {
                     onHeader = { h ->
                         chunkNominalHz = h.nominalRateHz.toDouble()
                         val r = h.sensorResolution
-                        if (r.isFinite() && r > 0f) resolutions += r
+                        // Above the plausibility ceiling a value is an error, not a step: it is dropped here, before
+                        // the median, so that it cannot take the place of a valid header (revue ultimes, U-M1).
+                        if (r.isFinite() && r > 0f && r / 9.80665f <= TimelineConfig.MAX_PLAUSIBLE_STEP_G) resolutions += r
                         bridgeEpoch(h, prevHeader, blocks, epoch)
                         prevHeader = h
                     },
@@ -167,7 +170,7 @@ object SessionReassembler {
             desynchronised = desynchronised,
             anchor = anchor,
             epochResets = epoch.resets,
-            sensorResolutionMs2 = resolutions.sorted().getOrNull(resolutions.size / 2),
+            sensorResolutionMs2 = resolutions.sorted().getOrNull((resolutions.size - 1) / 2),
         )
     }
 
