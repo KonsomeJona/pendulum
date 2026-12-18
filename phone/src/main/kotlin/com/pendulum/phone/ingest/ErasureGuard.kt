@@ -116,6 +116,16 @@ object ErasureGuard {
      */
     fun nextHexes(previous: Set<String>, held: Set<String>): Set<String> = previous + held
 
+    /**
+     * The nights refused once [hex] is imported: all the others (revue Neon, constat 1). An import
+     * is the user's explicit act and wins over a past erasure; left among the identifiers, the
+     * night was deleted by the next purge (`ChunkStore.purgeErased`, which every ingestion runs)
+     * seconds after the import said it had succeeded. Decision of 2026-12-18, open to review: the
+     * other reading — an erased night never comes back — would refuse the import with a message
+     * instead.
+     */
+    fun forgetting(hexes: Set<String>, hex: String): Set<String> = hexes - hex
+
     /** `Settings.Global.BOOT_COUNT`, null when the phone does not keep it. */
     fun bootCount(context: Context): Int? =
         runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1) }
@@ -214,6 +224,19 @@ object ErasureGuard {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val hexes = prefs.getStringSet(KEY_HEXES, emptySet()).orEmpty() + hex
         prefs.edit().putStringSet(KEY_HEXES, hexes).commit()
+    }
+
+    /**
+     * Withdraws [hex] from the refused nights ([forgetting]), before an import writes anything of
+     * it. The instant is kept: it still refuses the nights the erasure removed and that were not
+     * imported. Synchronized and committed: see [remember].
+     */
+    @Synchronized
+    fun forget(context: Context, hex: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val hexes = prefs.getStringSet(KEY_HEXES, emptySet()).orEmpty()
+        if (hex !in hexes) return
+        prefs.edit().putStringSet(KEY_HEXES, forgetting(hexes, hex)).commit()
     }
 
     /** The last erasure, its instant corrected by [effective]. Synchronized: see [remember]. */

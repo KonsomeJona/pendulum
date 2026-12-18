@@ -8,6 +8,7 @@ import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
+import com.pendulum.format.ChunkFileName
 import com.pendulum.format.ChunkReader
 import com.pendulum.format.wire.Ack
 import com.pendulum.format.wire.ChunkMeta
@@ -121,7 +122,7 @@ object DataLayerTransfer {
         if (discardIfDisowned(dir)) return false
 
         val files = dir.listFiles { f -> f.name.endsWith(".pendulum") }
-            ?.sortedBy { it.name }
+            ?.let { ChunkFileName.byIndex(it.asList()) }
             ?: return false
         if (files.isEmpty()) return false
 
@@ -394,7 +395,8 @@ object DataLayerTransfer {
         }
 
         for (idx in ack.needResend) {
-            val f = File(dir, "%05d.pendulum".format(idx))
+            // Found under localised digits too, for a chunk named before they were pinned.
+            val f = ChunkFileName.find(dir, idx)
             if (!f.exists()) continue
             resendItem(idx, f)
         }

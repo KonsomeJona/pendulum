@@ -75,6 +75,27 @@ class ErasedChunksPurgeTest {
         assertThat(store.listSessions()).containsExactlyInAnyOrder("a1", "a2", "a3")
     }
 
+    @Test
+    @DisplayName("erase everything, reimport the night's bundle, run the purge: its chunks stay (revue Neon, constat 1)")
+    fun `a night reimported after the erasure keeps its chunks`() {
+        val store = ChunkStore(dir)
+        // "Erase everything" held the night: it is among the identifiers, with another one.
+        val erased = ErasureGuard.Erased(ERASED_AT, setOf("cc", "dd"))
+
+        // The import: the night is withdrawn from the refused identifiers first, then its chunk
+        // is written and its row inserted. The chunk opened before the erasure, as a backup's do.
+        val afterImport = erased.copy(hexes = ErasureGuard.forgetting(erased.hexes, "cc"))
+        ErasureChunks.write(dir, "cc", 0, startWallMs = ERASED_AT - 5 * HOUR)
+
+        // The ingestion the import enqueues runs the purge over every directory.
+        val purged = store.purgeErased(afterImport, nowMs = NOW, rows = setOf("cc"))
+
+        assertThat(purged).isEmpty()
+        assertThat(store.listChunkFiles("cc")).hasSize(1)
+        // The other night the erasure held is still refused.
+        assertThat(afterImport.hexes).containsExactly("dd")
+    }
+
     private companion object {
         const val HOUR = 3_600_000L
         const val ERASED_AT = 1_757_000_000_000L
