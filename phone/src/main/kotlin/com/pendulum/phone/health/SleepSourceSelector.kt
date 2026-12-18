@@ -60,8 +60,15 @@ object SleepSourceSelector {
         val endMs: Long,
         val lastModifiedMs: Long,
         val stages: List<StageSpan>,
+        /**
+         * The `[start, end]` extents the night is really made of. A single record is its own
+         * extent; a night joined from fragments ([joinFragments]) lists each fragment, because
+         * [startMs]..[endMs] also spans the time between them, when nothing was recorded.
+         */
+        val extents: List<Pair<Long, Long>> = listOf(startMs to endMs),
     ) {
-        val durationMs: Long get() = (endMs - startMs).coerceAtLeast(0L)
+        /** Time actually covered by the record(s): the sum of the fragments, gaps excluded. */
+        val durationMs: Long get() = extents.sumOf { (it.second - it.first).coerceAtLeast(0L) }
 
         /** Distinct stage types, `STAGE_TYPE_UNKNOWN` (0) excluded: it tells us nothing. */
         val distinctStageTypes: Int
@@ -177,6 +184,7 @@ object SleepSourceSelector {
                 startMs = parts.minOf { it.startMs },
                 endMs = parts.maxOf { it.endMs },
                 lastModifiedMs = parts.maxOf { it.lastModifiedMs },
+                extents = parts.map { it.startMs to it.endMs },
                 stages = parts.flatMap { part ->
                     // A fragment that declares no stages is a duration, not an absence: it becomes
                     // one generic "sleeping" stage over exactly its own extent. Without it the
@@ -194,9 +202,15 @@ object SleepSourceSelector {
         return out
     }
 
-    /** Overlap, in milliseconds, between a session and the recording window. */
+    /**
+     * Overlap, in milliseconds, between a session and the recording window. For a night joined
+     * from fragments it is the sum over the fragments, not the overlap of the span that contains
+     * them: the time between two fragments is not covered.
+     */
     fun overlapMs(c: Candidate, windowStartMs: Long, windowEndMs: Long): Long =
-        (minOf(c.endMs, windowEndMs) - maxOf(c.startMs, windowStartMs)).coerceAtLeast(0L)
+        c.extents.sumOf { (start, end) ->
+            (minOf(end, windowEndMs) - maxOf(start, windowStartMs)).coerceAtLeast(0L)
+        }
 
     fun overlapFraction(c: Candidate, windowStartMs: Long, windowEndMs: Long): Double {
         val len = (windowEndMs - windowStartMs).coerceAtLeast(1L)

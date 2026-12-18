@@ -275,4 +275,34 @@ class SleepSourceSelectorTest {
         // join dropped the second fragment into an UNKNOWN window: 180 min.
         assertThat(sleepMinutes(chosen)).isEqualTo(360.0)
     }
+
+    @Test
+    fun `the preferred source is judged on the time its fragments cover, not on their extent`() {
+        // Two 1 h fragments at the two ends of an 8 h window: 25 % covered, not 100 %.
+        val pref = "com.pref"
+        val head = candidate(pref, start = nightStart, end = nightStart + hour, stageCount = 6)
+            .copy(recordId = "p-a")
+        val tail = candidate(pref, start = nightEnd - hour, end = nightEnd, stageCount = 6)
+            .copy(recordId = "p-b")
+        val other = candidate("com.other")
+
+        val s = SleepSourceSelector.select(listOf(head, tail, other), nightStart, nightEnd, pref)
+
+        assertThat(s.reason).isNotEqualTo("PREFERRED_SOURCE")
+        assertThat(s.chosen).isEqualTo(other)
+    }
+
+    @Test
+    fun `the verdict counts the fragments, not the extent that spans them`() {
+        val pkg = "com.ends"
+        val head = candidate(pkg, start = nightStart, end = nightStart + hour, stageCount = 6)
+            .copy(recordId = "a")
+        val tail = candidate(pkg, start = nightEnd - hour, end = nightEnd, stageCount = 6)
+            .copy(recordId = "b")
+
+        val chosen = SleepSourceSelector.select(listOf(head, tail), nightStart, nightEnd, null).chosen!!
+
+        // 2 h of 8 h overlap the window: below the 50 % bar, a latency problem.
+        assertThat(SleepSourceSelector.verdictOf(chosen, nightStart, nightEnd)).isEqualTo("LATENCY")
+    }
 }
