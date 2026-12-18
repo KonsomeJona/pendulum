@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.model
 
+import com.pendulum.phone.ui.text.plural
 import com.pendulum.format.wire.WirePaths
 import com.pendulum.phone.db.NightSessionEntity
 import com.pendulum.phone.db.TelemetryPointEntity
@@ -275,8 +276,9 @@ object P1Gate {
         BatterySlope.of(telemetry, TARGET_DURATION_H)?.let { s ->
             return Criterion(
                 label = label,
-                value = text(
-                    R.string.p1_battery_extrapolated,
+                value = plural(
+                    R.plurals.p1_battery_extrapolated,
+                    s.pointsKept,
                     "%.0f%%".format(Locale.UK, s.pctAt8h),
                     TARGET_DURATION_H.toInt(),
                     "%.1f%%".format(Locale.UK, s.pctPerHour),

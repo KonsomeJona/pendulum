@@ -159,7 +159,7 @@
     <string name="onboarding_needs_title">What Pendulum needs</string>
     <string name="onboarding_needs_watch_title">A Wear OS watch at the ankle</string>
     <!-- formatted="false": the two literal percentages are not substitutions. -->
-    <string name="onboarding_needs_watch_body" formatted="false">It records the accelerometer all night at 50 Hz. It is the watch that measures the movements. It must be charged to 100% at bedtime: one night draws between 40 and 70% of the battery. The recording stops on its own when the watch goes back on its charger, when you are up and walking about, after 10 hours, or at 10:00 in the morning once it has run for more than an hour; that time cannot be changed.</string>
+    <string name="onboarding_needs_watch_body" formatted="false">It records the accelerometer all night at 50 Hz. It is the watch that measures the movements. It must be charged to 100% at bedtime: one night draws between 40 and 70% of the battery. The recording stops on its own when the watch goes back on its charger, when you are up and walking about, after 10 hours, or at 10:00 in the morning once it has run for more than an hour. 10:00 is the default; you can set another time between 05:00 and 12:00 in Settings.</string>
     <string name="onboarding_needs_sleep_title">A source of sleep stages</string>
     <string name="onboarding_needs_sleep_body">A second watch on the wrist (Samsung Health), or Sleep as Android, writing the hypnogram into Health Connect. Without one, Pendulum knows when you move but not when you sleep: it then falls back on its own immobility mask, which is less reliable, and flags this on every night concerned.</string>
     <string name="onboarding_needs_nights_title">Three nights minimum, five to seven preferably</string>
@@ -185,9 +185,24 @@
     <!-- State 2: watch paired, capability missing. -->
     <string name="onboarding_pairing_app_missing_title">Watch paired, Pendulum not answering on it</string>
     <string name="onboarding_pairing_app_missing_body">The watch is known to this phone, but the Pendulum watch application is not answering. Either it is not installed, or the watch is out of Bluetooth range right now.</string>
+    <!--
+      The installation button has two routes, chosen by `WatchPairing.installRoute`.
+
+      A phone application built for Google Play (`-Ppendulum.play=true`) and installed by the Play
+      Store opens the watch's Play listing (`install_` texts below); if no watch can be reached, it
+      opens the same listing on this phone (`install_opened_on_phone`). Every other build, the GitHub
+      releases included, takes the `guide_` route: the installation guide of the site, which
+      describes both ways. Play signs its copies with a key of its own and the GitHub files carry the
+      release key, and two applications with different signatures never see each other over the
+      Data Layer: the two halves must come from the same source.
+    -->
+    <string name="onboarding_pairing_open_guide">Open the installation guide</string>
+    <string name="onboarding_pairing_guide_opened">The installation guide was opened in the browser. It describes both ways to install the watch application: from the Play Store on the watch, or from the pendulum-watch APK of a GitHub release, with a computer. Take it from the same source as this phone application, or the two will not see each other.</string>
+    <string name="onboarding_pairing_guide_failed">No browser could open the installation guide. It is at konsomejona.github.io/pendulum, under Install. Take the watch application from the same source as this phone application — the Play Store on the watch, or the same GitHub release — or the two will not see each other.</string>
     <string name="onboarding_pairing_install_on_watch">Install on the watch</string>
-    <string name="onboarding_pairing_install_opened">A store page was opened on the watch. Pendulum is not on the Play Store at the moment, so that page may say the app cannot be found. In that case, install the pendulum-watch APK from github.com/KonsomeJona/pendulum/releases with a computer, following the guide at konsomejona.github.io/pendulum under Install.</string>
-    <string name="onboarding_pairing_install_failed">The store page could not be opened on the watch. Pendulum is not on the Play Store: the watch application is installed with a computer, from the pendulum-watch APK at github.com/KonsomeJona/pendulum/releases. The step-by-step guide is at konsomejona.github.io/pendulum, under Install.</string>
+    <string name="onboarding_pairing_install_opened">The Pendulum page of the Play Store was opened on the watch: finish the installation there.</string>
+    <string name="onboarding_pairing_install_opened_on_phone">The watch could not be reached, so the Pendulum page of the Play Store was opened on this phone instead. Install it on the watch from there, or open the Play Store on the watch and search for Pendulum.</string>
+    <string name="onboarding_pairing_install_failed">The store page could not be opened. Open the Play Store on the watch and search for Pendulum. If this phone application came from a GitHub release rather than from Play, take the watch application from the same release: the guide is at konsomejona.github.io/pendulum, under Install.</string>
     <string name="onboarding_pairing_auto_wait">This screen ticks itself as soon as the watch application answers. Nothing to press, and no need to stay on it.</string>
 
     <!-- State 3: capability found. -->
@@ -254,7 +269,10 @@
       The second member is a separate string and not an interpolated boolean: a language may need
       to agree it with what comes before.
     -->
-    <string name="onboarding_sleep_coverage">%1$d nights out of %2$d · %3$s</string>
+    <plurals name="onboarding_sleep_coverage">
+        <item quantity="one">%1$d night out of %2$d · %3$s</item>
+        <item quantity="other">%1$d nights out of %2$d · %3$s</item>
+    </plurals>
     <string name="onboarding_sleep_coverage_staged">detailed stages (REM, light, deep)</string>
     <string name="onboarding_sleep_coverage_total">total duration only</string>
 
@@ -271,17 +289,18 @@
       reminder is a comfort, the measurement does not depend on it — and a step that scolded the
       user for a choice it declares acceptable would be arguing with itself.
 
-      What is lost is only the evening notification, because it is the only one that exists:
+      What is lost are the two notifications that exist, and only those:
       `Notifications.eveningContextRequest`, posted when the watch asks for the form and cannot open
-      it itself. Until 2026-12-17 these three strings promised one notification per night on waking,
-      which nothing posts (`waking_notification` has no caller). Do not promise it again before
-      something posts it.
+      it itself, and `Notifications.nightReceived`, posted once per night when the watch's closure
+      reaches the phone. Until 2026-12-17 these strings promised a morning notification that
+      nothing posted; on 2026-12-17 they were brought back to the evening one alone; the morning one
+      exists since 2026-12-18. If either is removed, these strings change in the same commit.
     -->
     <string name="onboarding_notif_allowed">Notifications allowed</string>
-    <string name="onboarding_notif_granted">Allowed. On this phone, Pendulum posts at most one notification, in the evening, when the watch asks for the evening form.</string>
-    <string name="onboarding_notif_denied">Refused. If the watch asks for the evening form and cannot open it on this phone by itself, nothing will tell you so. The measurement itself is unaffected, and this can be changed at any time in the system settings.</string>
+    <string name="onboarding_notif_granted">Allowed. On this phone, Pendulum posts at most two notifications a night: in the evening, when the watch asks for the evening form and cannot open it by itself; and when a night ends, once the watch has finished recording. Neither carries a result.</string>
+    <string name="onboarding_notif_denied">Refused. If the watch asks for the evening form and cannot open it on this phone by itself, nothing will tell you so, and nothing will tell you when a night has arrived. The measurement itself is unaffected, and this can be changed at any time in the system settings.</string>
 
-        <string name="onboarding_notif_reason">Pendulum posts one kind of notification: in the evening, when the watch asks for the evening form and cannot open it on this phone by itself. Nothing is posted in the morning: open Pendulum to see that your night arrived.</string>
+    <string name="onboarding_notif_reason">Pendulum posts two kinds of notification. In the evening, when the watch asks for the evening form and cannot open it on this phone by itself. When a night ends, once per night, when the watch has finished recording: it opens that night, and carries no result.</string>
     <!--
       **No caller**: step 4 of onboarding took this content over, by showing it.
 
@@ -384,7 +403,10 @@
     <string name="tonight_row_samples_value">%1$d  ·  %2$s Hz</string>
     <string name="tonight_row_battery">Watch battery</string>
     <!-- `%%`: a literal percentage, because this string also carries substitutions. -->
-    <string name="tonight_row_battery_value">%1$d%%  ·  %2$d gaps</string>
+    <plurals name="tonight_row_battery_value">
+        <item quantity="one">%1$d%%  ·  %2$d gap</item>
+        <item quantity="other">%1$d%%  ·  %2$d gaps</item>
+    </plurals>
 
     <!-- formatted="false": three literal percentages, no substitution. -->
     <string name="tonight_low_battery" formatted="false">98% recommended — one night draws 40 to 70%.</string>
@@ -467,7 +489,10 @@
     <!-- %1$s: the readable date of the night. -->
     <string name="waking_pending_title">Night of %1$s recorded on the watch</string>
     <!-- %1$s: megabytes to transfer. %2$d: minutes to allow for. -->
-    <string name="waking_pending_body">%1$s MB to transfer. The transfer starts when the watch is on its charger and within Bluetooth range. Allow %2$d minutes.</string>
+    <plurals name="waking_pending_body">
+        <item quantity="one">%1$s MB to transfer. The transfer starts when the watch is on its charger and within Bluetooth range. Allow %2$d minute.</item>
+        <item quantity="other">%1$s MB to transfer. The transfer starts when the watch is on its charger and within Bluetooth range. Allow %2$d minutes.</item>
+    </plurals>
     <!--
       The same state when the watch has not closed the night (no chunk for 45 min, session
       `STALE`): it announces its chunk count on closing, so there is no size and no delay to
@@ -484,7 +509,10 @@
     <string name="waking_transfer_body">You can close the app.</string>
 
     <string name="waking_analysis_title">Analysis of the night of %1$s</string>
-    <string name="waking_analysis_remaining">About %1$d seconds.</string>
+    <plurals name="waking_analysis_remaining">
+        <item quantity="one">About %1$d second.</item>
+        <item quantity="other">About %1$d seconds.</item>
+    </plurals>
 
     <!--
       State 4: the **normal case** on waking, and the text has to say so.
@@ -517,7 +545,10 @@
     <string name="waking_provisional_given_up">Pendulum stopped looking for the hypnogram after 36 h. The night remains eligible and keeps the “accelerometer mask” flag for good.</string>
 
     <!-- %1$d recorded, %2$d eligible, %3$d excluded. -->
-    <string name="waking_counter">%1$d nights recorded · %2$d eligible · %3$d excluded (see Nights)</string>
+    <plurals name="waking_counter">
+        <item quantity="one">%1$d night recorded · %2$d eligible · %3$d excluded (see Nights)</item>
+        <item quantity="other">%1$d nights recorded · %2$d eligible · %3$d excluded (see Nights)</item>
+    </plurals>
 
     <!-- =====================================================================================
          Trend
@@ -540,7 +571,10 @@
       %1$d: the value. %2$d and %3$d: the bounds. %4$d: the number of nights. The percent sign is
       doubled because the string goes through `String.format`.
     -->
-    <string name="trend_count_second_rank">Hourly count: %1$d/h · 95%% CI %2$d–%3$d · %4$d nights</string>
+    <plurals name="trend_count_second_rank">
+        <item quantity="one">Hourly count: %1$d/h · 95%% CI %2$d–%3$d · %4$d night</item>
+        <item quantity="other">Hourly count: %1$d/h · 95%% CI %2$d–%3$d · %4$d nights</item>
+    </plurals>
     <!--
       The same line below six nights, where the interval is not a 95% one and must not say so —
       the rule of `trend_interval_uncalibrated`, applied to the second-rank figure.
@@ -551,7 +585,10 @@
       "95% CI 11–27" on the hourly count — the figure the physician reads — while the ceiling of
       any bootstrap interval on four nights is 87.5% (`Aggregate.maxBootstrapCoverage`).
     -->
-    <string name="trend_count_second_rank_uncalibrated">Hourly count: %1$d/h · interval %2$d–%3$d · %4$d nights · not a calibrated 95%% interval</string>
+    <plurals name="trend_count_second_rank_uncalibrated">
+        <item quantity="one">Hourly count: %1$d/h · interval %2$d–%3$d · %4$d night · not a calibrated 95%% interval</item>
+        <item quantity="other">Hourly count: %1$d/h · interval %2$d–%3$d · %4$d nights · not a calibrated 95%% interval</item>
+    </plurals>
     <string name="trend_count_note">The hourly count appears here and in the report for the physician, because that is what a sleep specialist reads. It is not the quantity Pendulum follows from one night to the next: it varies twelve times as much.</string>
 
     <!--
@@ -575,9 +612,10 @@
       The value of the missed rate line: median, interval, n — P2 on one line, like every other
       aggregate. It used to be the bare median, with no `n` and no interval, computed on as little
       as one night; "interval" and not "95% CI", because below six nights it is not one.
-      %1$d: the median, in percent. %2$d–%3$d: the interval. %4$d: the n. %5$s: its noun.
+      %1$d: the median, in percent. %2$d–%3$d: the interval. %4$s: the n with its noun, a
+      `trend_nights_noun_` plural resolved with that n.
     -->
-    <string name="trend_missed_rate_value">%1$d%% · interval %2$d–%3$d%% · %4$d %5$s</string>
+    <string name="trend_missed_rate_value">%1$d%% · interval %2$d–%3$d%% · %4$s</string>
     <!--
       The note on the missed rate. It says where the figure comes from — a mixture model on the
       harmonics, so an estimate and not a count — and what a jump from one night to the next
@@ -607,7 +645,10 @@
 
     <string name="compare_unavailable_title">Comparison unavailable</string>
     <!-- %1$s: the name of the period. %2$d: its eligible nights. -->
-    <string name="compare_unavailable_body">%1$s: %2$d eligible nights. At least 5 are needed in each period.\nWith fewer nights, the measured difference would be dominated by the ordinary variability from one night to the next, and not by a real effect.</string>
+    <plurals name="compare_unavailable_body">
+        <item quantity="one">%1$s: %2$d eligible night. At least 5 are needed in each period.\nWith fewer nights, the measured difference would be dominated by the ordinary variability from one night to the next, and not by a real effect.</item>
+        <item quantity="other">%1$s: %2$d eligible nights. At least 5 are needed in each period.\nWith fewer nights, the measured difference would be dominated by the ordinary variability from one night to the next, and not by a real effect.</item>
+    </plurals>
 
     <!--
       What the screen says as long as there is no date picker, which is the only state it has ever
@@ -630,7 +671,10 @@
     <string name="compare_no_periods">There is no way to choose the two periods yet. The comparison itself is written and tested; what it is waiting for is the screen that sets the before and the after. Until that exists, Pendulum would have to invent the two periods, and an invented period reads on screen exactly like a measured one.</string>
 
     <!-- %1$d: order of magnitude of the nights that would be needed per period. -->
-    <string name="compare_nights_needed">To settle it, about %1$d nights per period would be needed.</string>
+    <plurals name="compare_nights_needed">
+        <item quantity="one">To settle it, about %1$d night per period would be needed.</item>
+        <item quantity="other">To settle it, about %1$d nights per period would be needed.</item>
+    </plurals>
     <string name="compare_out_of_reach">With variability this large, an effect of this size is not measurable by this method.</string>
 
     <!-- Even when the difference is distinguishable, the application claims no cause. -->
@@ -646,7 +690,10 @@
       both. %1$s the formatted median, %2$s its unit, %3$s and %4$s the bounds, %5$d the nights.
       `%%`: the percent sign of "95% CI" is literal.
     -->
-    <string name="compare_estimate_line">%1$s %2$s  (95%% CI %3$s – %4$s)  %5$d nights</string>
+    <plurals name="compare_estimate_line">
+        <item quantity="one">%1$s %2$s  (95%% CI %3$s – %4$s)  %5$d night</item>
+        <item quantity="other">%1$s %2$s  (95%% CI %3$s – %4$s)  %5$d nights</item>
+    </plurals>
 
     <!-- =====================================================================================
          Night list and night detail
@@ -769,8 +816,13 @@
     <string name="quiz_answer_no">A negative answer makes restless legs syndrome less likely, but it does not rule it out: the diagnosis is clinical, and it rests on five criteria that only a physician can check.</string>
     <string name="quiz_header">This questionnaire is about what you feel while awake. It is independent of the measurement made by the watch: the two go together, neither replaces the other.</string>
 
-    <string name="quiz_outcome_consistent">Answers consistent with restless legs syndrome</string>
-    <string name="quiz_outcome_not_consistent">Answers not consistent with restless legs syndrome</string>
+    <!--
+      The outcome reports the answer, not a verdict on the syndrome (revue publication, P-M1). A
+      single question cannot make answers "consistent" or "not consistent" with a disease, and "not
+      consistent" was the reassuring sentence `quiz_answer_no` above exists to avoid.
+    -->
+    <string name="quiz_outcome_consistent">You answered yes to the screening question</string>
+    <string name="quiz_outcome_not_consistent">You answered no to the screening question</string>
     <string name="quiz_outcome_incomplete">Questionnaire incomplete</string>
     <string name="quiz_outcome_body">This questionnaire is a screening tool. It makes no diagnosis: the five diagnostic criteria must be checked by a physician, in particular to rule out the conditions that mimic RLS (cramps, neuropathy, positional discomfort, drug-induced akathisia).</string>
     <string name="quiz_outcome_export">Your answers are included in the exportable report.</string>
@@ -825,6 +877,7 @@
     <string name="settings_theme">Theme</string>
 
     <string name="settings_about">About</string>
+    <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_app_version">Application version</string>
     <string name="settings_algo_version">Algorithm version</string>
     <string name="settings_read_notice_again">Read the notice again</string>
@@ -850,7 +903,10 @@
       %1$d: the eligible nights — the same count as `trend_interval_and_n`, without its interval.
     -->
     <string name="export_period">Period: %1$s</string>
-    <string name="export_eligible_nights">%1$d eligible nights</string>
+    <plurals name="export_eligible_nights">
+        <item quantity="one">%1$d eligible night</item>
+        <item quantity="other">%1$d eligible nights</item>
+    </plurals>
 
     <!--
       The format actually written, announced as it is.
@@ -894,7 +950,10 @@
     -->
     <string name="export_failed">Nothing was written. The chosen location refused the file. Try again and pick another folder, on this phone rather than in a cloud folder.</string>
     <!-- %1$d: the minimum number of eligible nights. -->
-    <string name="export_unavailable">Export unavailable — %1$d nights minimum</string>
+    <plurals name="export_unavailable">
+        <item quantity="one">Export unavailable — %1$d night minimum</item>
+        <item quantity="other">Export unavailable — %1$d nights minimum</item>
+    </plurals>
 
     <!-- =====================================================================================
          P1 gate — the hardware feasibility report
@@ -935,7 +994,10 @@
     <!-- %1$s: first night of the run. %2$s: last. -->
     <string name="p1_run_range">%1$s → %2$s</string>
     <!-- %1$d compliant out of %2$d examined. -->
-    <string name="p1_counts">%1$d of %2$d nights inside P1</string>
+    <plurals name="p1_counts">
+        <item quantity="one">%1$d of %2$d night inside P1</item>
+        <item quantity="other">%1$d of %2$d nights inside P1</item>
+    </plurals>
 
     <string name="p1_gate_passed">Gate passed.</string>
     <string name="p1_gate_not_passed">Gate not passed.</string>
@@ -1048,7 +1110,10 @@
 
     <string name="home_history_empty">No night recorded yet</string>
     <!-- %1$d nights recorded, %2$d eligible. -->
-    <string name="home_history_count">%1$d nights · %2$d eligible</string>
+    <plurals name="home_history_count">
+        <item quantity="one">%1$d night · %2$d eligible</item>
+        <item quantity="other">%1$d nights · %2$d eligible</item>
+    </plurals>
 
     <!--
       The reveal button. `androidTest/GuardRailsTest.kt` looks for it on screen: it is the
@@ -1111,8 +1176,24 @@
 
     <!-- === waking ======================================================================= -->
 
-    <!-- **No caller**: `notify/Notifications.kt` composes its own label. -->
-    <string name="waking_notification">Pendulum — Night of %1$s analysed. %2$d nights available.</string>
+    <!--
+      The morning notification, `Notifications.nightReceived`, posted once per night when the
+      watch's closure item reaches the phone (`MorningNotice.decide`).
+
+      It said "Night of %1$s analysed. %2$d nights available." and had no caller. It is posted at
+      the closure, **before** the analysis has run, so "analysed" would have been false; and it
+      carries no figure of any kind, result or count — guard rail 2, see `Notifications`. %1$s: the
+      date of the evening the night attaches to, in the device's medium date format.
+
+      The `_crash` variant is for a night the watch closed when it came back up (it restarted, or the
+      recorder was killed), not through a stop condition: "finished recording" would describe a
+      night that stopped at 2 am as if it had run its course.
+    -->
+    <string name="waking_notification_title">Pendulum — recording ended</string>
+    <string name="waking_notification">The watch has finished recording the night of %1$s. Tap to see what was received.</string>
+    <string name="waking_notification_crash">The recording of the night of %1$s ended without a normal stop: the watch restarted or the recorder was closed. Tap to see what was received.</string>
+    <string name="waking_channel_name">End of the night</string>
+    <string name="waking_channel_description">One per night, when a night ends and the watch has finished recording. It carries no result.</string>
 
     <!--
       The three analysis steps. They are carried by the `enum AnalysisStep`, which associates each
@@ -1153,14 +1234,20 @@
       would announce "2 nights out of 3" to someone who has nine, which sends them looking for a
       measurement fault where there is none.
     -->
-    <string name="trend_nights_counter">%1$d nights out of %2$d</string>
+    <plurals name="trend_nights_counter">
+        <item quantity="one">%1$d night out of %2$d</item>
+        <item quantity="other">%1$d nights out of %2$d</item>
+    </plurals>
     <string name="trend_refusal_title">Pendulum computes no result before three nights.</string>
     <string name="trend_refusal_body">The number of movements varies considerably from one night to the next, including in people whose disorder is confirmed: in one study, the hourly count of the same person varied by 43 percent on average between nights. A result shown now would mislead you, one way or the other.</string>
     <string name="trend_refusal_action">Record one more night.</string>
     <string name="trend_refusal_list">Nights recorded</string>
 
     <!-- `2 nights with an identified rhythm out of 3`. Never the plain count of nights. -->
-    <string name="trend_rhythm_counter">%1$d nights with an identified rhythm out of %2$d</string>
+    <plurals name="trend_rhythm_counter">
+        <item quantity="one">%1$d night with an identified rhythm out of %2$d</item>
+        <item quantity="other">%1$d nights with an identified rhythm out of %2$d</item>
+    </plurals>
     <string name="trend_rhythm_refusal_title">Pendulum has no rhythm to report yet.</string>
     <!--
       The text that presents the refusal for what it is: a property of the product, not a fault.
@@ -1189,7 +1276,8 @@
     <!--
       Canonical line: the value, its interval and its n, in the same sentence (P2).
 
-      %4$s is **the noun the n is counted in**, and it is a substitution rather than the two words
+      %3$s is **the n with the noun it is counted in** — one of the `trend_nights_noun_` plurals,
+      resolved with that n so that "1 eligible night" agrees — and it is a substitution rather than the two words
       "eligible nights" written into the sentence. The line is drawn by one shared component for
       both quantities, and the two quantities do not count the same nights: the hourly count
       aggregates every eligible night, the rhythm aggregates only the nights whose fit was accepted
@@ -1205,28 +1293,42 @@
       standing one card further down. `trend_rhythm_counter` carries the same rule in its comment:
       never the plain count of nights.
     -->
-    <string name="trend_interval_and_n">95%% CI: %1$s – %2$s   ·   %3$d %4$s</string>
+    <string name="trend_interval_and_n">95%% CI: %1$s – %2$s   ·   %3$s</string>
     <!--
       The same line when the interval **is not a 95% one**, and we refuse to label it as such.
       `ui/ThresholdsTest.kt` checks that the canonical form "95% CI" appears only above six nights.
     -->
-    <string name="trend_interval_uncalibrated">Interval %1$s – %2$s   ·   %3$d %4$s   ·   not a calibrated 95%% interval</string>
+    <string name="trend_interval_uncalibrated">Interval %1$s – %2$s   ·   %3$s   ·   not a calibrated 95%% interval</string>
 
     <!--
       The two nouns the `n` of an aggregate can be counted in, one per `Aggregate.Quantity`.
 
       They are separate entries and not a boolean interpolated in the code: a language may need to
-      agree the noun with the number that precedes it, and a Kotlin `if` freezes that.
+      agree the noun with the number that precedes it, and a Kotlin `if` freezes that. They are
+      `<plurals>` carrying the number (`%1$d`) since 2026-12-18, so that the agreement is the
+      resource's and not the caller's.
     -->
-    <string name="trend_nights_noun_eligible">eligible nights</string>
-    <string name="trend_nights_noun_fitted_rhythm">nights with an identified rhythm</string>
+    <plurals name="trend_nights_noun_eligible">
+        <item quantity="one">%1$d eligible night</item>
+        <item quantity="other">%1$d eligible nights</item>
+    </plurals>
+    <plurals name="trend_nights_noun_fitted_rhythm">
+        <item quantity="one">%1$d night with an identified rhythm</item>
+        <item quantity="other">%1$d nights with an identified rhythm</item>
+    </plurals>
     <!--
       The nouns of the two quality medians. The miss rate exists only on an accepted fit, so its
       `n` is neither the eligible nights nor the identified rhythms of a bootstrap on another
       column; the periodicity index counts the nights `:algo` validated it on.
     -->
-    <string name="trend_nights_noun_measured_rate">nights with a measured miss rate</string>
-    <string name="trend_nights_noun_valid_periodicity">nights with a valid periodicity index</string>
+    <plurals name="trend_nights_noun_measured_rate">
+        <item quantity="one">%1$d night with a measured miss rate</item>
+        <item quantity="other">%1$d nights with a measured miss rate</item>
+    </plurals>
+    <plurals name="trend_nights_noun_valid_periodicity">
+        <item quantity="one">%1$d night with a valid periodicity index</item>
+        <item quantity="other">%1$d nights with a valid periodicity index</item>
+    </plurals>
     <string name="trend_interval_uncalibrated_note" formatted="false">Below six nights this interval is not a 95% interval, and Pendulum does not label it as one. Simulated on 10,000 draws, it holds the true value 75% of the time on three nights and 88% on four, where the label promises 95%.\n\nThe cause is arithmetic rather than a fault. The interval is built by resampling the nights you recorded, so it can never reach past your lowest and your highest night; with three nights, those two bounds fall on either side of the true value only three times in four. No variant of the method escapes that, so Pendulum names the interval for what it is instead of widening it by an invented amount.</string>
 
     <!--
@@ -1237,7 +1339,10 @@
     <string name="trend_periodicity_low">low periodicity</string>
 
     <!-- The five position sentences, returned by `Aggregate.Position.text()`. %1$d: the nights. -->
-    <string name="trend_position_provisional">Provisional result over %1$d nights. No category is offered before five nights.</string>
+    <plurals name="trend_position_provisional">
+        <item quantity="one">Provisional result over %1$d night. No category is offered before five nights.</item>
+        <item quantity="other">Provisional result over %1$d nights. No category is offered before five nights.</item>
+    </plurals>
 
     <!--
       **The most dangerous sentence in the product, and why it carries two warnings.**
@@ -1279,7 +1384,10 @@
 
       %1$d nights obtained out of %2$d asked for.
     -->
-    <string name="trend_provisional_banner">Provisional result — %1$d of %2$d nights. The interval below will stay wide until you have more of them.</string>
+    <plurals name="trend_provisional_banner">
+        <item quantity="one">Provisional result — %1$d of %2$d night. The interval below will stay wide until you have more of them.</item>
+        <item quantity="other">Provisional result — %1$d of %2$d nights. The interval below will stay wide until you have more of them.</item>
+    </plurals>
 
     <!--
       The three reasons for the number of nights asked for. `ui/ThresholdsTest.kt` checks that the
@@ -1392,7 +1500,10 @@
       the same order of reading, and the count comes first because it is the smaller, plainer
       number. Nothing multiplies any more.
     -->
-    <string name="nights_flag_gap">%2$d gaps · %1$d s total</string>
+    <plurals name="nights_flag_gap">
+        <item quantity="one">%2$d gap · %1$d s total</item>
+        <item quantity="other">%2$d gaps · %1$d s total</item>
+    </plurals>
     <string name="nights_flag_battery">battery %1$d%%</string>
     <!--
       The missed rate comes from the harmonic deconvolution, which measures it instead of assuming
@@ -1513,7 +1624,16 @@
     <string name="night_why_none">none</string>
 
     <!-- `1,204 samples over 7 minutes`. %1$s samples, %2$d minutes. -->
-    <string name="night_why_clipping_value">%1$s samples over %2$d minutes</string>
+    <string name="night_why_clipping_value">%1$s over %2$s</string>
+    <!-- The two counted members of `night_why_clipping_value`, each agreeing with its own number. -->
+    <plurals name="night_why_clipping_samples">
+        <item quantity="one">%1$s sample</item>
+        <item quantity="other">%1$s samples</item>
+    </plurals>
+    <plurals name="night_why_clipping_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
     <string name="night_why_clipping_note">Samples that reached the physical range of the sensor — 4 g or 8 g depending on the watch, not the 16 g the file format can hold. Above that rail the envelope is artificially flat at the top: it looks like a plateau, and it understates the amplitude. Amplitude is what the detection threshold reads, so a movement kept or dropped over these minutes was decided on the clipping, not on the signal.</string>
 
     <!-- `±1.4 ms typical · worst gap 41 ms`. %1$s the dispersion, %2$s the maximum. -->
@@ -1530,7 +1650,10 @@
 
     <string name="quiz_not_filled">not filled in</string>
     <!-- **No caller**: the six-month reminder is not wired. %1$d months. -->
-    <string name="quiz_filled_months_ago">filled in %1$d months ago — due again</string>
+    <plurals name="quiz_filled_months_ago">
+        <item quantity="one">filled in %1$d month ago — due again</item>
+        <item quantity="other">filled in %1$d months ago — due again</item>
+    </plurals>
 
     <!-- === settings ===================================================================== -->
 
@@ -1563,9 +1686,9 @@
 
       It states the three conditions `StopConditions.evaluate` puts first and that the user can
       recognise from their bed — putting the watch on its charger, getting up, or a night that
-      runs long — and the fixed cut-off time, 10:00 local time once the recording has run for more
-      than an hour (`RecordingService.stopAtLocalMinutes`, which nothing lets the user change). The
-      cut-off used to be left out as a guard rail; it is not one for someone who sleeps until 11:00
+      runs long — and the cut-off time, local time once the recording has run for more than an hour
+      (`StopTime`: 10:00 by default, set below between 05:00 and 12:00). %1$s is that time, `HH:MM`.
+      The cut-off used to be left out as a guard rail; it is not one for someone who sleeps until 11:00
       or after a night shift, whose night it cuts every time. The other two (battery below 5%, disk
       full) are guard rails: listing them here would make a sentence nobody reads, and each already
       says itself when it stops the night, through `stopReasonText` on the watch.
@@ -1573,7 +1696,18 @@
       "on the charger" and not "when charging": the watch asks for sixty seconds of sustained
       charge, because a magnetic charger produces brief false contacts.
     -->
-    <string name="settings_auto_stop_value">on the charger, on waking, after 10 h, or at 10:00 in the morning</string>
+    <string name="settings_auto_stop_value">on the charger, on waking, after 10 h, or at %1$s in the morning</string>
+
+    <!--
+      The stop time, adjustable since December 2026. The note says the two things a
+      user would otherwise find out the hard way: it is the next night the watch starts once it
+      has the new time that changes, not the one being recorded (a watch out of range keeps the
+      last time it received), and the ten-hour limit still applies.
+    -->
+    <string name="settings_stop_time">Stop time</string>
+    <string name="settings_stop_time_note">10:00 by default, between 05:00 and 12:00. Applies from the next night the watch starts after receiving it; a recording still stops after 10 hours.</string>
+    <string name="settings_stop_time_earlier">Stop 15 minutes earlier</string>
+    <string name="settings_stop_time_later">Stop 15 minutes later</string>
     <!-- **No caller**: manual synchronisation has no button in the settings. -->
     <string name="settings_sync_now">Synchronise now</string>
 
@@ -1619,7 +1753,10 @@
 
       %1$s the level, %2$d hours, %3$s per hour, %4$d points.
     -->
-    <string name="p1_battery_extrapolated">%1$s at %2$d h, extrapolated  ·  %3$s per hour over %4$d points</string>
+    <plurals name="p1_battery_extrapolated">
+        <item quantity="one">%1$s at %2$d h, extrapolated  ·  %3$s per hour over %4$d point</item>
+        <item quantity="other">%1$s at %2$d h, extrapolated  ·  %3$s per hour over %4$d points</item>
+    </plurals>
     <!-- %1$d nominal Hz, %2$s of tolerance. -->
     <string name="p1_frequency_threshold">%1$d Hz ± %2$s</string>
 
@@ -1852,10 +1989,26 @@
 
       %1$d points, %2$s of median jitter, %3$d clipped samples, %4$d freezes, %5$s for the battery.
     -->
-    <string name="chart_metrology_description">Device state, %1$d points, one per minute. Median timing dispersion %2$s. %3$d samples at the sensor range limit. %4$d write freezes longer than one sampling period. Battery: %5$s. These lanes describe the recorder, not the sleeper: none of them caused the movements shown above.</string>
+    <string name="chart_metrology_description">Device state, %1$s, one per minute. Median timing dispersion %2$s. %3$s at the sensor range limit. %4$s longer than one sampling period. Battery: %5$s. These lanes describe the recorder, not the sleeper: none of them caused the movements shown above.</string>
+    <!-- The three counted members of `chart_metrology_description`, each agreeing with its number. -->
+    <plurals name="chart_metrology_points">
+        <item quantity="one">%1$d point</item>
+        <item quantity="other">%1$d points</item>
+    </plurals>
+    <plurals name="chart_metrology_samples">
+        <item quantity="one">%1$d sample</item>
+        <item quantity="other">%1$d samples</item>
+    </plurals>
+    <plurals name="chart_metrology_freezes">
+        <item quantity="one">%1$d write freeze</item>
+        <item quantity="other">%1$d write freezes</item>
+    </plurals>
 
     <!-- %1$s the date, %2$d movements, between %3$s and %4$s. -->
-    <string name="chart_night_description">Chart of the night of %1$s, %2$d movements detected between %3$s and %4$s. Values button for the table.</string>
+    <plurals name="chart_night_description">
+        <item quantity="one">Chart of the night of %1$s, %2$d movement detected between %3$s and %4$s. Values button for the table.</item>
+        <item quantity="other">Chart of the night of %1$s, %2$d movements detected between %3$s and %4$s. Values button for the table.</item>
+    </plurals>
 
     <!--
       The summary read by TalkBack, and not a block label.
@@ -1871,7 +2024,10 @@
 
       %1$d points, from %2$s to %3$s, median %4$s, from %5$s to %6$s, unit %7$s.
     -->
-    <string name="chart_trend_description">Trend, %1$d points, from %2$s to %3$s, median %4$s %7$s, values from %5$s to %6$s %7$s, points not joined. Values button for the table.</string>
+    <plurals name="chart_trend_description">
+        <item quantity="one">Trend, %1$d point, from %2$s to %3$s, median %4$s %7$s, values from %5$s to %6$s %7$s, points not joined. Values button for the table.</item>
+        <item quantity="other">Trend, %1$d points, from %2$s to %3$s, median %4$s %7$s, values from %5$s to %6$s %7$s, points not joined. Values button for the table.</item>
+    </plurals>
     <!-- The same chart when no point can be plotted. An empty summary would be a lie. -->
     <string name="chart_trend_description_empty">Trend, no point to plot.</string>
 

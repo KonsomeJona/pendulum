@@ -1,6 +1,7 @@
 package com.pendulum.phone.ui.text
 
 import android.content.res.Resources
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -62,6 +63,21 @@ sealed interface UiText {
      */
     @Immutable
     data class Raw(val value: String) : UiText
+
+    /**
+     * A `<plurals>` resource, its quantity, and its arguments.
+     *
+     * The quantity is **separate from the arguments** because it chooses the form and is not
+     * necessarily one of them: "%1$d of %2$d nights" agrees with its second figure. It was "1
+     * nights · 0 eligible" on the first morning — every counter was a `<string>` that only knew the
+     * plural.
+     */
+    @Immutable
+    data class Plural(
+        @PluralsRes val id: Int,
+        val quantity: Int,
+        val args: List<Any> = emptyList(),
+    ) : UiText
 }
 
 /** Readable factory: `text(key, n, m)` rather than `UiText.Res(key, listOf(n, m))`. */
@@ -69,6 +85,10 @@ fun text(@StringRes id: Int, vararg args: Any): UiText.Res = UiText.Res(id, args
 
 /** Factory for what the measurement or the device produced. See [UiText.Raw]. */
 fun text(value: String): UiText.Raw = UiText.Raw(value)
+
+/** Factory for a counted text: `plural(key, n, n, m)`. See [UiText.Plural]. */
+fun plural(@PluralsRes id: Int, quantity: Int, vararg args: Any): UiText.Plural =
+    UiText.Plural(id, quantity, args.toList())
 
 /**
  * Resolution, outside composition.
@@ -88,6 +108,10 @@ fun UiText.resolve(res: Resources): String = when (this) {
             val resolved = args.map { if (it is UiText) it.resolve(res) else it }
             res.getString(id, *resolved.toTypedArray())
         }
+    is UiText.Plural -> {
+        val resolved = args.map { if (it is UiText) it.resolve(res) else it }
+        res.getQuantityString(id, quantity, *resolved.toTypedArray())
+    }
 }
 
 /** Resolution in composition: the locale is the device's as it stands at display time. */

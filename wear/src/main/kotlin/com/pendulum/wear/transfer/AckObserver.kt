@@ -9,9 +9,12 @@ import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 import com.pendulum.format.wire.Ack
 import com.pendulum.format.wire.Erasure
+import com.pendulum.format.wire.WatchSettings
 import com.pendulum.format.wire.WirePaths
+import com.pendulum.wear.record.Preflight
 import com.pendulum.wear.record.RecordingService
 import com.pendulum.wear.record.SessionStore
+import com.pendulum.wear.record.StopTimeSetting
 
 /**
  * Reception of the acknowledgements from the phone. Started by GMS on delivery, even if the
@@ -33,6 +36,12 @@ class AckObserver : WearableListenerService() {
             try {
                 when {
                     path == WirePaths.ERASE -> onErase(Erasure.decode(data))
+                    // Kept as it arrives, so that a night does not have to read it at its start
+                    // (revue lot refonte, constats 1 and 10). See `StopTimeSetting`.
+                    path == WirePaths.SETTINGS -> StopTimeSetting.received(
+                        WatchSettings.decode(data).stopAtLocalMinutes,
+                        StopTimeSetting.of(getSharedPreferences(Preflight.PREFS, MODE_PRIVATE)),
+                    )
                     path.startsWith(WirePaths.ACK_PREFIX) -> {
                         val ack = Ack.decode(data)
                         val dir = SessionStore(this).sessionDir(ack.sessionHex)

@@ -717,6 +717,14 @@ object ChunkReader {
         )
     }
 
+    /**
+     * The file header alone, checked as [forEachBlock] checks it (magic, version, CRC), without
+     * reading a single block: for a caller that only needs to know when a chunk opened.
+     *
+     * @throws IOException if the header is invalid, as [forEachBlock] does.
+     */
+    fun header(input: InputStream): ChunkHeader = readHeader(ByteScanner(input, MAX_HEADER_SIZE))
+
     /** Materialised reading. See [forEachBlock] for the API to use over a whole night. */
     fun read(input: InputStream): ChunkFile {
         val blocks = ArrayList<DecodedBlock>()

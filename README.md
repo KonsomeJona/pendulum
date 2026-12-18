@@ -1,4 +1,4 @@
-# Pendulum — restless legs, measured at the ankle
+# Pendulum — leg movements
 
 **[Project site](https://konsomejona.github.io/pendulum/)** ·
 **[Download a release](https://github.com/KonsomeJona/pendulum/releases/latest)** ·
@@ -22,8 +22,9 @@ night, and it cannot tell you what that means. That distinction is the whole des
 > accelerometer readings are real. The published rules for the duration of a movement and for what
 > makes a series are applied to them, but the detection thresholds are this project's own choice,
 > because the published ones are defined on muscle activity (EMG), not on acceleration. On synthetic
-> nights where the truth is known, only about 6 % of the true index survives the chain, and the
-> a rhythm is returned on only 2 nights out of 20
+> nights where the truth is known, the index the application computes keeps about half of the true
+> index on a typical night (47 %, from 19 % to 71 % across nights) and 14 % when the leg movements
+> are strong, and a rhythm is returned on 9 nights out of 20
 > ([`docs/07-validation.md`](docs/07-validation.md#4-current-status-stated-plainly)). A high figure
 > over several nights is a reason to show these nights to a sleep physician. **A low figure is not a reason not to
 > worry**: it is what this chain produces even when the movements are numerous.
@@ -43,7 +44,7 @@ night, and it cannot tell you what that means. That distinction is the whole des
 [project site](https://konsomejona.github.io/pendulum/) is the only page written for a reader who is
 not an engineer. If you are a physician, [`docs/02-science.md`](docs/02-science.md) states what is
 claimed and what is inferred, and [`docs/07-validation.md`](docs/07-validation.md) states what has
-and has not been tested. If you want to read or change the code, start at
+been measured, and how. If you want to read or change the code, start at
 [`docs/01-overview.md`](docs/01-overview.md), then [`docs/04-architecture.md`](docs/04-architecture.md).
 
 ## How a night goes
@@ -56,8 +57,8 @@ and has not been tested. If you want to read or change the code, start at
    leg, same strap, every night. The orientation of the case does not matter.
 4. **Overnight** the watch samples its accelerometer and pushes what it has recorded to the phone
    every fifteen minutes, so an interruption costs about twenty minutes rather than the whole night.
-5. **In the morning** you put the watch on its charger. (If you have not by 10:00, the watch stops
-   on its own — see [the three ways to lose a night](#the-watch-and-the-three-ways-to-lose-a-night).)
+5. **In the morning** you put the watch on its charger. (If you have not by the stop time, 10:00
+   unless you changed it, the watch stops on its own — see [the three ways to lose a night](#the-watch-and-the-three-ways-to-lose-a-night).)
    The phone collects the rest, asks Health Connect for last night's sleep period, and scores the
    night. If the sleep period has not arrived yet — it often arrives hours later — the result is
    marked provisional and recomputed on its own.
@@ -83,10 +84,15 @@ For the second device, [`docs/05-devices.md`](docs/05-devices.md) compares eleve
 them; the two that cost nothing if you already own the hardware are a Galaxy Watch with Samsung
 Health, and Sleep as Android. The phone application needs Android 11 or later.
 
-**Nothing you record leaves your phone over the network.** Neither application declares the
-`INTERNET` permission, so neither can open a connection at all — it is a property of the manifest
-rather than a promise. Data leaves only as a file you ask for, saved where you choose: a report
-meant for a physician, or a raw bundle of one night.
+**The applications send nothing to the developer or to anyone else.** Neither declares the
+`INTERNET` permission, so neither can open a connection of its own — it is a property of the manifest
+rather than a promise. What you record stays on your watch and your phone. Between the two it
+travels through Google Play services' Data Layer: over Bluetooth, which Google Play services
+encrypts, or, when Bluetooth is unavailable, through Google's servers, end-to-end encrypted.
+Beyond that pair, data leaves only as a file you ask for, saved where you choose: a report meant for
+a physician, or a raw bundle of one night. The full statement is the
+[privacy policy](https://konsomejona.github.io/pendulum/privacy.html) (source:
+[`docs-site/privacy.html`](docs-site/privacy.html)).
 
 ## What you see
 
@@ -122,7 +128,7 @@ nights are not.
 | <img src="docs/images/screens/walk-03-pairing.png" width="290" alt="Step 3 of 6, Watch pairing: a card saying no watch is paired with this phone, a link to open the watch companion app, a disabled Continue button, and a link reading continue without a watch for now"> | <img src="docs/images/screens/walk-04-where-to-wear.png" width="290" alt="Step 4 of 6, Where to wear the watch: a drawing of a lower leg seen from the front with the watch on the shin above the ankle bone, three rules underneath, and a field for the strap setting"> |
 | **3 — The watch.** The check happens before the first night rather than after it. Here nothing is paired, so `Continue` is disabled and the only way past is an explicit choice to go on without a watch. | **4 — Where to wear it.** On the front of the shin, just above the ankle bone; never on the bone itself. The case orientation is free. The strap hole is recorded here, because a looser strap changes the amplitude. |
 | <img src="docs/images/screens/walk-05-sleep-source.png" width="290" alt="Step 5 of 6, Where do your sleep stages come from: a card explaining why a second device is needed, a card saying background reading is unavailable on this phone, a disabled Continue button with the reason allow Health Connect first, and a link reading continue without a hypnogram"> | <img src="docs/images/screens/walk-06-notifications.png" width="290" alt="Step 6 of 6, Notifications and measurement conditions: one switch to allow notifications, a line saying one notification per night on waking and no others, and the Finish button"> |
-| **5 — Where sleep comes from.** The second device is not optional, and the step says why: one sensor cannot honestly measure both the movements and the sleep they happen in. This phone had no source at all, which is the state described under [when nothing appears](#when-nothing-appears). | **6 — Notifications.** The permission buys one notification, in the evening, when the watch asks for the evening form and cannot open it on the phone by itself. Nothing is posted in the morning: open the application to see the night. This screenshot predates that correction and still shows the old line promising a notification on waking, which was never implemented. |
+| **5 — Where sleep comes from.** The second device is not optional, and the step says why: one sensor cannot honestly measure both the movements and the sleep they happen in. This phone had no source at all, which is the state described under [when nothing appears](#when-nothing-appears). | **6 — Notifications.** The permission buys two notifications, neither carrying a result: in the evening, when the watch asks for the evening form and cannot open it on the phone by itself; and when a night ends, once per night, when the watch has finished recording — tapping it opens that night. This screenshot predates the current wording of the step. |
 
 ### The evening, and the seal
 
@@ -143,9 +149,12 @@ One static screen, no animation, and no result of any kind. Three things routine
 - **The charger stops the recording.** Charging sustained for a minute is read as the end of the
   night, alongside waking and a ten-hour limit. Starting a recording with the watch still on its
   charger therefore ends it about a minute later.
-- **The recording stops at 10:00 in the morning**, local time, once it has run for more than an
-  hour. The time is fixed in this version and cannot be changed from the settings, so a night that
-  starts late or goes on past 10:00 — after a night shift, for instance — is cut there.
+- **The recording stops at 10:00 in the morning by default**, local time, once it has run for more
+  than an hour. The time can be set between 05:00 and 12:00, by quarters of an hour, in the phone's
+  Settings ("Stop time"); it applies from the next night the watch starts after receiving it (out of
+  range, the watch keeps the last time it received). Whatever the time, a recording stops after
+  ten hours, so a night that starts late — after a night shift, for instance — can still be cut
+  short.
 
 ### The morning
 
@@ -258,17 +267,18 @@ a unit test asserts that on the resource file itself. The reasoning behind each 
 
 ## Where the project stands
 
-**Pre-alpha.** All five modules build. Counted as `@Test` annotations in the sources on
-17 December 2026 (not from a test run): the two pure-JVM modules carry 238 unit tests, three of them
-disabled on purpose because they are long measurements run by hand; the two applications carry 405
-more that run in every variant, plus 16 that run only in the debug build and 6 only in the release
-build; the bench module `sleepwriter` carries 8; and twenty-six need a real device or an emulator. The signal
+**Pre-alpha.** All five modules build. The two pure-JVM modules carry the unit tests of the signal
+chain, a few of them disabled on purpose because they are long measurements run by hand; the two
+applications carry their own, some of which run only in the debug or only in the release build; the
+bench module `sleepwriter` has its own; and the instrumented tests need a real device or an
+emulator. No count is written here: CI reports it on every run. The signal
 chain is exercised against synthetic nights with injected ground truth, by a harness that reports
 where it fails and not only where it passes ([`docs/07-validation.md`](docs/07-validation.md)).
 
 The roadmap declares a hardware feasibility gate blocking — three consecutive nights at 99 % sample
-coverage with battery to spare — and the rest of the project was built before passing it. That gate
-is now instrumented, displayed in the settings and exportable, so its verdict is calculable.
+coverage with battery to spare — and the rest of the project was built without waiting for its
+verdict. That gate is instrumented: the application computes it from the nights it records, displays
+it in Settings › Measurement and exports it, so the verdict is read there rather than asserted here.
 [`docs/01-overview.md`](docs/01-overview.md) §5 records the departure from the plan and what it costs.
 
 Nothing has been validated against polysomnography, and there is no plan that would make that
@@ -276,13 +286,18 @@ possible for an individual.
 
 ## Installing
 
-Take **both** applications from the same release: they share an application identifier and a
-signature, and the Wearable Data Layer only exchanges data between applications that share both.
-Mixing a release build with a local one produces two applications that never see each other, and the
-failure mode is silence.
+**From Google Play, recommended:** install [Pendulum](https://play.google.com/store/apps/details?id=me.takohi.pendulum)
+on the phone, then install it from the Play Store on the watch; the phone's setup has a button that
+opens that page on the watch.
 
-Pendulum is not on the Play Store. The phone file can be opened on the phone itself; the watch file
-has to be sent from a computer, over Wi-Fi, with `adb`. **The step-by-step guide for someone who is not
+Take **both** applications from the same source — both from Google Play, or both from the same
+release: they share an application identifier (`me.takohi.pendulum`) and must share a signature, and
+the Wearable Data Layer only exchanges data between applications that share both. Google Play may sign
+with its own key, so mixing a Play build with a release build, or a release build with a local one,
+produces two applications that never see each other, and the failure mode is silence.
+
+**From a GitHub release**, for those who prefer the APK files: the phone file can be opened on the
+phone itself; the watch file has to be sent from a computer, over Wi-Fi, with `adb`. **The step-by-step guide for someone who is not
 a developer is on the [project site](https://konsomejona.github.io/pendulum/#install)**, including
 where to put the watch and what to do with it in the morning.
 
@@ -361,23 +376,25 @@ which subject.
 Pendulum is **dual-licensed**. The source code is under the **GNU Affero General Public License
 v3.0** ([`LICENSE`](LICENSE)): use, study, modify and redistribute it freely, including for research,
 provided derivative works stay under the AGPL and a modified version offered over a network makes
-its source available to its users. The documentation in `docs/` is under
-**[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**
+its source available to its users. The documentation — `docs/`, and the prose of this README and of
+the site — is under **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**
 ([`LICENSE-docs`](LICENSE-docs)).
 
 **Commercial licensing.** To incorporate Pendulum into a closed-source product without the
 obligations of the AGPL, a separate commercial licence is available — open an issue titled
-`commercial licence`. A licence cannot compel anyone to share revenue; it can only make a commercial
+`commercial licence`. It covers only the parts whose rights the maintainer holds: contributions from
+third parties enter under the licence of the files they touch ([`CONTRIBUTING.md`](CONTRIBUTING.md))
+and are not covered by it. A licence cannot compel anyone to share revenue; it can only make a commercial
 user's cheapest legal path lead through a conversation, and nothing stops a company reading the
 specification and reimplementing the method, since copyright protects the expression and not the
 algorithm.
 
 ## Contributing
 
-Contributions are welcome and require signing a Contributor Licence Agreement — see
-[`CONTRIBUTING.md`](CONTRIBUTING.md). Without it the project could not offer commercial licences at
-all, since that requires holding the rights to the whole work. Security reports go through
-[`SECURITY.md`](SECURITY.md).
+Contributions are welcome, under the licence of the files they touch (AGPL-3.0 for the code,
+CC BY-NC-SA 4.0 for the documentation) and with a DCO sign-off (`git commit -s`) — see
+[`CONTRIBUTING.md`](CONTRIBUTING.md). No Contributor Licence Agreement is required. Security reports
+go through [`SECURITY.md`](SECURITY.md).
 
 ## Prior art
 

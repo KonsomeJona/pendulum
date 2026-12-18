@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.model
 
+import com.pendulum.phone.ui.text.plural
 import com.pendulum.phone.db.ComparableNight
 import com.pendulum.phone.db.PlmResultEntity
 import com.pendulum.phone.R
@@ -221,8 +222,12 @@ object ComputationPath {
                 } else {
                     text(
                         R.string.night_why_clipping_value,
-                        Formats.thousands(m.clippedSamples),
-                        m.clippedPoints,
+                        plural(
+                            R.plurals.night_why_clipping_samples,
+                            m.clippedSamples,
+                            Formats.thousands(m.clippedSamples),
+                        ),
+                        plural(R.plurals.night_why_clipping_minutes, m.clippedPoints, m.clippedPoints),
                     )
                 },
                 note = text(R.string.night_why_clipping_note),

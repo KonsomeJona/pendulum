@@ -48,7 +48,10 @@ Known, with reasonable confidence:
 - The inter-movement interval (IMI) distribution is **log-normal**, with a mode at **22–26 s** in
   RLS (Ferri), and a distinct secondary mode at **2–4 s** corresponding to sub-movements within a
   single event.
-- Typical movement magnitude at the ankle during sleep is **377 ± 63 mg** (Sicbaldi et al. 2025).
+- The mean magnitude of all movements during actigraphy-defined sleep is **377 ± 63 mg** (Sicbaldi
+  et al. 2025, Table 1: mean ± standard error, 12 healthy adults, five accelerometers on the wrists,
+  ankles and lower back, a movement spanning several of them summed over them). It is neither an
+  ankle figure nor the amplitude of a turn.
 
 Not known:
 
@@ -355,6 +358,8 @@ largest single error term in the whole system (see below).
 | Mattress-vibration parameters (amplitude, 0.05–0.4 s ring-down, 8–20 Hz) | Hypothesis, unmeasured |
 | `ankleOnlyFraction = 0.39` in the generator | Taken from Terrill's EMG-versus-accelerometer figure and transposed to a mechanism-level parameter |
 | Calibration fraction `f_cal = 0.12` (a movement counts if it reaches 12 % of a voluntary dorsiflexion) | Engineering choice |
+| Off-body detection: for 10 min, on each axis and each 60 s window, deviation below 5 mg once 2 % of the samples are set aside, and the medians of the 20 s thirds and of consecutive windows within one quantisation step (0.49 mg, or one step of a coarser sensor) | Engineering choice. A case at rest keeps its orientation; a leg drifts. A leg holding within about 0.05–0.1° for ten minutes is still taken for a table, on 2 nights out of 20 on the generator (`07-validation.md` §4.6). The bound assumes that a sleeping ankle drifts by more than one step within ten minutes and that a bedside table does not; it was chosen on the generator's model of leg drift and the sensor's noise, and widens to one native step of a coarser sensor (the median of the chunk headers; a declared step above 8 mg is read as an error and ignored). The watch's hardware off-body flag is not used |
+| Gross-body bar `40 × Θ_on / k_on`, i.e. 0.6 × the night's gain on a calibrated night, with the gain taken from the events that bar flags | Engineering choice, known to reject strong leg movements and to feed that rejection back into the gain. Two corrections (bar at 1.6 × gain, with or without a gain from turns only) were measured and rejected: they count short gross body movements as leg movements (`07-validation.md` §4.6) |
 | AASM v3 numeric criteria | Triangulated from the official Summary of Updates, the AASM FAQ and the Sleep ISR help pages. **The v3 manual itself is paywalled and was not read.** |
 | Periodicity index formula: strict lower bound, inclusive upper bound, numerator in intervals | Reconstructed from three verbatim citations. Ferri 2006 was not read; both an interval-based and a movement-based form exist in Ferri's own papers, and they must never be mixed |
 

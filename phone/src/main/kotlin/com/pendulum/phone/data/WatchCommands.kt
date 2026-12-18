@@ -68,8 +68,9 @@ object WatchCommands {
         sendToAllNodes(context, WirePaths.START_REQUEST)
 
     /**
-     * Tells the watch that everything it sent before [erasedBeforeMs] has been erased on the
-     * phone, and clears the replicated store of every item either side wrote about it.
+     * Tells the watch that everything it sent before [erasedBeforeMs], and the nights [hexes] the
+     * phone held at that instant, has been erased on the phone, and clears the replicated store of
+     * every item either side wrote about it.
      *
      * Not a message, unlike the two requests above: an [Erasure] item under
      * `WirePaths.ERASE`, for the reason given on that path — an erasure has to reach a watch that
@@ -96,12 +97,12 @@ object WatchCommands {
      *   ahead regardless — the phone's data is the user's first concern — but the caller must
      *   know: the watch may still hold, and push back, chunks of the erased nights.
      */
-    suspend fun disown(context: Context, erasedBeforeMs: Long): Boolean =
+    suspend fun disown(context: Context, erasedBeforeMs: Long, hexes: Set<String>): Boolean =
         withContext(Dispatchers.IO) {
             try {
                 val client = Wearable.getDataClient(context)
                 val erasure = PutDataRequest.create(WirePaths.ERASE)
-                    .setData(Erasure(erasedBeforeMs).encode())
+                    .setData(Erasure(erasedBeforeMs, hexes).encode())
                     // The watch may be recording: the sooner it stops, the less it records for
                     // nothing.
                     .setUrgent()

@@ -12,10 +12,12 @@
 
   A corollary to hold to over time: **no analytics, crash-reporting or advertising SDK.** They all
   require `INTERNET`; adding one would pull the permission up through manifest merging and
-  silently remove the guarantee above.
+  silently remove the guarantee above. CI checks the merged release manifest for it
+  (`tools/ci/verifier-manifestes.py`), since a library update can add it without this file changing.
 
-  `ACCESS_NETWORK_STATE` is not declared either: WorkManager only requires it for network
-  constraints, and no worker here sets any.
+  `ACCESS_NETWORK_STATE` is not declared here, yet it is in the merged manifest: the WorkManager
+  library adds it for network constraints, and no worker here sets any. It only lets the system
+  report whether a network is up; it opens no connection. The test of "no network" is `INTERNET`.
 
   ### Backup
   `allowBackup="false"` **and** the two rule files: see the KDoc of
@@ -47,12 +49,14 @@
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
 
     <!--
-      Requested on the home screen, but **nothing posts a notification on the phone side yet**: the evening
-      reminder is designed (it is a guard rail, not a convenience — people forget to start the
-      recording on tired evenings, that is, on evenings correlated with the result) and not
-      implemented. The permission is therefore ahead of the feature. If the reminder is abandoned,
-      remove this line and the matching button: asking for an unused permission weakens exactly the
-      argument of verifiable minimalism the rest of this file makes.
+      Requested at the notifications step of the onboarding. Two notifications use it, both
+      posted by `PendulumListenerService` (`notify/Notifications.kt`): the evening reminder, when
+      the watch asks for the evening form and cannot open it by itself — a guard rail, not a
+      convenience: people forget to start the recording on tired evenings, that is, on evenings
+      correlated with the result — and the morning one, once per night, when the watch's closure
+      arrives. If both are abandoned, remove this line and the matching button: asking for an
+      unused permission weakens exactly the argument of verifiable minimalism the rest of this
+      file makes.
     -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

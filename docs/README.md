@@ -58,8 +58,8 @@ defect to be fixed in a later version.
 ### You want to read or change the code
 
 1. [`01-overview.md`](01-overview.md) — the problem, one night end to end, the decisions and their
-   reasons, the guard rails, and §5, which states plainly that the plan was departed from and that
-   the hardware gate P1 has still not been passed.
+   reasons, the guard rails, and §5, which states plainly that the plan was departed from and how
+   the hardware gate P1 is now computed from recorded nights.
 2. [`04-architecture.md`](04-architecture.md) — module layout, the watch capture service, the binary
    chunk format byte by byte, the transfer protocol, and what survives a night that is interrupted.
 3. [`03-algorithm.md`](03-algorithm.md) — every stage from raw acceleration to published index, with
@@ -70,7 +70,7 @@ defect to be fixed in a later version.
    the first for the rules the interface obeys, the second for what it currently looks like on real
    hardware.
 5. [`../CONTRIBUTING.md`](../CONTRIBUTING.md) before opening a pull request. It carries the
-   contributor licence agreement, the three rules that are not negotiable in `algo`, and a short list
+   licensing terms of contributions and the DCO sign-off, the three rules that are not negotiable in `algo`, and a short list
    of changes that will be refused whatever their quality.
 
 ### You want to judge whether the method holds
@@ -197,11 +197,11 @@ came to be published with two different volume numbers. **One authority table** 
 Stated so that silence is not read as coverage.
 
 - **The runtime figures are estimates.** Every one of them in
-  [`04-architecture.md`](04-architecture.md) is an engineering estimate, and the hardware gate P1
-  has not been passed. [`01-overview.md`](01-overview.md) §5 is explicit about it.
+  [`04-architecture.md`](04-architecture.md) is an engineering estimate; the measured ones come from
+  the P1 report, which the application computes from recorded nights.
+  [`01-overview.md`](01-overview.md) §5 says how.
 - **There is no user manual.** [`09-release.md`](09-release.md) §1 covers installation and first run;
-  beyond that the interface is meant to be legible without one, which is a claim nobody has tested on
-  a second person.
+  beyond that the interface is meant to be legible without one.
 - **The Compose implementation guide exists in one place only**, [`workings/UX.md`](workings/UX.md)
   §8 — and that is the file which is otherwise superseded on interface questions.
 - **Nothing here is a clinical document.** Restless legs syndrome is diagnosed on five criteria

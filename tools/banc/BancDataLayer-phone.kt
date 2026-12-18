@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 import java.util.concurrent.TimeUnit
 
 /**
- * Data Layer probe, phone side, run **inside the `com.pendulum` process**.
+ * Data Layer probe, phone side, run **inside the `me.takohi.pendulum` process**.
  *
  * Why an instrumentation and not taps: the real bench's phone is an everyday device, locked by a
  * PIN. `uiautomator` then sees nothing but the lock, `am start` does not even start the process
@@ -347,7 +347,7 @@ class BancDataLayer {
      * `P1Gate` and `P1GateExporter` are the "Settings › Measurement" screen and its CSV export.
      * Calling them here rather than steering the screen is imposed by the same wall as the rest:
      * the phone is locked by a PIN. The file is written to private storage and fetched back with
-     * `run-as com.pendulum cat files/banc-porte-p1.csv`.
+     * `run-as me.takohi.pendulum cat files/banc-porte-p1.csv`.
      */
     @Test
     fun porteP1() = kotlinx.coroutines.runBlocking {

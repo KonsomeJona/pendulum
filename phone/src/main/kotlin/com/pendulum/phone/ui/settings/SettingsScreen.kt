@@ -6,12 +6,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.pendulum.format.wire.StopTime
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import com.pendulum.phone.R
+import com.pendulum.phone.privacy.PrivacyPolicy
 import com.pendulum.phone.ui.common.InlineValue
 import com.pendulum.phone.ui.common.Paragraph
 import com.pendulum.phone.ui.common.PendulumCard
@@ -36,6 +44,8 @@ data class SettingsUi(
     val appVersion: UiText,
     val algoVersion: UiText,
     val theme: UiText,
+    /** The stop time chosen for the watch, minutes since midnight. See `StopTime`. */
+    val stopAtMinutes: Int = StopTime.DEFAULT_MINUTES,
     /**
      * The feedback from the last bundle re-import, or `null` when there has been none in this
      * session. It is here and not in a snackbar: an import that failed must stay readable
@@ -70,6 +80,8 @@ fun SettingsScreen(
      * without obeying is worse than an absent one: it is evidence the product works.
      */
     onCycleTheme: () -> Unit,
+    /** Moves the stop time by this many quarters of an hour. */
+    onStepStopTime: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalPendulumColors.current
@@ -81,6 +93,7 @@ fun SettingsScreen(
             InlineValue(stringResource(R.string.settings_param_profile), state.profile.resolve())
             InlineValue(stringResource(R.string.settings_wearing_reference), state.wearingReference.resolve())
             InlineValue(stringResource(R.string.settings_auto_stop), state.autoStop.resolve())
+            StopTimeRow(state.stopAtMinutes, onStepStopTime)
             // The P1 report is here and not in "About": it bears on what the sensor really
             // delivered, which is the subject of this card. It is also the only screen in the
             // application that speaks about the hardware rather than about the sleeper.
@@ -138,11 +151,52 @@ fun SettingsScreen(
             InlineValue(stringResource(R.string.settings_app_version), state.appVersion.resolve())
             InlineValue(stringResource(R.string.settings_algo_version), state.algoVersion.resolve())
             SettingsRow(stringResource(R.string.settings_read_notice_again), null, onReadNoticeAgain)
+            // The policy Play and Health Connect require to be reachable from inside the
+            // application. The address is written under the title so that it stays readable on a
+            // phone where no browser opens it — `openUri` throws there, and nothing else happens.
+            val uriHandler = LocalUriHandler.current
+            SettingsRow(stringResource(R.string.settings_privacy_policy), PrivacyPolicy.URL) {
+                runCatching { uriHandler.openUri(PrivacyPolicy.URL) }
+            }
             Spacer(Modifier.height(Spacing.s.dp))
             Paragraph(stringResource(R.string.notice_export_banner), color = c.textSecondary)
         }
 
         Spacer(Modifier.height(Spacing.l.dp))
+    }
+}
+
+/**
+ * The stop time, a quarter of an hour at a time between 05:00 and 12:00. Two buttons rather than
+ * a picker: the value moves rarely, and by small amounts, and the current one stays written on
+ * the row. The buttons go grey at the bounds instead of doing nothing.
+ */
+@Composable
+private fun StopTimeRow(minutes: Int, onStep: (Int) -> Unit) {
+    val c = LocalPendulumColors.current
+    Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.settings_stop_time),
+                style = PendulumType.body,
+                color = c.textSecondary,
+                modifier = Modifier.weight(1f),
+            )
+            val earlier = stringResource(R.string.settings_stop_time_earlier)
+            val later = stringResource(R.string.settings_stop_time_later)
+            TextButton(
+                onClick = { onStep(-1) },
+                enabled = minutes > StopTime.MIN_MINUTES,
+                modifier = Modifier.semantics { contentDescription = earlier },
+            ) { Text("−") }
+            Text(StopTime.label(minutes), style = PendulumType.body, color = c.textPrimary)
+            TextButton(
+                onClick = { onStep(1) },
+                enabled = minutes < StopTime.MAX_MINUTES,
+                modifier = Modifier.semantics { contentDescription = later },
+            ) { Text("+") }
+        }
+        Text(stringResource(R.string.settings_stop_time_note), style = PendulumType.caption, color = c.textTertiary)
     }
 }
 

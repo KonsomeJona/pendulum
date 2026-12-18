@@ -72,9 +72,9 @@ etat() {
   echo "TRANSFERT_ETAT_TEL_MS $("$ADB" -s "$t" shell date +%s%3N </dev/null | tr -d '\r')"
   echo "TRANSFERT_ETAT_BATTERIE $("$ADB" -s "$m" shell dumpsys battery </dev/null | grep -E 'AC powered|status:|level:' | tr -d '\r' | tr '\n' ' ')"
   echo "TRANSFERT_ETAT_ECRAN_MONTRE $("$ADB" -s "$m" shell settings get system screen_off_timeout </dev/null | tr -d '\r')"
-  echo "TRANSFERT_ETAT_SERVICE $("$ADB" -s "$m" shell dumpsys activity services com.pendulum </dev/null 2>&1 | grep -c RecordingService)"
-  echo "TRANSFERT_ETAT_CHUNKS_MONTRE $("$ADB" -s "$m" shell run-as com.pendulum ls -lR files/chunks </dev/null 2>&1 | tr -d '\r' | tr '\n' '|')"
-  echo "TRANSFERT_ETAT_CHUNKS_TEL $("$ADB" -s "$t" shell run-as com.pendulum ls -lR files/chunks </dev/null 2>&1 | tr -d '\r' | tr '\n' '|')"
+  echo "TRANSFERT_ETAT_SERVICE $("$ADB" -s "$m" shell dumpsys activity services me.takohi.pendulum </dev/null 2>&1 | grep -c RecordingService)"
+  echo "TRANSFERT_ETAT_CHUNKS_MONTRE $("$ADB" -s "$m" shell run-as me.takohi.pendulum ls -lR files/chunks </dev/null 2>&1 | tr -d '\r' | tr '\n' '|')"
+  echo "TRANSFERT_ETAT_CHUNKS_TEL $("$ADB" -s "$t" shell run-as me.takohi.pendulum ls -lR files/chunks </dev/null 2>&1 | tr -d '\r' | tr '\n' '|')"
   echo "TRANSFERT_ETAT_FIN"
 }
 
@@ -125,7 +125,7 @@ mesurer() {
   sleep 2
 
   wake "$m"
-  "$ADB" -s "$m" shell am start -n com.pendulum/.wear.ui.MainActivity </dev/null >/dev/null 2>&1
+  "$ADB" -s "$m" shell am start -n me.takohi.pendulum/com.pendulum.wear.ui.MainActivity </dev/null >/dev/null 2>&1
   sleep 3
   wake "$m"
   echo "TRANSFERT_PREFLIGHT_ECRAN"

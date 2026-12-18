@@ -11,6 +11,10 @@ Two audiences, in order: someone who wants to install a release, and whoever cut
 
 ## 1. Installing a release
 
+Pendulum is also published on Google Play, under the same application id: install the phone
+application from Play, then install Pendulum from the Play Store on the watch. This section is for
+the other way, the files of a GitHub release.
+
 ### What is in a release
 
 | File | What to do with it |
@@ -21,16 +25,29 @@ Two audiences, in order: someone who wants to install a release, and whoever cut
 | `pendulum-watch-<version>.aab` | Same |
 | `SHA256SUMS.txt` | Covers all four |
 
-Both applications share the application id `com.pendulum` and are signed with the same key. That is
+Both applications share the application id `me.takohi.pendulum` and are signed with the same key. That is
 not incidental: **the Wearable Data Layer only exchanges data between applications that share an id
 and a signature.** Installing the phone build from a release and the watch build from a local debug
 build produces two applications that will never see each other, and the failure mode is silence.
-Take both halves from the same release.
+The same holds between Google Play and a release: Google Play signs its copies with a key of its
+own, so a Play build and a GitHub build do not carry the same signature. Take both halves from the
+same source — both from Play, or both from the same release. The phone application's "Install on the
+watch" button follows that rule: it opens the watch's Play listing only for a phone application
+installed from Play, and the installation guide otherwise.
+
+### Coming from 0.1.0 or 0.2.0
+
+Those releases used the application id `com.pendulum`. From 0.3.0 it is `me.takohi.pendulum`, which
+Android treats as another application: it does not update the old one and does not read its data.
+Export your nights from the old application first (keep the files), then uninstall `com.pendulum`
+on the phone **and** on the watch, and install `me.takohi.pendulum` on both. Left side by side, the
+old watch application goes on recording and sending to the old phone application, and the new one
+receives nothing; the two show the same name, Pendulum.
 
 ### Verifying what you downloaded
 
 Worth doing. This is a health-adjacent application that reads your sleep data, and it is distributed
-by sideloading rather than through a store's review process.
+both through Google Play and by sideloading; a sideloaded file has had no store review.
 
 ```bash
 sha256sum -c SHA256SUMS.txt
@@ -71,7 +88,7 @@ The same steps, written for someone who is not a developer and including where t
 on the [project site](https://konsomejona.github.io/pendulum/#install).
 
 If an install fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, a build signed with a different key is
-already present — typically a debug build. Uninstall it first (`adb uninstall com.pendulum`), which
+already present — typically a debug build. Uninstall it first (`adb uninstall me.takohi.pendulum`), which
 also deletes its data.
 
 ### What you need beyond the two applications
@@ -95,8 +112,9 @@ and gives a ranked recommendation.
    compared to any other night.
 4. Wear the watch at the ankle, strap snug, same leg every night.
 5. In the morning, put the watch on its charger. Transfer happens on its own. The recording also
-   stops by itself on waking, after ten hours, or at 10:00 local time once it has run for more than
-   an hour; that cut-off time is fixed in this version and cannot be changed.
+   stops by itself on waking, after ten hours, or at the stop time once it has run for more than an
+   hour: 10:00 local time by default, adjustable between 05:00 and 12:00 in the phone's Settings,
+   from the next night the watch starts after receiving it.
 
 **Where exactly to put it**, because a few centimetres change what the sensor can see:
 
@@ -163,6 +181,12 @@ git push origin main --tags
 passing neither property carries `0.0.0-dev` and code 1, which is what tells a hand-built artefact
 apart from a released one. A ref that does not read as `vMAJOR.MINOR.PATCH` is refused in the first
 second rather than published as version 0.
+
+The phone carries that code as it is, the watch carries it plus 1 000 000: `v1.2.3` gives the phone
+10203 and the watch 1010203. Google Play requires a version code unique across form factors under
+one package, and both applications are one package there; the Data Layer, for its part, depends on
+the application id and the signature, not on the version code. The root build refuses a code of
+1 000 000 or more, so the two ranges never meet.
 
 Running the workflow by hand — Actions → Release → Run workflow — takes the tag from the input, for
 the checkout **and** for the version. That matters because the branch chosen in "Use workflow from"

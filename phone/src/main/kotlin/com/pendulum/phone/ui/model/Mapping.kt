@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.model
 
+import com.pendulum.phone.ui.text.plural
 import com.pendulum.algo.model.PublicationGate
 import com.pendulum.phone.db.ComparabilityRule
 import com.pendulum.phone.db.ComparableNight
@@ -229,7 +230,7 @@ object Mapping {
         if (n.maskSource == ACCEL_MASK) add(Flag(text(R.string.nights_flag_accel_mask)))
         if (n.truncated) add(Flag(text(R.string.nights_flag_truncated)))
         if (gapTotalMs > 0) {
-            add(Flag(text(R.string.nights_flag_gap, (gapTotalMs / 1000).toInt(), gapCount)))
+            add(Flag(plural(R.plurals.nights_flag_gap, gapCount, (gapTotalMs / 1000).toInt(), gapCount)))
         }
         if (batteryPctLast != null && batteryPctLast < LOW_BATTERY_THRESHOLD_PCT) {
             add(Flag(text(R.string.nights_flag_battery, batteryPctLast)))

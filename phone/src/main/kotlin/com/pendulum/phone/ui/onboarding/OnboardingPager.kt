@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.onboarding
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import com.pendulum.phone.R
 import com.pendulum.phone.data.PairingState
 import com.pendulum.phone.data.WatchState
+import com.pendulum.phone.data.WatchPairing
 import com.pendulum.phone.health.SleepReader
 import com.pendulum.phone.health.SleepSources
 import com.pendulum.phone.ui.HealthState
@@ -69,7 +71,7 @@ import kotlinx.coroutines.launch
  *   application appears on the watch.
  * @param health `null` until Health Connect has been queried. An empty list of sources, on the
  *   other hand, is an answer.
- * @param installation last result of opening the store on the watch, consumed once.
+ * @param installation last result of pressing the installation button, consumed once.
  */
 @Immutable
 data class OnboardingUi(
@@ -77,7 +79,7 @@ data class OnboardingUi(
     val watch: WatchState,
     val health: HealthState?,
     val preferredSource: String?,
-    val installation: Boolean?,
+    val installation: WatchPairing.InstallOutcome?,
 )
 
 /**
@@ -360,7 +362,7 @@ private fun Requirement(title: String, body: String) {
 @Composable
 fun PairingPage(
     watch: WatchState,
-    installation: Boolean?,
+    installation: WatchPairing.InstallOutcome?,
     onOpenCompanion: () -> Boolean,
     onInstall: () -> Unit,
     onContinue: () -> Unit,
@@ -400,6 +402,12 @@ fun PairingPage(
             }
 
             PairingState.APP_MISSING_OR_OUT_OF_RANGE -> {
+                // The label and both outcomes follow the route, so that a Play build and a GitHub
+                // build cannot leave a button that says "store" in front of a guide, or the reverse.
+                val context = LocalContext.current
+                val guide = remember(context) {
+                    WatchPairing.installRoute(context) is WatchPairing.InstallRoute.GuideOnPhone
+                }
                 PendulumCard {
                     Text(
                         stringResource(R.string.onboarding_pairing_app_missing_title),
@@ -412,11 +420,20 @@ fun PairingPage(
                     Spacer(Modifier.height(Spacing.s.dp))
                     Paragraph(stringResource(R.string.onboarding_pairing_app_missing_body))
                     installation?.let {
+                        val opened = it != WatchPairing.InstallOutcome.FAILED
                         Spacer(Modifier.height(Spacing.s.dp))
                         Paragraph(
-                            if (it) stringResource(R.string.onboarding_pairing_install_opened)
-                            else stringResource(R.string.onboarding_pairing_install_failed),
-                            color = if (it) c.textSecondary else c.attention,
+                            stringResource(
+                                when {
+                                    guide && opened -> R.string.onboarding_pairing_guide_opened
+                                    guide -> R.string.onboarding_pairing_guide_failed
+                                    it == WatchPairing.InstallOutcome.OPENED_ON_PHONE ->
+                                        R.string.onboarding_pairing_install_opened_on_phone
+                                    opened -> R.string.onboarding_pairing_install_opened
+                                    else -> R.string.onboarding_pairing_install_failed
+                                },
+                            ),
+                            color = if (opened) c.textSecondary else c.attention,
                         )
                     }
                 }
@@ -424,7 +441,14 @@ fun PairingPage(
                     onClick = onInstall,
                     shape = PendulumShapes.button,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.onboarding_pairing_install_on_watch)) }
+                ) {
+                    Text(
+                        stringResource(
+                            if (guide) R.string.onboarding_pairing_open_guide
+                            else R.string.onboarding_pairing_install_on_watch,
+                        ),
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.height(16.dp).width(16.dp))
                     Spacer(Modifier.width(Spacing.s.dp))
@@ -620,8 +644,9 @@ private fun SourceList(
             Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs.dp)) {
                 Text(source.packageName, style = PendulumType.body, color = c.textPrimary)
                 Text(
-                    stringResource(
-                        R.string.onboarding_sleep_coverage,
+                    pluralStringResource(
+                        R.plurals.onboarding_sleep_coverage,
+                        source.nights,
                         source.nights,
                         SleepSources.OBSERVED_DAYS,
                         stringResource(

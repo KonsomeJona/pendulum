@@ -287,7 +287,7 @@ PREFLIGHT ─── blocking ──▶ IDLE + error screen
 STARTING
  │  startForeground(id, notif, FOREGROUND_SERVICE_TYPE_HEALTH)   ← BEFORE everything else
  │  SensorStrategy.decide(sensor) → mode
- │  SessionStore.begin(uuid, …) → active_session.json (fsync)
+ │  SessionCustody.beginNew → nights/<hex>.json = OPEN (fsync, see §2.8)
  │  ChunkPublisher.putSession(state = OPEN, urgent)
  │  registerListener(pipeline, sensor, 20 000 µs, latencyUs)
  │  if (mode.needsWakeLock) acquire(PARTIAL_WAKE_LOCK, "pendulum:rec")   ← no timeout
@@ -304,9 +304,10 @@ RECORDING ◀──────────────────────�
  ▼
 FINALIZING
  │  unregisterListener; last block written; ChunkStore.close(); fsync
- │  final sidecar.json; ChunkPublisher.putSession(CLOSED, totalChunks, stopReason, urgent)
+ │  final sidecar.json; nights/<hex>.json = CLOSING (total, end, stopReason)
+ │  putSession(CLOSED, totalChunks, stopReason, urgent) → nights/<hex>.json = CLOSED
  │  SyncCoordinator.push(force = true)   ← every remaining chunk, urgent
- │  releaseWakeLock; SessionStore.clearActive()
+ │  releaseWakeLock
  │  WorkManager.enqueueUniqueWork("pendulum-transfer", TransferWorker)
  ▼
 stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()  →  IDLE
@@ -354,7 +355,7 @@ Six conditions; the first to occur wins. Each writes a `stopReason` into the sid
 | 1 | **Charging detected** | `BatteryManager.isCharging` sustained for ≥ 60 s (60 s to immunise against a false positive from a magnetic charger) | `CHARGING` |
 | 2 | **Battery ≤ 5 %** | clean close plus a final `setUrgent()` burst **before** the system kills anything | `LOW_BATTERY` |
 | 3 | **Maximum duration** | `startWallMs + 10 h` | `MAX_DURATION` |
-| 4 | **Cut-off time** | local time ≥ `stopAtLocalTime` (default **10:00**) | `TIME_LIMIT` |
+| 4 | **Cut-off time** | local time ≥ `stopAtLocalTime`: **10:00 by default**, set on the phone between 05:00 and 12:00 by quarters of an hour (`StopTime`, urgent item `/pendulum/settings`, put again at every start of the app), kept on the watch as it arrives and read again for at most 2 s when a night starts (the connected phone's item only, and never over a value received after the read began), then frozen in its state; it applies from the next night the watch starts after receiving it. The bench's own key `bench_stop_at_minutes` wins over it in a debug build; a release build does not read it | `TIME_LIMIT` |
 | 5 | **Waking detected** | more than 80 % of 30 s epochs above the locomotion threshold over a sliding 10 min window, and **zero until that window holds its twenty epochs** | `WAKE_DETECTED` |
 | 6 | **Disk** | free space below 50 MB | `DISK_FULL` |
 
@@ -379,18 +380,23 @@ does not exist, so neither does its verdict.
 
 ### 2.7 Recovery after reboot or crash
 
-`active_session.json` is written atomically (`tmp` + `rename`) and holds
-`{uuid, startWallMs, plannedStopWallMs, lastChunkIndex, modeFlags, nominalRateHz}`.
+Each night has its own state file, `nights/<hex>.json`, written atomically and durably (§2.8). It
+holds `{uuid, startWallMs, plannedStopWallMs, lastChunkIndex, modeFlags, nominalRateHz, zoneId,
+stopAtLocalMinutes, state}`. The night a resume takes up is the most recent night, and only while it
+is `OPEN`.
 
 `BootReceiver` listens for `BOOT_COMPLETED` and `ACTION_MY_PACKAGE_REPLACED`. **Resume only if:**
 
 ```
-marker present
+the most recent night is OPEN
 && now < startWallMs + 14 h
 && now < plannedStopWallMs
-&& local time < stopAtLocalTime
 && !isCharging
 ```
+
+`plannedStopWallMs` already holds the cut-off as an absolute instant, computed at the start across
+midnight; a separate check on the local time of day finalised as CRASH a night started at 22:00 and
+rebooted at 23:30.
 
 Otherwise: do **not** resume, but **finalise** — move `/pendulum/session` to `CLOSED` with
 `stopReason = CRASH` and let `TransferWorker` push whatever is left. Testing only the 14-hour
@@ -428,6 +434,109 @@ storage, which is more exposed and more complex, for an uncertain gain. How long
 actually takes to resume is a measurement to make. If the answer is "not before morning", then the
 clean shutdown on low battery (condition 2) becomes the principal protection against losing a
 night.
+
+### 2.8 Night states, and who may change them
+
+A night is a file, `nights/<hex>.json`, outside `chunks/` so that neither the catch-up's purge of an
+emptied directory nor the erasure's deletion takes it. Until December 2026 a single
+`active_session.json` stood for "the" night, with a second file per crash close
+(`pending_crash_closes/`) and process-wide flags (`RecordingService.isRunning`,
+`SessionCustody.writerHex`) shared by every instance of the service and every thread. Four rounds
+of fixes left the same family of defects open: the writer compared by night rather than by
+instance, an erasure deciding on a state read before the lock, a new night overwriting the marker
+of a crashed one that nothing then closed, and failures to write or delete that were reported as
+done. The per-night state replaces all of it.
+
+```
+           beginNew                beginClose (service) / closeCrashed (no writer)
+  (none) ──────────▶ OPEN ───────────────────────────────────────────────▶ CLOSING
+                       │  ▲ claimResume                                       │ announceClose
+                       │  └─────────┘                                         ▼
+                       │                                                    CLOSED
+                       └── disown, any state, started before T or held by the phone ──▶ ERASED
+```
+
+| State | Meaning | Written by (always under the `SessionCustody` lock, after re-reading the file) |
+|---|---|---|
+| `OPEN` | recorded, or waiting for a resume or a crash close | `beginNew` (new night), `claimResume` and `update` (the service's chunk index and mode, only while `OPEN` and only by its writer) |
+| `CLOSING` | close decided: total, end and `stopReason` fixed in the file | `beginClose` (the service's stop), `closeCrashed` (a night with no writer) |
+| `CLOSED` | the CLOSED header has been put | `announceClose`, only if the file still says `CLOSING` |
+| `ERASED` | the phone erased it: never resumed, never announced | `disownSessions`, whatever the state before: a night started before the erasure instant, or one the phone held at the erasure (by identifier, as the phone refuses it) |
+
+Rules that hold the design together:
+
+- **The writer is a pair (night, instance token)**, in memory. A token means nothing once its
+  process is gone, and a process that starts has no writer. `detach` is a compare-and-set on the
+  pair, so an instance being destroyed cannot let go of the claim of the instance that resumed the
+  same night after it. A claim replaces the previous one (there is one service), except from an
+  instance already destroyed: `claimResume` reads `destroyed` under the lock and gives up.
+- **Only the most recent night can be resumed, and only while it is `OPEN`.** A night that a newer
+  one has followed is over, whatever its own file says: a crashed night whose close was still
+  waiting when the next night ended no longer becomes "the" night again. `beginNew` returns the
+  other `OPEN` nights, never the one that has a writer, and the service enqueues their crash close;
+  an instance destroyed during its start opens nothing (`beginNew` reads `destroyed` under the
+  lock, as `claimResume` does). The catch-up's `sweep` relaunches every `CLOSING` night and every
+  `OPEN` night that no live service writes and no resume will take up: a newer night exists, this
+  process stopped it, or it is the most recent and the resume conditions above refuse it now. The
+  sweep runs before the catch-up's energy rule (charger or battery above 30 %), which holds back
+  only the transfer. A night with no service behind it that the resume conditions refuse — past its
+  time, or the watch on its charger for the same minute the service waits (the watchdog reads the
+  charger again a minute after its first read) — is handed over by the watchdog, the one thing still running
+  then: it enqueues the close and stops, unless a new night has started meanwhile, where it used to
+  leave the night `OPEN` until the next START. A new night no longer overwrites a crashed one.
+- **A stop never leaves a night to be resumed.** `closeOnStop` retries the move to `CLOSING`. When
+  the disk refuses every attempt, the stop's close is kept in memory and the writer let go, under
+  the lock, before the close is enqueued: in this process the night is no longer resumed nor taken
+  for alive, and the work closes it with the stop's own reason, which also travels in the work's
+  input (kept on disk by WorkManager) for a close that runs in a new process. A close that finds a
+  live writer is retried rather than consumed. What neither carries is a resume after a reboot that
+  comes before the close is written: the night's file then still says `OPEN`.
+- **Every transition re-reads the file under the lock and throws when the file is not written or
+  not put in place** (`tmp` + `fsync` + `rename`, never a delete of the old file first). The `fsync`
+  of the directory that follows, and of `filesDir` when `nights/` is created, is **best effort**:
+  its failure is logged, not thrown. Opening a directory through `FileChannel` is not documented on
+  Android; thrown, a refusal there would fail every transition — no night could start or close —
+  for a guarantee that only matters on a power cut in the seconds after a write. A read that fails
+  with an I/O error throws too, except for a file removed between the listing and the read, which
+  is an absent night; a file that reads but does not parse is set aside as `.unreadable`, never
+  deleted. A close whose `CLOSED` cannot be written answers `FAILED`, and WorkManager retries it
+  with its backoff.
+- **A crashed night ends at its last block**, read in the chunks still on disk, or else at the
+  moment its writer closed its last chunk (kept in the night's state) once the chunks have been
+  acknowledged and deleted; never before the night's start, never after the start of the next
+  night. Not when the close runs, which can be hours later, and not at a file's modification
+  time, which the catch-up's seal changes.
+- **The erasure decides each night under the lock**, from the file and the in-memory writer at
+  that moment. A night with a live writer gets the tombstone file in its directory (the service is
+  stopped and its later chunks discarded); every dated night gets `ERASED`.
+- **Announcements are made outside the lock** (a `putDataItem` can wait 60 s on GMS). The
+  tombstone is re-read just before and just after the put, and an item put while the erasure
+  landed is withdrawn. The window that leaves — the phone receiving the item before it is
+  withdrawn — is closed on the phone (`ErasureGuard`): it refuses a session header for a night it
+  held when it erased (by identifier), or one that started more than ten minutes before its own
+  last erasure (by start; the margin is for the watch's clock and the phone's, which are seconds
+  apart when the watch takes its time from the phone; within the boot of the erasure, identified by
+  `Settings.Global.BOOT_COUNT`, the instant is taken again as "now minus the time elapsed since the
+  erasure", so a phone clock that was ahead at the erasure and set right since gives the real
+  instant; the correction only ever moves the instant earlier, and after a reboot, or with no boot
+  count, the stored instant is kept). A refused night's chunks are removed and its later chunks
+  dropped on arrival; so is a chunk of a night with no row whose own header says it opened before the
+  erasure, since its night started earlier still. The ingestion also removes any chunk directory of
+  a refused night, or with no row and a first readable chunk opened before the erasure. The refused
+  identifiers add up from one erasure to the next. A chunk directory with no session row for any
+  other reason (a header still on its way or lost, a database recreated empty) is kept: raw data is
+  never deleted automatically.
+- `CLOSED` and `ERASED` files are kept until their directory is gone **and** thirty days have passed
+  since the night started, so that an announcement still under way finds the tombstone, then
+  removed by the catch-up.
+
+**Migration.** The first `SessionStore` built after the update moves `active_session.json` to an
+`OPEN` night and each `pending_crash_closes/<hex>.json` to a `CLOSING` one (a pending close wins
+over the marker of the same night), writing the new file before deleting the old one, so that a
+kill in between only repeats the step. A pending close that cannot be parsed, and any other file
+left in the old directory (one an earlier build set aside there), is moved to
+`nights/legacy-pending-<name>.unreadable`, so that the old directory can go and the migration does
+not run again at every start.
 
 ---
 
@@ -525,10 +634,11 @@ not know `TLM!`, counts it as a missing magic, resynchronises on the next signal
 `desynchronised = true` — announcing a damaged file that is perfectly sound, exactly the kind of
 false red that sends people hunting for a failure that does not exist. The reverse direction holds
 without reservation: a v1 chunk still decodes here (`ChunkCodecTest."a v1 format chunk still
-decodes"`), because the repository never deletes raw data and a rescoring on the day the algorithm
-changes has to read every night ever recorded. Until 2026-09 this section described v1 only, with
-no version number, a footer magic that did not exist in the code and no telemetry block at all —
-while `README.md` names it the only document that states the current byte layout.
+decodes"`), because the repository never deletes raw data on its own (only the user's erasure
+does) and a rescoring on the day the algorithm changes has to read every night ever recorded.
+Until 2026-09 this section described v1 only, with no version number, a footer magic that did not
+exist in the code and no telemetry block at all — while `README.md` names it the only document
+that states the current byte layout.
 
 **Time zone.** An IANA identifier (`Europe/Paris`, up to 32 bytes) does not fit in the header
 without inflating it, and storing it per block would be absurd. The header carries only what a
@@ -766,8 +876,8 @@ fixed overhead): 11.0 mAh, 3.6 %.
 
 Note that going from 15 minutes to 5 minutes multiplies the cost by **1.7, not by 3**: the fixed
 wake-up overhead dominates the transmission time. The choice between them is therefore not an
-energy trade-off — the 2 mAh gap is smaller than the error bars — but a prudence trade-off against
-a battery budget that has not yet been measured. `PUSH_EVERY_N_CHUNKS` is exposed as a developer
+energy trade-off — the 2 mAh gap is smaller than the error bars — but a prudence trade-off, made
+while the battery budget was an estimate; the P1 report measures it per night. `PUSH_EVERY_N_CHUNKS` is exposed as a developer
 setting so it can be moved to 1 after the first measurement campaign.
 
 Continuous streaming is the genuinely ruinous option, and not because of the bytes: 115 KB over a
@@ -817,7 +927,7 @@ when a key is renamed, whereas here a layout change is rejected at the first byt
 | `/pendulum/chunk/<hex>/<idx:05d>` | watch → phone | `ChunkMeta` (idx, size, crc32, sampleCount, tFirstNs, tLastNs, flagsOr) plus the exact bytes of the chunk file |
 | `/pendulum/live/<hex>` | watch → phone, urgent | `LivePreview`: counters, battery, gaps, `syncBacklogged`, 900-byte envelope. **Replaced** each burst, never accumulated |
 | `/pendulum/ack/<hex>` | phone → watch, urgent | `Ack`: `ackedUpTo`, `bitmapBase`, `ackedBitmap`, `needResend` |
-| `/pendulum/erase` | phone → watch, urgent | `Erasure`: the instant of the erasure. Not per session — see below |
+| `/pendulum/erase` | phone → watch, urgent | `Erasure`: the instant of the erasure, and the nights the phone held then. Not per session — see below |
 | `/pendulum/sweep/<hex>` | watch → phone (channel) | bulk catch-up stream, specified but not yet implemented in `format` |
 
 The chunk index is zero-padded to five digits because lexicographic path order must coincide with
@@ -856,13 +966,17 @@ the night is back on the screen in the morning; the chunk items already in fligh
 any acknowledgement again, so the files behind them stay on the watch for good. The erasure is
 therefore an `Erasure` **item** and not a message — a message to a watch in a drawer is simply
 lost, and that is exactly the watch holding the most unsent chunks — carrying the instant of the
-erasure and nothing else. The watch compares it with the **start** of each session it holds and
-disowns those that began earlier: their files and their items go, and the session still being
+erasure and the identifiers of the nights the phone held at that instant. The watch compares the
+instant with the **start** of each session it holds and disowns those that began earlier, and the
+nights named in the item whatever their start, as the phone refuses them by identifier (a start
+read on a watch clock a few seconds ahead used to keep such a night on the watch while the phone
+dropped its chunks unacknowledged): their files and their items go, and the session still being
 recorded — whose stream the service holds open, so that deleting its directory would only have it
 recreated at the next rotation — keeps a tombstone instead, which makes it announce nothing and
 discard every chunk it is handed afterwards. It is then stopped through the ordinary stop path, so
 that the wake lock and the sensor are released where they always are. A session started *after* the
-instant is not the phone's to disown, because the order may arrive hours late. The phone clears
+instant and not named in the item is not the phone's to disown, because the order may arrive hours
+late. The phone clears
 every path family of the protocol from the replicated store at that moment, which is what makes
 "before T" precise, and it never lets the watch side block the local erasure: a watch that cannot be
 told is reported, not obeyed.

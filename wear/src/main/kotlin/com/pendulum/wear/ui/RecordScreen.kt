@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -327,7 +328,7 @@ private fun IdleContent(
     )
     if (preflight.pendingChunks > 0) {
         Text(
-            text = stringResource(R.string.pending_sync_line, preflight.pendingChunks),
+            text = pluralStringResource(R.plurals.pending_sync_line, preflight.pendingChunks, preflight.pendingChunks),
             style = captionStyle(),
         )
     }
@@ -437,7 +438,7 @@ private fun RecordingContent(state: RecordUiState, onStop: () -> Unit) {
         text = stringResource(R.string.elapsed_hm, minutes / 60, minutes % 60),
         style = MaterialTheme.typography.display1,
     )
-    Text(text = stringResource(R.string.samples_line, groupDigits(state.samples)), style = captionStyle())
+    Text(text = pluralStringResource(R.plurals.samples_line, state.samples.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), groupDigits(state.samples)), style = captionStyle())
     Text(
         // Explicit `Locale.UK`, like `Preflight.formatBytes`: without it the format follows the
         // watch's locale, and the screen displayed "0,0 MB written" three lines away from "Free
@@ -581,20 +582,29 @@ private fun FlatButton(
 @Composable
 private fun captionStyle() = MaterialTheme.typography.caption1
 
+/**
+ * The chunk count an issue carries, as the quantity that picks the singular or the plural.
+ *
+ * `Preflight` hands its arguments over as text, already formatted; the counts among them are plain
+ * integers (`pending.toString()`), so they parse back. Anything that does not parse takes the
+ * plural, the form every one of these messages had before.
+ */
+private fun Issue.count(index: Int): Int = args.getOrNull(index)?.toIntOrNull() ?: 2
+
 @Composable
 private fun issueText(issue: Issue): String = when (issue.id) {
     IssueId.CONTEXT_NOT_SEALED -> stringResource(R.string.blocker_context_not_sealed)
     IssueId.NOTIFICATIONS_DENIED -> stringResource(R.string.blocker_notifications)
     IssueId.NO_ACCELEROMETER -> stringResource(R.string.blocker_no_accelerometer)
-    IssueId.STORAGE_FULL -> stringResource(R.string.blocker_storage_full, issue.args[0], issue.args[1])
-    IssueId.BACKLOG_AT_CAP -> stringResource(R.string.blocker_backlog_at_cap, issue.args[0])
+    IssueId.STORAGE_FULL -> pluralStringResource(R.plurals.blocker_storage_full, issue.count(1), issue.args[0], issue.args[1])
+    IssueId.BACKLOG_AT_CAP -> pluralStringResource(R.plurals.blocker_backlog_at_cap, issue.count(0), issue.args[0])
     IssueId.FGS_REFUSED -> stringResource(R.string.blocker_fgs_refused)
     IssueId.BENCH_SCALE_MISMATCH -> stringResource(R.string.blocker_bench_scale, issue.args[0])
     IssueId.BENCH_CHARGER_IGNORED -> stringResource(R.string.warning_bench_charger)
     IssueId.LOW_BATTERY -> stringResource(R.string.warning_low_battery, issue.args[0])
     IssueId.PHONE_UNREACHABLE -> stringResource(R.string.warning_phone_unreachable)
     IssueId.NO_WAKEUP_SENSOR -> stringResource(R.string.warning_no_wakeup_sensor)
-    IssueId.PENDING_SYNC -> stringResource(R.string.warning_pending_sync, issue.args[0])
+    IssueId.PENDING_SYNC -> pluralStringResource(R.plurals.warning_pending_sync, issue.count(0), issue.args[0])
 }
 
 @Composable

@@ -9,4 +9,11 @@ package com.pendulum.wear.time
  */
 object Bench {
     const val IGNORE_CHARGER: Boolean = false
+
+    /**
+     * The bench's stop time is not read. A release installed over a bench build keeps its
+     * preferences, and a key left at 23:59 used to stop every night at that time while the phone
+     * showed 10:00 (revue lot refonte-2, constat 6).
+     */
+    const val STOP_TIME_KEY: Boolean = false
 }

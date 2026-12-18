@@ -234,8 +234,9 @@ private fun SettingsPreview() = PendulumTheme {
             appVersion = text("0.1.0"),
             algoVersion = text("1.4.0"),
             theme = text(R.string.settings_theme_dark),
+            stopAtMinutes = 450,
         ),
-        {}, {}, {}, {}, {},
+        {}, {}, {}, {}, {}, {},
     )
 }
 

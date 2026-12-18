@@ -1,0 +1,6 @@
+La montre enregistre les mouvements des jambes pendant la nuit ; le téléphone les
+analyse et les compare au sommeil enregistré dans Health Connect. La chaîne de
+traitement du signal est couverte par des tests unitaires sur les deux modules JVM.
+Non validé contre un examen du sommeil.
+
+Un outil de mesure. Pas un diagnostic ni un dispositif médical.

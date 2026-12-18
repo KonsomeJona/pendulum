@@ -1,5 +1,6 @@
 package com.pendulum.phone.ingest
 
+import com.pendulum.algo.dsp.TimelineConfig
 import com.pendulum.algo.model.SampleBlock
 import com.pendulum.format.ChunkHeader
 import com.pendulum.format.ChunkReader
@@ -63,6 +64,14 @@ object SessionReassembler {
          * explain an odd figure should be able to see that a reboot happened.
          */
         val epochResets: Int,
+        /**
+         * The accelerometer's resolution, m/s², the median of what the chunk headers record (the
+         * lower one of the two middle values for an even count); null when none records a usable
+         * one. The median and not the coarsest: one aberrant header must not decide for the whole
+         * night (revue finaux, constat 3). It sets the off-body bound (`TimelineConfig.forSensorResolution`,
+         * revue finale, constat 4).
+         */
+        val sensorResolutionMs2: Float? = null,
     ) {
         val sampleCount: Long get() = blocks.sumOf { it.x.size.toLong() }
     }
@@ -86,6 +95,7 @@ object SessionReassembler {
         var nominalRateHz = 0
         var anchor: TimeAnchor? = null
         var prevHeader: ChunkHeader? = null
+        val resolutions = ArrayList<Float>(files.size)
         val epoch = EpochBridge()
 
         for (f in files) {
@@ -99,6 +109,10 @@ object SessionReassembler {
                     input,
                     onHeader = { h ->
                         chunkNominalHz = h.nominalRateHz.toDouble()
+                        val r = h.sensorResolution
+                        // Above the plausibility ceiling a value is an error, not a step: it is dropped here, before
+                        // the median, so that it cannot take the place of a valid header (revue ultimes, U-M1).
+                        if (r.isFinite() && r > 0f && r / 9.80665f <= TimelineConfig.MAX_PLAUSIBLE_STEP_G) resolutions += r
                         bridgeEpoch(h, prevHeader, blocks, epoch)
                         prevHeader = h
                     },
@@ -156,6 +170,7 @@ object SessionReassembler {
             desynchronised = desynchronised,
             anchor = anchor,
             epochResets = epoch.resets,
+            sensorResolutionMs2 = resolutions.sorted().getOrNull((resolutions.size - 1) / 2),
         )
     }
 

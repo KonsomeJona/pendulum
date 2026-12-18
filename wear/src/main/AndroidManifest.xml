@@ -17,7 +17,10 @@
     <!-- DO NOT declare BODY_SENSORS: it is subject to while-in-use, it would break the restart
          from the background, and no body sensor is read.
          DO NOT declare INTERNET: its absence is a verifiable guarantee — nothing recorded here
-         can leave the watch/phone pair.
+         can leave the watch/phone pair except through Google Play services' Data Layer between
+         the two. CI checks it on the merged release manifest (`tools/ci/verifier-manifestes.py`).
+         `ACCESS_NETWORK_STATE` is not declared here but is present in the merged manifest: the
+         WorkManager library adds it. It is not the network permission; `INTERNET` is.
          DO NOT declare SCHEDULE_EXACT_ALARM: see Watchdog.kt, the trade-off is accepted.
          Fallback only if starting the health FGS were refused on a device:
          <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" /> -->
@@ -34,6 +37,8 @@
     -->
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -107,6 +112,18 @@
                     android:scheme="wear"
                     android:host="*"
                     android:path="/pendulum/erase" />
+            </intent-filter>
+            <!--
+                The phone's settings (the stop time), kept as they arrive so that the start of a
+                night does not wait on a read of the replicated store. Same reason as above for a
+                filter of its own: without it the item is replicated and delivered to nobody.
+            -->
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:path="/pendulum/settings" />
             </intent-filter>
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />

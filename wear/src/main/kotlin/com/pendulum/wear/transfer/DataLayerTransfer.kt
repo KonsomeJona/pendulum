@@ -16,12 +16,11 @@ import com.pendulum.format.wire.LivePreview
 import com.pendulum.format.wire.SessionHeader
 import com.pendulum.format.wire.SessionState
 import com.pendulum.format.wire.StopReason
+import com.pendulum.format.wire.WatchSettings
 import com.pendulum.format.wire.WirePaths
 import com.pendulum.format.wire.WireProtocol
-import com.pendulum.wear.record.RecordPhase
-import com.pendulum.wear.record.RecordingState
+import com.pendulum.wear.record.NightState
 import com.pendulum.wear.record.SessionCustody
-import com.pendulum.wear.record.SessionMarker
 import com.pendulum.wear.record.SessionStore
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -74,17 +73,40 @@ object DataLayerTransfer {
     // --- session ---
 
     fun putSession(ctx: Context, header: SessionHeader) {
-        // A disowned session announces nothing — see `disown`. This is the check that keeps an
-        // erased night from coming back at its close: `finalizeSession` re-puts the header in
-        // state CLOSED, and on the phone `insertIfAbsent` would recreate the row from it.
-        if (isDisowned(SessionStore(ctx).sessionDir(header.sessionHex))) {
-            Log.i(TAG, "session ${header.sessionHex} disowned by the phone: not announced")
-            return
-        }
-        val req = PutDataRequest.create(WirePaths.session(header.sessionHex))
-            .setData(header.encode())
-            .setUrgent()
-        await(client(ctx).putDataItem(req))
+        // A disowned night announces nothing — see `disown`. This is the check that keeps an
+        // erased night from coming back at its close: the close re-puts the header in state
+        // CLOSED, and on the phone `insertIfAbsent` would recreate the row from it.
+        val store = SessionStore(ctx)
+        val dir = store.sessionDir(header.sessionHex)
+        val path = WirePaths.session(header.sessionHex)
+        val put = guardedPut(
+            erased = { isDisowned(dir) || store.isErased(header.sessionHex) },
+            put = {
+                val req = PutDataRequest.create(path).setData(header.encode()).setUrgent()
+                await(client(ctx).putDataItem(req))
+            },
+            retract = { await(client(ctx).deleteDataItems(uri(path))) },
+        )
+        if (!put) Log.i(TAG, "session ${header.sessionHex} erased by the phone: not announced")
+    }
+
+    /**
+     * A put that respects the erasure's tombstone on both sides of the `putDataItem`.
+     *
+     * The tombstone is re-read **just before** the put, and **again just after**: an erasure that
+     * lands while the put waits on GMS (up to 60 s) is the window the lock cannot cover (revue lot
+     * 1d, "fenêtre résiduelle entre la dernière vérification sous verrou et putDataItem"). Seen
+     * after, the item just put is withdrawn. The phone may have received it in between; it then
+     * refuses it itself, the night having started before its last erasure.
+     *
+     * @return true when the item was put and left in place.
+     */
+    internal fun guardedPut(erased: () -> Boolean, put: () -> Unit, retract: () -> Unit): Boolean {
+        if (erased()) return false
+        put()
+        if (!erased()) return true
+        retract()
+        return false
     }
 
     // --- chunks ---
@@ -224,8 +246,9 @@ object DataLayerTransfer {
     // --- preview ---
 
     fun putLive(ctx: Context, preview: LivePreview) {
-        // Same rule as `putSession`: a disowned session leaves nothing new in the store.
-        if (isDisowned(SessionStore(ctx).sessionDir(preview.sessionHex))) return
+        // Same rule as `putSession`: an erased night leaves nothing new in the store.
+        val store = SessionStore(ctx)
+        if (isDisowned(store.sessionDir(preview.sessionHex)) || store.isErased(preview.sessionHex)) return
         val req = PutDataRequest.create(WirePaths.live(preview.sessionHex))
             .setData(preview.encode())
             .setUrgent()
@@ -378,6 +401,40 @@ object DataLayerTransfer {
         return deleted
     }
 
+    // --- settings ---
+
+    /**
+     * The settings the phone connected now put under [WirePaths.SETTINGS], or null when there are
+     * none, no phone is connected, or they cannot be read (a stop time out of bounds included: the
+     * watch then keeps its last value).
+     *
+     * The path is read on every node, and the store can still hold the item a phone the watch was
+     * paired to before put (revue lot refonte-2, constat 7): the first item found could be that
+     * one, and it was then written over the listener's value at every start. See [pickSettings].
+     */
+    fun readSettings(ctx: Context): WatchSettings? {
+        val connected = await(Wearable.getNodeClient(ctx).connectedNodes).map { it.id }.toSet()
+        val buffer = await(client(ctx).getDataItems(uri(WirePaths.SETTINGS), DataClient.FILTER_LITERAL))
+        val data = try {
+            pickSettings(buffer.map { it.uri.host to it.data }, connected)
+        } finally {
+            buffer.release()
+        }
+        return data?.let { bytes ->
+            runCatching { WatchSettings.decode(bytes) }
+                .onFailure { Log.w(TAG, "unreadable watch settings", it) }
+                .getOrNull()
+        }
+    }
+
+    /**
+     * The settings item of a connected node, among (node, payload) pairs. None when no phone is
+     * connected: the value the listener kept stands, and a read of the item of an absent phone
+     * could only be the older one.
+     */
+    internal fun pickSettings(items: List<Pair<String?, ByteArray?>>, connected: Set<String>): ByteArray? =
+        items.firstOrNull { it.first in connected && it.second != null }?.second
+
     // --- evening context ---
 
     /**
@@ -455,6 +512,9 @@ object DataLayerTransfer {
      * the session's `startWallMs` — from the marker for the active one, from the sidecar for the
      * others — against the instant on the phone's clock; the two clocks are a few seconds apart at
      * worst, and a session begun *during* the erasure on either reading is nothing anyone wants.
+     * The nights the phone held at the erasure come with it, and are disowned whatever their
+     * start: the phone refuses them by identifier, and a start read on a clock a few seconds ahead
+     * used to keep one of them here while the phone dropped its chunks.
      *
      * A directory that cannot be dated — no sidecar, so a session killed inside its first five
      * minutes and never finalised — is disowned: the alternative keeps, for ever, a file nothing
@@ -468,9 +528,9 @@ object DataLayerTransfer {
      * written, and [discardIfDisowned] deletes whatever the service writes afterwards at each
      * burst — the recording ends up in nothing, and the phone never hears its name. `AckObserver`
      * then stops the service; `finalizeSession` clears the marker and enqueues `SyncWorker`,
-     * which finds an empty directory and releases it, tombstone included. A session with a
-     * marker but no service behind it — a crash, a kill — is simply deleted, marker included, so
-     * that no resume path brings it back.
+     * which finds an empty directory and releases it, tombstone included. A night with no service
+     * behind it — a crash, a kill — is simply deleted, its state left `ERASED`, so that no resume
+     * path brings it back and no close announces it.
      *
      * The store is given up on after its first failure, for the same reason as in
      * [reconcileAck]: this runs in a GMS callback. The phone deleted the items on its side at the
@@ -481,42 +541,50 @@ object DataLayerTransfer {
         val store = SessionStore(ctx)
         return disownSessions(
             chunksRoot = store.chunksRoot,
-            active = store.readMarker(),
-            recording = RecordingState.state.value.phase != RecordPhase.IDLE,
+            nights = store.nights,
             erasedBeforeMs = erasure.erasedBeforeMs,
             startOf = { dir -> sidecarStart(File(dir, "sidecar.json")) },
             deleteItems = { hex -> deleteItemsOf(ctx, hex) },
-            clearActive = { store.clearActive() },
-            pending = store.pendingCloses,
+            erasedHexes = erasure.hexes,
         )
     }
 
     /**
-     * The disowning itself, with the marker, the clock, the sidecar reader and the store handed in
-     * as values and functions, so that it runs on a temporary directory without Google Play
+     * The disowning itself, with the night states, the sidecar reader and the store handed in as
+     * values and functions, so that it runs on a temporary directory without Google Play
      * Services — the way [reconcileAck] is exercised.
      *
-     * @param active the marker of the session being, or last, recorded — `null` when none.
-     * @param recording whether the recording service is alive behind that marker. A marker with
-     *   no service is a crashed session: deleted outright, marker included.
-     * @param startOf reads a session's start from its directory; `null` when it cannot be dated.
-     * @param deleteItems deletes every item of one session from the store. May throw; the first
+     * **Each night is decided under `SessionCustody`'s lock, from what is on disk and in memory
+     * at that moment** (revue lot 1d, constat 2). The marker and "is the service recording" used
+     * to be read before the lock, and the second from the interface's state, which only says
+     * RECORDING once the start is over: a resume claiming the night in that window saw its
+     * directory deleted without a tombstone, then announced the erased night OPEN and CLOSED.
+     * Now the night is alive when [liveWriter] says so under the lock — the resume declares its
+     * writer under the same lock — and every dated night, alive or not, is left `ERASED`: the
+     * resume refuses it, the close does not announce it, the service's updates do not overwrite
+     * it.
+     *
+     * @param nights the night states; a night started before the erasure is moved to `ERASED`,
+     *   whatever its state, `CLOSING` included (revue lot 1c, constat 2: its retry announced the
+     *   erased night CLOSED/CRASH and the phone recreated the row).
+     * @param startOf reads a night's start from its directory, for a directory with no state (one
+     *   left by a version before the per-night states); `null` when it cannot be dated.
+     * @param deleteItems deletes every item of one night from the store. May throw; the first
      *   throw ends the store calls, never the file deletions.
-     * @param pending the crash closes decided and not yet announced. A disowned session's goes
-     *   with its files (revue lot 1c, constat 2): left there, its retry announced the erased night
-     *   CLOSED/CRASH and the phone recreated the row — the directory had been deleted without a
-     *   tombstone, so `putSession` had nothing to refuse it on. It goes under `SessionCustody`'s
-     *   lock, the one the crash close decides and re-checks under.
+     * @param liveWriter whether a live service writes this night now. Called under the lock.
+     * @param erasedHexes the nights the phone held when it erased: disowned whatever their start,
+     *   as the phone refuses them (revue lot refonte-2, constat 3). Compared by start alone, a
+     *   night started a few seconds before the erasure on a watch whose clock was ahead was kept
+     *   here while the phone dropped its chunks unacknowledged, and they stayed on the watch.
      */
     internal fun disownSessions(
         chunksRoot: File,
-        active: SessionMarker?,
-        recording: Boolean,
+        nights: SessionCustody.Nights,
         erasedBeforeMs: Long,
         startOf: (File) -> Long?,
         deleteItems: (String) -> Unit,
-        clearActive: () -> Unit,
-        pending: SessionCustody.PendingCloses,
+        liveWriter: (String) -> Boolean = { SessionCustody.writerHex == it },
+        erasedHexes: Set<String> = emptySet(),
     ): Disowned {
         val disowned = ArrayList<String>()
         var stopRecording = false
@@ -528,42 +596,58 @@ object DataLayerTransfer {
                 Log.w(TAG, "items of $hex not deleted, the phone's deletion covers them", it)
             }
         }
-        val dirs = chunksRoot.listFiles { f -> f.isDirectory }?.sortedBy { it.name } ?: emptyList()
-        dirs.forEach { dir ->
-            val hex = dir.name
-            val isActive = active != null && active.sessionHex == hex
-            val started = if (isActive) active.startWallMs else startOf(dir)
-            if (started != null && started >= erasedBeforeMs) return@forEach
-
-            SessionCustody.locked {
-                if (isActive && recording) {
-                    dir.listFiles { f -> f.name.endsWith(".pendulum") }?.forEach { it.delete() }
-                    File(dir, DISOWNED_MARKER).writeBytes(ByteArray(0))
-                    stopRecording = true
-                } else {
-                    dir.deleteRecursively()
-                    if (isActive) clearActive()
-                }
-                pending.remove(hex)
+        val dirNames = chunksRoot.listFiles { f -> f.isDirectory }?.map { it.name } ?: emptyList()
+        val stateNames = runCatching { nights.hexes() }.getOrDefault(emptyList())
+        (dirNames + stateNames).distinct().sorted().forEach { hex ->
+            val dir = File(chunksRoot, hex)
+            val outcome = try {
+                SessionCustody.locked { disownOne(hex, dir, nights, erasedBeforeMs, hex in erasedHexes, startOf, liveWriter) }
+            } catch (e: Exception) {
+                Log.w(TAG, "night $hex could not be disowned", e)
+                Disowning.KEPT
             }
-            disowned += hex
-            forgetItems(hex)
-        }
-        // A crash close whose directory the catch-up has already released (every chunk
-        // acknowledged) is dated by the marker it keeps.
-        val seen = dirs.map { it.name }.toSet()
-        pending.hexes().filter { it !in seen }.sorted().forEach { hex ->
-            val gone = SessionCustody.locked {
-                val started = pending.read(hex)?.marker?.startWallMs ?: return@locked false
-                if (started >= erasedBeforeMs) return@locked false
-                pending.remove(hex)
-                true
-            }
-            if (!gone) return@forEach
+            if (outcome == Disowning.KEPT) return@forEach
+            if (outcome == Disowning.STOP) stopRecording = true
             disowned += hex
             forgetItems(hex)
         }
         return Disowned(disowned, stopRecording)
+    }
+
+    private enum class Disowning { KEPT, GONE, STOP }
+
+    /** One night, under the lock. */
+    private fun disownOne(
+        hex: String,
+        dir: File,
+        nights: SessionCustody.Nights,
+        erasedBeforeMs: Long,
+        heldByPhone: Boolean,
+        startOf: (File) -> Long?,
+        liveWriter: (String) -> Boolean,
+    ): Disowning {
+        val r = try {
+            nights.read(hex)
+        } catch (e: java.io.IOException) {
+            // Cannot be moved to ERASED; dated by its directory alone, like an old one.
+            Log.w(TAG, "state of $hex unreadable, the directory is decided alone", e)
+            null
+        }
+        val started = r?.marker?.startWallMs ?: if (dir.isDirectory) startOf(dir) else return Disowning.KEPT
+        if (!heldByPhone && started != null && started >= erasedBeforeMs) return Disowning.KEPT
+        if (r?.state == NightState.ERASED && !dir.exists()) return Disowning.KEPT
+        val alive = liveWriter(hex)
+        if (alive) {
+            // The service holds an open stream here: the files go now, the tombstone catches
+            // what it writes afterwards, and the caller stops it.
+            dir.mkdirs()
+            dir.listFiles { f -> f.name.endsWith(".pendulum") }?.forEach { it.delete() }
+            File(dir, DISOWNED_MARKER).writeBytes(ByteArray(0))
+        } else {
+            dir.deleteRecursively()
+        }
+        if (r != null) nights.write(r.copy(state = NightState.ERASED))
+        return if (alive) Disowning.STOP else Disowning.GONE
     }
 
     /** The session directory carries the tombstone written by [disownSessions]. */

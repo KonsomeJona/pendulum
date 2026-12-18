@@ -7,6 +7,7 @@ import com.pendulum.phone.ui.model.Aggregate
 import com.pendulum.phone.ui.model.ComputationPath
 import com.pendulum.phone.ui.model.Mapping
 import com.pendulum.phone.R
+import com.pendulum.phone.ui.text.plural
 import com.pendulum.phone.ui.text.text
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -94,17 +95,16 @@ class ThresholdsTest {
 
     @Test
     fun `below six nights, the label does not promise 95 percent`() {
-        // The fourth argument is the noun the `n` is counted in: it differs between the rhythm and
+        // The third argument is the counted noun, `n` included: it differs between the rhythm and
         // the hourly count, which do not aggregate the same nights.
-        val noun = Resources.read(R.string.trend_nights_noun_eligible)
         val uncalibrated = Resources.resolve(
-            text(R.string.trend_interval_uncalibrated, "18", "26", 3, noun),
+            text(R.string.trend_interval_uncalibrated, "18", "26", plural(R.plurals.trend_nights_noun_eligible, 3, 3)),
         )
         // The figure 95 does appear, but **denied**: "not a calibrated 95% interval". What must not
         // appear is the canonical form that asserts it.
         assertThat(uncalibrated).doesNotContain("95% CI")
         assertThat(uncalibrated).contains("not a calibrated")
-        assertThat(Resources.resolve(text(R.string.trend_interval_and_n, "18", "26", 6, noun)))
+        assertThat(Resources.resolve(text(R.string.trend_interval_and_n, "18", "26", plural(R.plurals.trend_nights_noun_eligible, 6, 6))))
             .contains("95% CI")
     }
 
@@ -115,11 +115,11 @@ class ThresholdsTest {
         // said "not a calibrated 95% interval" and this line promised one, on the figure the
         // physician reads. The rendered forms are checked, as for the headline.
         val uncalibrated = Resources.resolve(
-            text(R.string.trend_count_second_rank_uncalibrated, 18, 11, 27, 4),
+            plural(R.plurals.trend_count_second_rank_uncalibrated, 4, 18, 11, 27, 4),
         )
         assertThat(uncalibrated).doesNotContain("95% CI")
         assertThat(uncalibrated).contains("not a calibrated")
-        assertThat(Resources.resolve(text(R.string.trend_count_second_rank, 18, 11, 27, 6)))
+        assertThat(Resources.resolve(plural(R.plurals.trend_count_second_rank, 6, 18, 11, 27, 6)))
             .contains("95% CI")
     }
 

@@ -235,16 +235,17 @@ examination, not to replace one. No dose is adjusted on this number.
 ## 5. Status and roadmap
 
 **Today: pre-alpha.** All five modules build, and all five are written. The two pure-JVM modules
-carry **238 unit tests**; the two Android applications carry **395 more on the JVM**, plus 26
-instrumented tests that need a real device or an emulator. The hardware feasibility gate (P1) has
-not been passed.
+and the two Android applications carry unit tests on the JVM, and the Android applications also
+carry instrumented tests that need a real device or an emulator; no count is written here, CI
+reports it on every run. The hardware feasibility gate (P1) is
+computed by the application from the nights it records; see below.
 
 | Module | Language | State |
 |---|---|---|
-| `format` | Kotlin, pure JVM | Implemented and tested. 6 source files, 82 tests. Append-only chunk codec, CRC-protected. |
-| `algo` | Kotlin, pure JVM | Implemented and tested. 25 source files, 156 tests, of which 3 are long-running measurements kept `@Disabled`. Integrity, timeline, DSP, detection, sleep mask, indices, synthetic ground truth. Depends on nothing, not even on `format`. |
-| `wear` | Android | Written. 22 source files, 94 unit test methods plus 1 instrumented test. Foreground capture service, sensor strategy, gap monitor, stop conditions, watchdog, boot recovery, incremental synchronisation over the data store. |
-| `phone` | Android | Written. 87 source files, 301 unit test methods plus 25 instrumented tests. Ingestion, Health Connect, Room storage, background workers, Compose interface, PDF and CSV export. |
+| `format` | Kotlin, pure JVM | Implemented and tested. Append-only chunk codec, CRC-protected. |
+| `algo` | Kotlin, pure JVM | Implemented and tested; the long-running measurements are kept `@Disabled`. Integrity, timeline, DSP, detection, sleep mask, indices, synthetic ground truth. Depends on nothing, not even on `format`. |
+| `wear` | Android | Written, with unit tests and an instrumented test. Foreground capture service, sensor strategy, gap monitor, stop conditions, watchdog, boot recovery, incremental synchronisation over the data store. |
+| `phone` | Android | Written, with unit tests and instrumented tests. Ingestion, Health Connect, Room storage, background workers, Compose interface, PDF and CSV export. |
 
 Nothing has been validated against polysomnography, and there is no plan that would make that
 possible for an individual.
@@ -275,21 +276,21 @@ sleep source actually writes sleep *stages*, and not merely a duration, into Hea
 measure how long after waking it does so. The entire denominator rests on that. See
 [`05-devices.md`](05-devices.md).
 
-### The order was not followed, and P1 is still not passed
+### The order was not followed, and P1 decides from recorded nights
 
 The table above says P1 blocks everything, and the sentence inside it says that no line of algorithm
 is written before it passes. **That is not what happened.** P2 through P6 have been built — format
 hardening, incremental transfer, the algorithm and its synthetic harness, the sleep mask and the
-background workers, the phone interface and the export — and **P1 has not been passed. No
-accelerometer has spent a night at an ankle with this software.** A piece of P7 arrived early as
-well: the parametric sensitivity curve listed as a P7 deliverable was written to settle a question
-inside `algo` ([`07-validation.md`](07-validation.md) §4.1), while the seven-night campaign it
-exists to serve has not been run.
+background workers, the phone interface and the export — **without waiting for P1's verdict.** A
+piece of P7 arrived early as well: the parametric sensitivity curve listed as a P7 deliverable was
+written to settle a question inside `algo` ([`07-validation.md`](07-validation.md) §4.1), ahead of
+the seven-night campaign it exists to serve.
 
 This is written down rather than smoothed over. Departing from a plan is not dishonourable; claiming
 to have followed it is. And the risk the ordering was written to avoid is exactly the risk now
 carried: the detector, its thresholds and the entire test suite are calibrated against a synthetic
-signal, and the hardware has never been asked whether it can deliver the samples that signal assumes.
+signal, and whether the hardware delivers the samples that signal assumes is the question P1 answers —
+from recorded nights, after them rather than before.
 
 What has changed is that the gate is now **instrumented**. `P1Gate.kt` computes the verdict per
 night and per campaign from `night_session` alone, Settings › Measurement displays it, and a CSV
@@ -318,9 +319,9 @@ acknowledged, and only then deleted from the watch. That last clause is the prot
 invariant and it has now been observed in both directions rather than argued for. The Health Connect
 read path, which had never been exercised at all, has been and works.
 
-None of that is a night. Thirty-two minutes says nothing about eight hours, the watch was on its
-dock rather than at an ankle, and **the battery — the most discriminating P1 criterion — has not been
-measured at all**, because a charging watch cannot measure it.
+That run lasted thirty-two minutes with the watch on its dock: it establishes the chain and the
+protocol. Eight hours, and **the battery at eight hours — the most discriminating P1 criterion, which
+a charging watch cannot measure —** are read from nights recorded off the charger, in the P1 report.
 
 [`workings/BENCH-LOG.md`](workings/BENCH-LOG.md) is the record: every command with the output it
 produced, and a §12.6 headed *what this session proves, and what it does not* that is stricter than

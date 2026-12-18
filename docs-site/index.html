@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pendulum — restless legs, measured at the ankle</title>
-<meta name="description" content="Open-source app that tracks leg movements during sleep from a Wear OS watch worn at the ankle. Measures the rhythm of periodic limb movements (PLMS) linked to restless legs syndrome. Not a medical device.">
+<title>Pendulum — leg movements</title>
+<meta name="description" content="Open-source app that tracks leg movements during sleep from a Wear OS watch worn at the ankle. Measures the rhythm of periodic limb movements in sleep (PLMS). It does not diagnose restless legs syndrome and is not a medical device.">
   <link rel="canonical" href="https://konsomejona.github.io/pendulum/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://konsomejona.github.io/pendulum/">
@@ -85,7 +85,7 @@
         "name": "Does it need a subscription, an account, or an internet connection?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "None of the three. The application declares no network permission at all, which means the operating system will not let it open a connection even if it tried — a property you can verify on the installed package rather than trust. There is no account, no analytics and no advertising. Your data leaves the device only through an export you trigger yourself."
+          "text": "None of the three. The application declares no INTERNET permission, which means the operating system will not let it open a connection of its own — a property you can verify on the installed package rather than trust. There is no account, no analytics and no advertising. Your data stays on your watch and your phone; between the two it travels through Google Play services, over Bluetooth or, when Bluetooth is unavailable, end-to-end encrypted through Google's servers. It leaves them only through an export you trigger yourself."
         }
       },
       {
@@ -126,7 +126,7 @@
 <section class="hero">
   <div class="wrap">
     <p class="eyebrow">Open source &middot; Android and Wear OS</p>
-    <h1 class="hero-h1">Track leg movements in sleep.<br><span class="hero-em">Restless legs, measured at the ankle.</span></h1>
+    <h1 class="hero-h1">Track leg movements in sleep.<br><span class="hero-em">Measured at the ankle.</span></h1>
     <p class="hero-tag">The amplitude decays. The period holds.</p>
     <p class="hero-lede">
       Pendulum records raw acceleration from a Wear OS watch worn at the ankle and reports whether
@@ -151,8 +151,9 @@
         The accelerometer readings are real. The published rules for the duration of a movement and
         for what makes a series are applied to them; the detection thresholds are this project's own,
         because the published ones are defined on muscle activity, not acceleration. On synthetic
-        nights where the truth is known, only about 6 % of the true index survives, and a rhythm is
-        returned on only 2 nights out of 20. A high figure over several nights is a reason to show these nights to a
+        nights where the truth is known, the index the application computes keeps about half of the
+        true index on a typical night (47 %, from 19 % to 71 % across nights) and 14 % when the leg
+        movements are strong, and a rhythm is returned on 9 nights out of 20. A high figure over several nights is a reason to show these nights to a
         sleep physician. <strong>A low figure is not a reason not to worry</strong>: it is what this
         chain produces even when the movements are numerous.</p>
       </div>
@@ -171,9 +172,9 @@
 
     <p class="status">
       <span class="pill">Pre-alpha</span>
-      <span class="status-txt">All five modules build; 238 unit tests on the two pure-JVM modules.</span>
+      <span class="status-txt">All five modules build; the signal chain is covered by unit tests on the two pure-JVM modules.</span>
     </p>
-    <p class="status-txt">Not on the Play Store. Installing it takes a computer:
+    <p class="status-txt">On Google Play for the phone and the watch, or as APK files from GitHub:
     <a href="#install">the installation guide, step by step</a>.</p>
   </div>
 </section>
@@ -686,21 +687,46 @@
 <!--
   Ecrit pour quelqu'un qui n'est pas ingenieur. Les etapes de la montre suivent la documentation
   officielle Android (developer.android.com : tools/adb, studio/debug/dev-options,
-  training/wearables/get-started/debug-wifi), lue le 2026-12-17. Ce qui n'a pas ete verifie sur
-  une vraie montre est dit comme tel dans le texte.
+  training/wearables/get-started/debug-wifi), lue le 2026-12-17. La voie Google Play vient en
+  tete (decision du 2026-12-18 : Play ET guide adb) ; les deux moities doivent venir de la meme
+  source, sinon leurs signatures different et elles ne se voient pas.
 -->
 <section class="band band-alt" id="install">
   <div class="wrap">
     <p class="eyebrow">Installing it</p>
-    <h2>From the release to your ankle, step by step</h2>
+    <h2>From the store to your ankle, step by step</h2>
     <p class="measure">
-      Pendulum is not on the Play Store, so it cannot be installed from the watch or the phone alone.
-      The phone half is an ordinary file you open on the phone. The watch half has to be sent to the
-      watch from a computer, over Wi-Fi, with Google's own tool for developers. It is done once, and
-      takes about twenty minutes the first time. You need an Android phone (Android 11 or later), a
-      Wear OS watch (API 33 or later; the project was developed on a Pixel Watch 3) already paired
-      with that phone in its companion app, a computer on the same Wi-Fi network as the watch, and a
-      second device that writes your sleep into Health Connect.
+      <strong>From Google Play, recommended.</strong> Install
+      <a href="https://play.google.com/store/apps/details?id=me.takohi.pendulum">Pendulum from Google
+      Play</a> on the phone (Android 11 or later). Then open the Play Store on the watch (Wear OS,
+      API 33 or later; the project was developed on a Pixel Watch 3), search for Pendulum and install
+      it there; the phone application&rsquo;s setup also has a button that opens that page on the
+      watch. The watch must already be paired with the phone in its companion app, and you need a
+      second device that writes your sleep into Health Connect. Then continue at
+      <a href="#install-setup">Set up on the phone</a> below.
+    </p>
+    <p class="measure">
+      <strong>Both halves must come from the same source</strong>: both from Google Play, or both
+      from the same GitHub release. The two applications only see each other when they carry the
+      same signature, and Google Play signs its copies with a key of its own, so a Play build and a
+      GitHub build do not carry the same signature. Mixed, they install and run, and the phone never
+      finds the watch.
+    </p>
+    <p class="measure">
+      <strong>Coming from version 0.1.0 or 0.2.0?</strong> Those releases used the application id
+      <span class="mono">com.pendulum</span>; from 0.3.0 it is
+      <span class="mono">me.takohi.pendulum</span>, which Android treats as another application.
+      Export your nights from the old application first, then uninstall
+      <span class="mono">com.pendulum</span> on the phone <em>and</em> on the watch, and install
+      <span class="mono">me.takohi.pendulum</span> on both. Left side by side, the old watch
+      application goes on sending to the old phone application, and the new one receives nothing.
+    </p>
+    <p class="measure">
+      <strong>From a GitHub release, for those who prefer the APK files.</strong> The phone half is
+      an ordinary file you open on the phone. The watch half has to be sent to the watch from a
+      computer, over Wi-Fi, with Google&rsquo;s own tool for developers. It is done once, and takes
+      about twenty minutes the first time. You need, besides the phone, the watch and the sleep
+      source above, a computer on the same Wi-Fi network as the watch.
     </p>
 
     <ol class="limits">
@@ -761,7 +787,7 @@
         is already on the watch; docs/09-release.md says what to do. Wireless debugging can then be
         turned off again on the watch.</p>
       </li>
-      <li class="limit">
+      <li class="limit" id="install-setup">
         <p class="limit-h">Set up on the phone</p>
         <p>Open Pendulum on the phone and go through its six setup steps. The third one checks that the
         watch application answers; if it does not, the watch is out of Bluetooth range or the
@@ -787,10 +813,12 @@
         <p class="limit-h">Each morning</p>
         <p>Put the watch back on its charger: a minute of charging ends the night and lets the watch
         send the rest to the phone. The recording also stops on its own when you are up and walking
-        about, after ten hours, or at 10:00 in the morning (local time) once it has run for more than
-        an hour. That 10:00 cut-off cannot be changed in this version, so a night that goes on past
-        10:00 is cut there. Nothing is posted on the phone in the morning: open Pendulum to see that
-        the night arrived. Nothing is aggregated before three eligible nights.</p>
+        about, after ten hours, or at the stop time (local time) once it has run for more than an
+        hour. The stop time is 10:00 by default and can be set between 05:00 and 12:00 in the
+        phone's Settings; it applies from the next night the watch starts after receiving it. Once
+        the watch has finished, the phone posts one notification for the night, if you allowed
+        notifications; it carries no result, and tapping it opens the night.
+        Nothing is aggregated before three eligible nights.</p>
       </li>
     </ol>
 
@@ -864,10 +892,13 @@
 
       <details>
         <summary>Does it need a subscription, an account, or an internet connection?</summary>
-        <p>None of the three. The application declares no network permission at all, which means the
-        operating system will not let it open a connection even if it tried — a property you can
-        verify on the installed package rather than trust. There is no account, no analytics and no
-        advertising. Your data leaves the device only through an export you trigger yourself.</p>
+        <p>None of the three. The application declares no INTERNET permission, which means the
+        operating system will not let it open a connection of its own — a property you can verify on
+        the installed package rather than trust. There is no account, no analytics and no
+        advertising. Your data stays on your watch and your phone; between the two it travels
+        through Google Play services, over Bluetooth or, when Bluetooth is unavailable, end-to-end
+        encrypted through Google&rsquo;s servers. It leaves them only through an export you trigger
+        yourself.</p>
       </details>
 
       <details>
@@ -893,7 +924,8 @@
     </p>
     <p class="foot-meta">
       Source under the GNU Affero General Public License v3.0 · documentation under CC BY-NC-SA 4.0 ·
-      the authoritative working documents are those under <span class="mono">docs/workings/</span>.
+      the authoritative working documents are those under <span class="mono">docs/workings/</span> ·
+      <a href="privacy.html">Privacy policy</a>.
     </p>
   </div>
 </footer>

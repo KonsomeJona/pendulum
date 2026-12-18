@@ -1,5 +1,6 @@
 package com.pendulum.phone.ui.export
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -89,7 +90,7 @@ fun ExportScreen(
 ) {
     val c = LocalPendulumColors.current
     val unavailableReason = if (state.eligibleNights < Aggregate.MIN_NIGHTS_AGGREGATE) {
-        stringResource(R.string.export_unavailable, Aggregate.MIN_NIGHTS_AGGREGATE)
+        pluralStringResource(R.plurals.export_unavailable, Aggregate.MIN_NIGHTS_AGGREGATE, Aggregate.MIN_NIGHTS_AGGREGATE)
     } else {
         null
     }
@@ -118,7 +119,7 @@ fun ExportScreen(
                 color = c.textSecondary,
             )
             Text(
-                stringResource(R.string.export_eligible_nights, state.eligibleNights),
+                pluralStringResource(R.plurals.export_eligible_nights, state.eligibleNights, state.eligibleNights),
                 style = PendulumType.bodyNum,
                 color = c.textSecondary,
             )
