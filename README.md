@@ -374,28 +374,31 @@ which subject.
 
 ## Licence
 
-Pendulum is **dual-licensed**. The source code is under the **GNU Affero General Public License
-v3.0** ([`LICENSE`](LICENSE)): use, study, modify and redistribute it freely, including for research,
-provided derivative works stay under the AGPL and a modified version offered over a network makes
-its source available to its users. The documentation — `docs/`, and the prose of this README and of
-the site — is under **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**
+Pendulum is **source-available, free for non-commercial use (PolyForm Noncommercial 1.0.0); commercial
+use reserved to the author**. The source code is under the **[PolyForm Noncommercial License
+1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)** ([`LICENSE`](LICENSE)): read,
+study, run, modify and share it for any non-commercial purpose — personal use, research, hobby
+projects, and use by charities, educational, public research, health and government institutions.
+It does not meet the OSI definition, which requires allowing commercial use. The
+documentation — `docs/`, and the prose of this README and of the site — is under
+**[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**
 ([`LICENSE-docs`](LICENSE-docs)).
 
-**Commercial licensing.** To incorporate Pendulum into a closed-source product without the
-obligations of the AGPL, a separate commercial licence is available — open an issue titled
-`commercial licence`. It covers only the parts whose rights the maintainer holds: contributions from
-third parties enter under the licence of the files they touch ([`CONTRIBUTING.md`](CONTRIBUTING.md))
-and are not covered by it. A licence cannot compel anyone to share revenue; it can only make a commercial
-user's cheapest legal path lead through a conversation, and nothing stops a company reading the
-specification and reimplementing the method, since copyright protects the expression and not the
-algorithm.
+**Earlier versions.** Versions up to and including v0.3.0 were published under the GNU Affero General
+Public License v3.0, and they remain under it for anyone who received them (its section 2 grants
+its rights irrevocably, provided its conditions are met). The change applies from the commit that replaced
+[`LICENSE`](LICENSE) on 2026-12-19.
+
+**Commercial licensing.** Commercial use is reserved to the author. To use Pendulum commercially,
+open an issue titled `commercial licence`. A licence cannot compel anyone to share revenue; nothing
+stops a company reading the specification and reimplementing the method, since copyright protects
+the expression and not the algorithm.
 
 ## Contributing
 
-Contributions are welcome, under the licence of the files they touch (AGPL-3.0 for the code,
-CC BY-NC-SA 4.0 for the documentation) and with a DCO sign-off (`git commit -s`) — see
-[`CONTRIBUTING.md`](CONTRIBUTING.md). No Contributor Licence Agreement is required. Security reports
-go through [`SECURITY.md`](SECURITY.md).
+Issues and bug reports are welcome; external code contributions are not accepted for now, so that
+the author can keep licensing the code commercially — see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Security reports go through [`SECURITY.md`](SECURITY.md).
 
 ## Prior art
 

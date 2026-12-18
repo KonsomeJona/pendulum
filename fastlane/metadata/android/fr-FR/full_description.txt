@@ -34,8 +34,8 @@ CONFIDENTIALITÉ
 
 L'application ne déclare aucune permission INTERNET : elle ne peut ouvrir aucune connexion réseau par elle-même, ce que l'on peut vérifier sur le paquet installé. Aucune analytique, aucun rapport de plantage, aucune publicité. Vos données restent sur votre montre et votre téléphone. Entre les deux, elles passent par les services Google Play — en Bluetooth, ou chiffrées de bout en bout via les serveurs de Google si le Bluetooth est indisponible. Elles n'en sortent que par un export que vous déclenchez.
 
-LOGICIEL LIBRE
+CODE SOURCE
 
-Le code source, la spécification et le raisonnement de chaque décision, y compris ce qui ne fonctionne pas, sont publiés sous licence AGPL-3.0.
+Code source ouvert à la lecture, libre pour un usage non commercial (PolyForm Noncommercial 1.0.0) ; usage commercial réservé à l'auteur.
 
 Captures : données de démonstration.

@@ -1,34 +1,25 @@
 # Contributing to Pendulum
 
-Contributions are welcome. Before you spend time on a change, please read this — in particular the
-section on licensing and sign-off, which says under what terms your contribution enters the project.
+Issues and bug reports are welcome. External code contributions are not accepted for now; please
+read the section below before you spend time on a change.
 
-## Licensing of contributions, and sign-off
+## Why outside code is not accepted, for now
 
-There is no Contributor Licence Agreement to sign. Contributions are accepted under the licence of the
-files they touch — the same terms you received them under ("inbound = outbound"):
+The code is under the PolyForm Noncommercial License 1.0.0 ([`LICENSE`](LICENSE)): source-available,
+free for non-commercial use; commercial use reserved to the author. A change written by someone else
+and received under that licence would stay theirs, under a licence that forbids commercial use — and
+the author could then no longer sell, or license commercially, any build that contains it. So, until
+that is settled:
 
-- source code and build files: **AGPL-3.0**, see [`LICENSE`](LICENSE);
-- documentation — the documents in `docs/`, and the prose of the README and of the site:
-  **CC BY-NC-SA 4.0**, see [`LICENSE-docs`](LICENSE-docs).
+- **issues, bug reports, measurements and reviews** are welcome, and need nothing signed;
+- **pull requests with code or documentation** will be closed without being merged;
+- any contribution accepted in the future will require, first, a **written agreement** from its
+  author that allows the author of Pendulum to use it commercially and to license it under other
+  terms. Nothing of the kind exists yet; open an issue to ask before writing the change.
 
-You keep your copyright. Please sign off each commit with a `Signed-off-by:` line, which certifies the
-[Developer Certificate of Origin](https://developercertificate.org/): that you wrote the change, or
-otherwise have the right to submit it under the licence above. Git adds the line for you:
-
-```bash
-git commit -s
-```
-
-Forgot it? `git commit --amend -s` for the last commit, or `git rebase --signoff <base>` for a series.
-
-One consequence worth stating, because the README offers a separate commercial licence: that offer
-can only cover what the maintainer holds the rights to. A contribution received under the AGPL (code)
-or under CC BY-NC-SA (documentation) stays under that licence, and including it in a commercially
-licensed build would need its author's separate permission. Nothing is asked of you here on that
-account.
-
-Bug reports, measurements, and reviews need no sign-off at all, and are just as valuable.
+The documentation (`docs/`, the prose of the README and of the site) stays under
+**CC BY-NC-SA 4.0**, see [`LICENSE-docs`](LICENSE-docs). Versions up to and including v0.3.0 were
+published under AGPL-3.0 and remain under it for anyone who received them.
 
 ## What is most useful
 
@@ -43,9 +34,8 @@ In rough order of value to the project:
    secondary sources because the manual is paywalled. The Periodicity Index has two contradictory
    formulations circulating in its own author's publications. If you have the primary texts and the
    implementation is wrong, that is the most valuable bug report possible.
-3. **Independent implementations of the detector**, to compare against. Divergence between two
-   honest implementations is information.
-4. Code, in the usual sense.
+3. **Independent implementations of the detector**, in your own repository, to compare against.
+   Divergence between two honest implementations is information.
 
 ## Ground rules for code
 
