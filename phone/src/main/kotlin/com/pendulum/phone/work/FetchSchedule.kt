@@ -1,5 +1,7 @@
 package com.pendulum.phone.work
 
+import com.pendulum.phone.db.HcSnapshotEntity
+import com.pendulum.phone.health.SleepReader
 import com.pendulum.phone.time.Durations
 
 /**
@@ -138,6 +140,21 @@ object FetchSchedule {
         val last = lastAttemptMs ?: return true
         return nowMs - last >= minBetweenMs
     }
+
+    /**
+     * The instant the burst guard of [opportunisticAllowed] measures from, out of all the rows
+     * logged for a night.
+     *
+     * A row whose outcome is `BACKGROUND_READ_UNAVAILABLE` does not count. It is what a phone
+     * without background reading logs when the charger wakes a closed application: the permission
+     * was checked and Health Connect was never queried, so there is no provider to protect from a
+     * burst — and counting it kept the read out for ten minutes at exactly the moment this phone
+     * can read, the user opening the application a few minutes after plugging in. The row is still
+     * written and still advances the ladder; it only stops being the last *read*.
+     */
+    fun lastAttemptForBurstGuardMs(rows: List<HcSnapshotEntity>): Long? =
+        rows.filter { it.outcome != SleepReader.Availability.BACKGROUND_READ_UNAVAILABLE.name }
+            .maxOfOrNull { it.fetchedAtMs }
 
     /** Minimum delay between two opportunistic reads. Burst guard, nothing more. */
     val MIN_BETWEEN_OPPORTUNISTIC_MS: Long = Durations.ACTIVE.minBetweenOpportunisticMs

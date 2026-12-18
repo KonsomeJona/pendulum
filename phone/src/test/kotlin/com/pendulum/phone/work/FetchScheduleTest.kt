@@ -1,5 +1,7 @@
 package com.pendulum.phone.work
 
+import com.pendulum.phone.db.HcSnapshotEntity
+import com.pendulum.phone.health.SleepReader
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.util.concurrent.TimeUnit
@@ -161,5 +163,40 @@ class FetchScheduleTest {
         assertThat(
             FetchSchedule.shouldRescore("rec-1", 100L, 42, null, null, 0)
         ).isFalse()
+    }
+
+    // Neon integration review, finding 3: a background attempt that could not read anything
+    // (permission missing, nothing queried) must not keep the foreground read out for 10 minutes.
+
+    private fun row(fetchedAtMs: Long, outcome: String) = HcSnapshotEntity(
+        sessionHex = "abc", fetchedAtMs = fetchedAtMs, attemptIndex = FetchSchedule.OPPORTUNISTIC_INDEX,
+        recordsJson = "{}", outcome = outcome,
+    )
+
+    @Test
+    fun `a background attempt that could not read does not hold the foreground read back`() {
+        val failedAt = end + h(1)
+        val rows = listOf(row(failedAt, SleepReader.Availability.BACKGROUND_READ_UNAVAILABLE.name))
+
+        val lastMs = FetchSchedule.lastAttemptForBurstGuardMs(rows)
+
+        assertThat(lastMs).isNull()
+        // Five minutes later the user opens the application: the read must go through.
+        assertThat(opportunistic(failedAt + min(5), lastMs)).isTrue()
+    }
+
+    @Test
+    fun `a read that did query Health Connect still holds the burst guard`() {
+        val readAt = end + h(1)
+        val rows = listOf(
+            row(readAt - min(30), SleepReader.Availability.BACKGROUND_READ_UNAVAILABLE.name),
+            row(readAt, "READ_FAILED"),
+        )
+
+        val lastMs = FetchSchedule.lastAttemptForBurstGuardMs(rows)
+
+        assertThat(lastMs).isEqualTo(readAt)
+        assertThat(opportunistic(readAt + min(5), lastMs)).isFalse()
+        assertThat(opportunistic(readAt + min(10), lastMs)).isTrue()
     }
 }

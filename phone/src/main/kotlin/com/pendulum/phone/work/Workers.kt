@@ -176,7 +176,8 @@ class SleepFetchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx,
             // close, and we reschedule nothing. The ladder carries on separately, driven by its
             // own rungs — the two paths do not tread on each other because the attempt count
             // ignores the opportunistic rows.
-            if (!FetchSchedule.opportunisticAllowed(endMs, now, db.hcSnapshotDao().latest(hex)?.fetchedAtMs)) {
+            val lastAttemptMs = FetchSchedule.lastAttemptForBurstGuardMs(db.hcSnapshotDao().ofSession(hex))
+            if (!FetchSchedule.opportunisticAllowed(endMs, now, lastAttemptMs)) {
                 return Result.success()
             }
         } else {

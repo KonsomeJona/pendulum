@@ -50,7 +50,8 @@ object OpportunisticTrigger {
             // continue the ladder scheduled elsewhere — a provider can rewrite a session — but that
             // does not justify a read at every plug-in.
             if (last?.selectedRecordId != null) continue
-            if (!FetchSchedule.opportunisticAllowed(endMs, nowMs, last?.fetchedAtMs)) continue
+            val lastAttemptMs = FetchSchedule.lastAttemptForBurstGuardMs(db.hcSnapshotDao().ofSession(s.sessionHex))
+            if (!FetchSchedule.opportunisticAllowed(endMs, nowMs, lastAttemptMs)) continue
 
             val request = OneTimeWorkRequestBuilder<SleepFetchWorker>()
                 .setInputData(workDataOf(KEY_SESSION to s.sessionHex, KEY_OPPORTUNISTIC to true))
