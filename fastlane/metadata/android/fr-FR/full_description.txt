@@ -12,7 +12,7 @@ La mesure conventionnelle est un nombre par heure de sommeil. Pendulum le calcul
 
 POURQUOI LE RYTHME PLUTÔT QUE LE NOMBRE
 
-La période d'un pendule ne dépend pas de l'amplitude de son balancement. Il en va de même ici. Dans une étude publiée sur deux nuits, le compte horaire variait d'environ 43 % d'une nuit à l'autre et l'intervalle moyen (en log) entre deux mouvements de 3,6 % : douze fois moins. Cette stabilité est celle de la grandeur physiologique, pas de son estimation par l'application. Sur des nuits synthétiques, l'estimation s'en écarte de 11 % en médiane dans le banc de test, et l'application ne rend un rythme que sur 9 nuits sur 20. Cet intervalle n'a pas non plus besoin de dénominateur.
+La période d'un pendule ne dépend pas de l'amplitude de son balancement. Il en va de même ici. Dans une étude publiée sur deux nuits, le compte horaire variait d'environ 43 % d'une nuit à l'autre et l'intervalle moyen (en log) entre deux mouvements de 3,6 % : douze fois moins. Cette stabilité est celle de la grandeur physiologique, pas de son estimation par l'application. Dans le banc de test, l'estimation s'en écarte de 11 % en médiane ; la chaîne de l'application ne rend un rythme que sur 9 nuits synthétiques sur 20. Cet intervalle n'a pas non plus besoin de dénominateur.
 
 Pendulum suit donc le rythme fondamental, en secondes, et rapporte le compte à part.
 

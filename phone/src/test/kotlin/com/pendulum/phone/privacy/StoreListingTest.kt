@@ -28,7 +28,7 @@ class StoreListingTest {
             assertThat(length(listing(locale, "title.txt").trim())).describedAs("$locale title").isLessThanOrEqualTo(30)
             assertThat(length(listing(locale, "short_description.txt").trim())).describedAs("$locale short").isLessThanOrEqualTo(80)
             assertThat(length(listing(locale, "full_description.txt"))).describedAs("$locale full").isLessThanOrEqualTo(4000)
-            assertThat(length(listing(locale, "changelogs/1.txt"))).describedAs("$locale changelog").isLessThanOrEqualTo(500)
+            assertThat(length(listing(locale, "changelogs/default.txt"))).describedAs("$locale changelog").isLessThanOrEqualTo(500)
         }
     }
 
@@ -44,8 +44,30 @@ class StoreListingTest {
 
     @Test
     fun `the rhythm claim says what the application itself returns`() {
-        assertThat(flat(listing("en-US", "full_description.txt"))).contains("9 nights out of 20")
-        assertThat(flat(listing("fr-FR", "full_description.txt"))).contains("9 nuits sur 20")
+        assertThat(flat(listing("en-US", "full_description.txt"))).contains("9 synthetic nights out of 20")
+        assertThat(flat(listing("fr-FR", "full_description.txt"))).contains("9 nuits synthétiques sur 20")
+    }
+
+    @Test
+    fun `the 11 percent and the 9 nights are not read as one figure`() {
+        // 11 % is the bench's error under its own gain; 9 of 20 is the chain the application runs.
+        // Joined by "and" in one clause, they read as "11 % error on those 9 nights".
+        assertThat(flat(listing("en-US", "full_description.txt")))
+            .doesNotContain("in the test harness, and the application returns")
+            .contains("In the test harness the estimate is off by a median of 11%; the chain the application runs")
+        assertThat(flat(listing("fr-FR", "full_description.txt")))
+            .doesNotContain("dans le banc de test, et l'application")
+            .contains("Dans le banc de test, l'estimation s'en écarte de 11 % en médiane ; la chaîne de l'application")
+    }
+
+    @Test
+    fun `the changelog is the default one, read for every versionCode`() {
+        // `supply` reads `changelogs/<versionCode>.txt`, else `default.txt`. The published codes come
+        // from the tag (300 for v0.3.0) and the watch's are offset by 1 000 000: a `1.txt` is read by
+        // no upload.
+        for (locale in locales) {
+            assertThat(fileOrNull("fastlane/metadata/android/$locale/changelogs/1.txt")).describedAs(locale).isNull()
+        }
     }
 
     @Test
@@ -67,8 +89,8 @@ class StoreListingTest {
     fun `the changelogs carry no test count`() {
         // Both counts were stale the day they were checked; a number nobody recounts is wrong.
         for (locale in locales) {
-            assertThat(listing(locale, "changelogs/1.txt")).doesNotContainPattern("\\d+\\s+(unit\\s+)?tests")
-            assertThat(listing(locale, "changelogs/1.txt")).containsPattern("tests")
+            assertThat(listing(locale, "changelogs/default.txt")).doesNotContainPattern("\\d+\\s+(unit\\s+)?tests")
+            assertThat(listing(locale, "changelogs/default.txt")).containsPattern("tests")
         }
     }
 
@@ -98,6 +120,16 @@ class StoreListingTest {
     private fun flat(s: String) = s.replace("&rsquo;", "'").replace(Regex("\\s+"), " ")
 
     private fun listing(locale: String, name: String) = textOf("fastlane/metadata/android/$locale/$name")
+
+    private fun fileOrNull(path: String): File? {
+        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
+        while (dir != null) {
+            val candidate = File(dir, path)
+            if (candidate.isFile) return candidate
+            dir = dir.parentFile
+        }
+        return null
+    }
 
     private fun textOf(path: String): String {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile

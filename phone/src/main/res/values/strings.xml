@@ -816,8 +816,13 @@
     <string name="quiz_answer_no">A negative answer makes restless legs syndrome less likely, but it does not rule it out: the diagnosis is clinical, and it rests on five criteria that only a physician can check.</string>
     <string name="quiz_header">This questionnaire is about what you feel while awake. It is independent of the measurement made by the watch: the two go together, neither replaces the other.</string>
 
-    <string name="quiz_outcome_consistent">Answers consistent with restless legs syndrome</string>
-    <string name="quiz_outcome_not_consistent">Answers not consistent with restless legs syndrome</string>
+    <!--
+      The outcome reports the answer, not a verdict on the syndrome (revue publication, P-M1). A
+      single question cannot make answers "consistent" or "not consistent" with a disease, and "not
+      consistent" was the reassuring sentence `quiz_answer_no` above exists to avoid.
+    -->
+    <string name="quiz_outcome_consistent">You answered yes to the screening question</string>
+    <string name="quiz_outcome_not_consistent">You answered no to the screening question</string>
     <string name="quiz_outcome_incomplete">Questionnaire incomplete</string>
     <string name="quiz_outcome_body">This questionnaire is a screening tool. It makes no diagnosis: the five diagnostic criteria must be checked by a physician, in particular to rule out the conditions that mimic RLS (cramps, neuropathy, positional discomfort, drug-induced akathisia).</string>
     <string name="quiz_outcome_export">Your answers are included in the exportable report.</string>

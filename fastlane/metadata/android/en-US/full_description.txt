@@ -12,7 +12,7 @@ The conventional measure is a count per hour of sleep. Pendulum computes it and 
 
 WHY THE RHYTHM RATHER THAN THE COUNT
 
-A pendulum's period does not depend on how far it swings. The same split applies here. In a published two-night study, the hourly count varied by about 43% from one night to the next and the mean (log) interval between movements by 3.6%: twelve times less. That stability belongs to the physiological quantity, not to this application's estimate of it. On synthetic nights, the estimate is off by a median of 11% in the test harness, and the application returns a rhythm on 9 nights out of 20, and nothing on the others. The interval also needs no denominator: it comes from the movement times alone.
+A pendulum's period does not depend on how far it swings. The same split applies here. In a published two-night study, the hourly count varied by about 43% from one night to the next and the mean (log) interval between movements by 3.6%: twelve times less. That stability belongs to the physiological quantity, not to this application's estimate of it. In the test harness the estimate is off by a median of 11%; the chain the application runs returns a rhythm on 9 synthetic nights out of 20, and nothing on the others. The interval also needs no denominator: it comes from the movement times alone.
 
 So Pendulum tracks the fundamental rhythm, in seconds, and reports the count separately.
 

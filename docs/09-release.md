@@ -29,13 +29,25 @@ Both applications share the application id `me.takohi.pendulum` and are signed w
 not incidental: **the Wearable Data Layer only exchanges data between applications that share an id
 and a signature.** Installing the phone build from a release and the watch build from a local debug
 build produces two applications that will never see each other, and the failure mode is silence.
-The same holds between Google Play and a release: Play may sign with its own key. Take both halves
-from the same source — both from Play, or both from the same release.
+The same holds between Google Play and a release: Google Play signs its copies with a key of its
+own, so a Play build and a GitHub build do not carry the same signature. Take both halves from the
+same source — both from Play, or both from the same release. The phone application's "Install on the
+watch" button follows that rule: it opens the watch's Play listing only for a phone application
+installed from Play, and the installation guide otherwise.
+
+### Coming from 0.1.0 or 0.2.0
+
+Those releases used the application id `com.pendulum`. From 0.3.0 it is `me.takohi.pendulum`, which
+Android treats as another application: it does not update the old one and does not read its data.
+Export your nights from the old application first (keep the files), then uninstall `com.pendulum`
+on the phone **and** on the watch, and install `me.takohi.pendulum` on both. Left side by side, the
+old watch application goes on recording and sending to the old phone application, and the new one
+receives nothing; the two show the same name, Pendulum.
 
 ### Verifying what you downloaded
 
 Worth doing. This is a health-adjacent application that reads your sleep data, and it is distributed
-by sideloading rather than through a store's review process.
+both through Google Play and by sideloading; a sideloaded file has had no store review.
 
 ```bash
 sha256sum -c SHA256SUMS.txt

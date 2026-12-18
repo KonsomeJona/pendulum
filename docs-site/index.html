@@ -708,8 +708,18 @@
     <p class="measure">
       <strong>Both halves must come from the same source</strong>: both from Google Play, or both
       from the same GitHub release. The two applications only see each other when they carry the
-      same signature, and a Play build and a GitHub build need not be signed with the same key. Mixed,
-      they install and run, and the phone never finds the watch.
+      same signature, and Google Play signs its copies with a key of its own, so a Play build and a
+      GitHub build do not carry the same signature. Mixed, they install and run, and the phone never
+      finds the watch.
+    </p>
+    <p class="measure">
+      <strong>Coming from version 0.1.0 or 0.2.0?</strong> Those releases used the application id
+      <span class="mono">com.pendulum</span>; from 0.3.0 it is
+      <span class="mono">me.takohi.pendulum</span>, which Android treats as another application.
+      Export your nights from the old application first, then uninstall
+      <span class="mono">com.pendulum</span> on the phone <em>and</em> on the watch, and install
+      <span class="mono">me.takohi.pendulum</span> on both. Left side by side, the old watch
+      application goes on sending to the old phone application, and the new one receives nothing.
     </p>
     <p class="measure">
       <strong>From a GitHub release, for those who prefer the APK files.</strong> The phone half is

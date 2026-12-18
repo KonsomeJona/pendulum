@@ -184,6 +184,16 @@ jobs:
       - name: Lint before shipping
         run: ./gradlew :wear:lintDebug :phone:lintDebug --console=plain --continue
 
+      # The manifest check of `ci.yml`, repeated here: a tag can be pushed on a commit whose CI
+      # never ran or was red, and this job is the one that signs. No key is needed to merge the
+      # manifests.
+      - name: Check the release manifests (package, no INTERNET)
+        run: |
+          ./gradlew :phone:processReleaseManifest :wear:processReleaseManifest --console=plain
+          python3 tools/ci/verifier-manifestes.py --package me.takohi.pendulum \
+            phone/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml \
+            wear/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
+
       - name: Build signed artifacts
         env:
           PENDULUM_KEYSTORE_PASSWORD: ${{ secrets.PENDULUM_KEYSTORE_PASSWORD }}
@@ -236,9 +246,18 @@ jobs:
             |---|---|
             | `pendulum-phone-*.apk` | An Android phone, by sideloading |
             | `pendulum-watch-*.apk` | A Wear OS watch, worn at the ankle |
-            | `*.aab` | Not installable directly — the format the Play Store consumes |
+            | `*.aab` | Not installable directly, and not the Google Play build (see `fastlane/README.md`) |
 
             `SHA256SUMS.txt` covers all four. Verify with `sha256sum -c SHA256SUMS.txt`.
+
+            ### Coming from 0.1.0 or 0.2.0
+
+            Those releases used the application id `com.pendulum`; from 0.3.0 it is
+            `me.takohi.pendulum`, which Android treats as another application. Export your nights
+            from the old application first, then uninstall `com.pendulum` on the phone **and** on
+            the watch, and install `me.takohi.pendulum` on both. Kept side by side, the old watch
+            application goes on sending to the old phone application, and nothing reaches the new
+            one.
 
             ### Before installing
 
