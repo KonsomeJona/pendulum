@@ -1,5 +1,6 @@
 package com.pendulum.phone.work
 
+import android.app.ActivityManager
 import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
@@ -210,7 +211,7 @@ class SleepFetchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx,
         // the analysis from the snapshot this read appends. `SleepSourceSelector` still falls back
         // on the heuristic when the preferred source published nothing usable for the night.
         val preferredPackage = PendulumPreferences(applicationContext).preferredSleepSourceNow()
-        val attempt = attempt({ reader.availability() }) {
+        val attempt = attempt({ reader.availability() }, foreground = appInForeground()) {
             reader.read(
                 windowStartMs = session.startWallMs,
                 windowEndMs = endMs,
@@ -254,6 +255,20 @@ class SleepFetchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx,
 
         if (rescore) WorkScheduler.enqueueRescore(applicationContext, hex)
         return Result.success(workDataOf(KEY_SESSION to hex))
+    }
+
+    /**
+     * Whether a screen of the application is showing, measured when the worker runs rather than
+     * carried by the trigger: the opportunistic read enqueued by `onResume` usually runs at once,
+     * with the screen up, but a ladder rung can also fall while the user has it open, and a read
+     * enqueued on screen can run after it was left. Health Connect allows a read without
+     * `READ_HEALTH_DATA_IN_BACKGROUND` only to an application in the foreground; if the measure and
+     * Health Connect disagree, the read throws and `attempt` records it like any other exception.
+     */
+    private fun appInForeground(): Boolean {
+        val info = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(info)
+        return info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
     private suspend fun appendSnapshot(
@@ -364,10 +379,16 @@ class SleepFetchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx,
          */
         suspend fun attempt(
             availability: suspend () -> SleepReader.Availability,
+            foreground: Boolean = false,
             read: suspend () -> SleepReader.Reading?,
         ): Attempt = try {
             val state = availability()
-            if (state != SleepReader.Availability.READY) Attempt.Unavailable(state) else Attempt.Read(read())
+            // `BACKGROUND_READ_UNAVAILABLE` is readable with the application on screen: it is the
+            // read `MainActivity.onResume` triggers (`OpportunisticTrigger`), and the only one a
+            // phone without background reading can ever make (revue Neon n°22).
+            val readable = state == SleepReader.Availability.READY ||
+                (foreground && state == SleepReader.Availability.BACKGROUND_READ_UNAVAILABLE)
+            if (!readable) Attempt.Unavailable(state) else Attempt.Read(read())
         } catch (c: CancellationException) {
             throw c
         } catch (t: Throwable) {

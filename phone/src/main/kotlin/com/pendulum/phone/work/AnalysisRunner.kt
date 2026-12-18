@@ -200,8 +200,10 @@ object AnalysisRunner {
             }
         }
 
-        // Series membership, per rule set. It is rebuilt from the results rather than guessed:
-        // `SeriesBuilder` decides, and it alone.
+        // Series membership (`inSeriesAasm`, `inSeriesWasm`, `stageAtOnset`) is NOT filled here:
+        // `SeriesBuilder`'s series stay inside `NightAnalyzer`, one set per mask and rule, and do
+        // not reach this point. The columns keep their defaults and no screen reads them; the
+        // series counts that are shown come from `plm_result`, which `:algo` computes.
         val events = r.clms.map { c ->
             ClmEventEntity(
                 sessionHex = hex,

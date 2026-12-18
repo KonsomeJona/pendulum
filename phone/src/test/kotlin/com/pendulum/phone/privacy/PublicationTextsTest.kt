@@ -20,8 +20,8 @@ class PublicationTextsTest {
     fun `the questionnaire outcome reports the answer, not a verdict on the syndrome`() {
         val strings = flat(textOf("phone/src/main/res/values/strings.xml"))
         assertThat(strings).doesNotContain("consistent with restless legs syndrome")
-        assertThat(strings).contains("<string name=\"quiz_outcome_consistent\">You answered yes to the screening question</string>")
-        assertThat(strings).contains("<string name=\"quiz_outcome_not_consistent\">You answered no to the screening question</string>")
+        assertThat(strings).contains("<string name=\"quiz_outcome_consistent\">You answered yes to the question</string>")
+        assertThat(strings).contains("<string name=\"quiz_outcome_not_consistent\">You answered no to the question</string>")
     }
 
     @Test

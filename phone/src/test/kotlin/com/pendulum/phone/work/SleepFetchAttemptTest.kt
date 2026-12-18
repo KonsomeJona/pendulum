@@ -40,8 +40,11 @@ class SleepFetchAttemptTest {
 
     private fun attempt(
         availability: suspend () -> SleepReader.Availability = ready,
+        foreground: Boolean = false,
         read: suspend () -> SleepReader.Reading?,
-    ): SleepFetchWorker.Attempt = runBlocking { SleepFetchWorker.attempt(availability, read) }
+    ): SleepFetchWorker.Attempt = runBlocking {
+        SleepFetchWorker.attempt(availability = availability, foreground = foreground, read = read)
+    }
 
     @Test
     fun `a provider that throws during the read is a logged attempt, named after the exception`() {
@@ -75,6 +78,52 @@ class SleepFetchAttemptTest {
         )
 
         assertThat(attempt).isInstanceOf(SleepFetchWorker.Attempt.Unavailable::class.java)
+        assertThat(attempt.outcome).isEqualTo("PERMISSIONS_MISSING")
+        assertThat(reads).isZero()
+    }
+
+    /**
+     * Revue Neon n°22. On a phone whose Health Connect cannot serve background reads, every read
+     * used to be refused — including the one `MainActivity.onResume` triggers, with the
+     * application on screen — while the onboarding promised that the night would be read when the
+     * application is opened. Without the background feature, the foreground is the only way in.
+     */
+    @Test
+    fun `without background reading, a read made while the application is on screen goes through`() {
+        var reads = 0
+        val attempt = attempt(
+            availability = { SleepReader.Availability.BACKGROUND_READ_UNAVAILABLE },
+            foreground = true,
+            read = { reads++; null },
+        )
+
+        assertThat(attempt).isInstanceOf(SleepFetchWorker.Attempt.Read::class.java)
+        assertThat(reads).isEqualTo(1)
+    }
+
+    @Test
+    fun `without background reading, a read made with the application closed is recorded and not attempted`() {
+        var reads = 0
+        val attempt = attempt(
+            availability = { SleepReader.Availability.BACKGROUND_READ_UNAVAILABLE },
+            foreground = false,
+            read = { reads++; null },
+        )
+
+        assertThat(attempt).isInstanceOf(SleepFetchWorker.Attempt.Unavailable::class.java)
+        assertThat(attempt.outcome).isEqualTo("BACKGROUND_READ_UNAVAILABLE")
+        assertThat(reads).isZero()
+    }
+
+    @Test
+    fun `the foreground does not stand in for a missing sleep permission`() {
+        var reads = 0
+        val attempt = attempt(
+            availability = { SleepReader.Availability.PERMISSIONS_MISSING },
+            foreground = true,
+            read = { reads++; null },
+        )
+
         assertThat(attempt.outcome).isEqualTo("PERMISSIONS_MISSING")
         assertThat(reads).isZero()
     }
