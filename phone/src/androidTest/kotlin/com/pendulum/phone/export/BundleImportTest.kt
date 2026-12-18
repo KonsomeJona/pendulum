@@ -9,6 +9,7 @@ import com.pendulum.format.TelemetryPoint
 import com.pendulum.phone.db.PendulumDatabase
 import com.pendulum.phone.db.eraseEverything
 import com.pendulum.phone.ingest.ChunkStore
+import com.pendulum.phone.ingest.ErasureGuard
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -97,6 +98,29 @@ class BundleImportTest {
         if (row.tLastNs != expectedLast) error("tLastNs ${row.tLastNs}, expected $expectedLast")
         if (row.flagsOr != ChunkFormat.FLAG_GAP_BEFORE) {
             error("flagsOr ${row.flagsOr}, expected the flag set on one block (${ChunkFormat.FLAG_GAP_BEFORE})")
+        }
+    }
+
+    /**
+     * Erase everything, reimport the night's bundle, run the purge every ingestion runs: the
+     * chunks stay (revue Neon, constat 1). The erasure keeps the identifiers it held for good, and
+     * the purge used to delete the imported night's directory seconds after the import.
+     */
+    @Test
+    fun aNightImportedAfterTheErasure_keepsItsChunksThroughThePurge() {
+        val prefs = ctx.getSharedPreferences("pendulum_erasure", android.content.Context.MODE_PRIVATE)
+        try {
+            ErasureGuard.remember(ctx, System.currentTimeMillis(), setOf(HEX), android.os.SystemClock.elapsedRealtime(), null)
+
+            runBlocking { NightExporter.importBundle(ctx, bundleOf(chunkWithTelemetry(), hcManifest = emptyMap()).inputStream()) }
+            val store = ChunkStore(ctx)
+            val rows = setOf(HEX)
+            val purged = store.purgeErased(ErasureGuard.load(ctx), System.currentTimeMillis(), rows)
+
+            if (purged.isNotEmpty()) error("the purge removed the imported night: $purged")
+            if (store.listChunkFiles(HEX).isEmpty()) error("the imported night's chunks are gone")
+        } finally {
+            prefs.edit().clear().commit()
         }
     }
 

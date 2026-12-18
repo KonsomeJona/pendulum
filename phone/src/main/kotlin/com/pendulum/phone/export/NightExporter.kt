@@ -7,6 +7,7 @@ import com.pendulum.phone.db.NightSessionEntity
 import com.pendulum.phone.db.PendulumDatabase
 import com.pendulum.phone.ingest.ChunkIngestor
 import com.pendulum.phone.ingest.ChunkStore
+import com.pendulum.phone.ingest.ErasureGuard
 import com.pendulum.phone.work.AnalysisParams
 import com.pendulum.format.wire.WirePaths
 import com.pendulum.phone.work.WorkScheduler
@@ -89,6 +90,12 @@ object NightExporter {
         val store = ChunkStore(context)
         val hex = content.sessionHex
         val m = content.manifest
+
+        // Before anything of the night is written: "erase everything" left its identifier among
+        // the refused ones for good, and the purge every ingestion runs — the one this import
+        // enqueues, or one running for another night — deleted its chunks again (revue Neon,
+        // constat 1). The import is the user's explicit act and wins over the past erasure.
+        ErasureGuard.forget(context, hex)
 
         db.nightDao().insertIfAbsent(
             NightSessionEntity(
