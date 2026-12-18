@@ -2,6 +2,9 @@ package com.pendulum.phone.health
 
 import com.pendulum.phone.health.SleepSourceSelector.Candidate
 import com.pendulum.phone.health.SleepSourceSelector.StageSpan
+import com.pendulum.algo.model.Stage
+import com.pendulum.phone.ingest.TimeAnchor
+import com.pendulum.phone.work.AnalysisParams
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -223,5 +226,53 @@ class SleepSourceSelectorTest {
 
         assertThat(s.chosen).isEqualTo(final)
         assertThat(s.rejected).containsExactly(draft)
+    }
+
+    // -------------------------------------------------------------------------------------
+    // Neon integration review, findings 1 and 5: the time between two fragments must not turn
+    // into sleep, and must not count as coverage.
+    // -------------------------------------------------------------------------------------
+
+    /** Sleep time the algorithm will see for the chosen night, exactly as the rescore builds it. */
+    private fun sleepMinutes(chosen: Candidate): Double {
+        val anchor = TimeAnchor(
+            startWallMs = nightStart, firstEventTimestampNs = 0L, timelineT0Ns = 0L,
+            startElapsedRealtimeNs = 0L,
+        )
+        return Hypnogram.toWindows(
+            chosen.stages, chosen.startMs, chosen.endMs, anchor, AnalysisParams.HolePolicy.EXCLUDE,
+        ).filter { it.stage in setOf(Stage.SLEEP, Stage.LIGHT, Stage.DEEP, Stage.REM) }
+            .sumOf { it.durationMin }
+    }
+
+    @Test
+    fun `two fragments without stages do not count the gap between them as sleep`() {
+        val pkg = "com.durationonly"
+        // 23:00-02:00 and 03:30-07:00: 3 h + 3.5 h of sleep, a 1.5 h gap.
+        val first = candidate(pkg, start = nightStart, end = nightStart + 3 * hour, stageCount = 0)
+            .copy(recordId = "a")
+        val second = candidate(pkg, start = nightStart + 4 * hour + hour / 2, end = nightStart + 8 * hour, stageCount = 0)
+            .copy(recordId = "b")
+
+        val chosen = SleepSourceSelector.select(listOf(first, second), nightStart, nightEnd, null).chosen!!
+
+        // 6 h 30 min = 390 min; the buggy join gave the whole 8 h extent, 480 min.
+        assertThat(sleepMinutes(chosen)).isEqualTo(390.0)
+    }
+
+    @Test
+    fun `a fragment without stages still counts as sleep next to a fragment with stages`() {
+        val pkg = "com.mixed"
+        val withStages = candidate(
+            pkg, start = nightStart, end = nightStart + 3 * hour, stageTypes = listOf(4, 5, 6), stageCount = 18,
+        ).copy(recordId = "a")
+        val without = candidate(pkg, start = nightStart + 4 * hour, end = nightStart + 7 * hour, stageCount = 0)
+            .copy(recordId = "b")
+
+        val chosen = SleepSourceSelector.select(listOf(withStages, without), nightStart, nightEnd, null).chosen!!
+
+        // 3 h of staged sleep + 3 h declared by the fragment without stages = 360 min. The buggy
+        // join dropped the second fragment into an UNKNOWN window: 180 min.
+        assertThat(sleepMinutes(chosen)).isEqualTo(360.0)
     }
 }

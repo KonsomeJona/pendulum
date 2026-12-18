@@ -149,7 +149,8 @@ object SleepSourceSelector {
      *
      * The joined night spans the first start to the last end; its stages are concatenated, so the
      * time between two fragments carries no stage — a hypnogram gap, handled by the hole policy
-     * like any other. Its `recordId` lists the records in time order: a fragment synchronised
+     * like any other. A fragment with no stage of its own contributes a single `STAGE_SLEEPING`
+     * span over its extent. Its `recordId` lists the records in time order: a fragment synchronised
      * later changes it, and a changed record is exactly what triggers a rescore.
      *
      * @return each candidate night, mapped to the records it is made of (itself, when alone).
@@ -176,7 +177,17 @@ object SleepSourceSelector {
                 startMs = parts.minOf { it.startMs },
                 endMs = parts.maxOf { it.endMs },
                 lastModifiedMs = parts.maxOf { it.lastModifiedMs },
-                stages = parts.flatMap { it.stages },
+                stages = parts.flatMap { part ->
+                    // A fragment that declares no stages is a duration, not an absence: it becomes
+                    // one generic "sleeping" stage over exactly its own extent. Without it the
+                    // joined night would carry no stage at all, `Hypnogram.toWindows` would fall
+                    // back on one SLEEP window from the first start to the last end — the gap
+                    // between the fragments counted as sleep — and next to a fragment that does
+                    // have stages, the one without would become an UNKNOWN hole and lose its sleep.
+                    part.stages.ifEmpty {
+                        listOf(StageSpan(part.startMs, part.endMs, Hypnogram.STAGE_SLEEPING))
+                    }
+                },
             )
             out[joined] = parts
         }
