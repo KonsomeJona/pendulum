@@ -32,6 +32,16 @@ class PublicationTextsTest {
         assertThat(strings).doesNotContain("has been withdrawn from Pendulum")
         assertThat(strings).contains("<string name=\"error_hc_02_title\">No access to sleep</string>")
         assertThat(strings).contains("<string name=\"error_hc_02_cause\">Pendulum does not have the permission to read sleep: it was never granted, or it was withdrawn.</string>")
+        // The action and the button serve both cases: nothing to "restore" on a fresh install, and
+        // nothing "already analysed" to promise either.
+        assertThat(strings).doesNotContain("Restore the permission")
+        assertThat(strings).doesNotContain("The nights already analysed are kept")
+        assertThat(strings).contains("<string name=\"error_hc_02_button\">Grant the permission</string>")
+        assertThat(strings).contains("<string name=\"error_hc_02_action\">Nights already analysed are kept; new ones will use the accelerometer mask.</string>")
+        assertThat(flat(textOf("docs/06-interface.md"))).contains("| E-HC-02 | No access to sleep |")
+        val ux = flat(textOf("docs/workings/UX.md"))
+        assertThat(ux).doesNotContain("Sleep access revoked").doesNotContain("Restore the permission")
+        assertThat(ux).contains("**`E-HC-02` — No access to sleep**")
     }
 
     @Test

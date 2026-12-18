@@ -1844,8 +1844,8 @@
     <!-- The button that goes with the manual route: it opens the screen, it does not ask again. -->
     <string name="error_hc_02_button_manual">Open Health Connect</string>
 
-    <string name="error_hc_02_action">The nights already analysed are kept; new ones will use the accelerometer mask.</string>
-    <string name="error_hc_02_button">Restore the permission</string>
+    <string name="error_hc_02_action">Nights already analysed are kept; new ones will use the accelerometer mask.</string>
+    <string name="error_hc_02_button">Grant the permission</string>
 
     <string name="error_hc_03_title">Two sleep sources for this night</string>
     <string name="error_hc_03_cause">Two applications report different durations. Pendulum cannot combine them without risking counting the same minutes twice.</string>
