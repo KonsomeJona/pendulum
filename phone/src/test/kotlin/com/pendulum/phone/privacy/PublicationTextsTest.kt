@@ -25,6 +25,16 @@ class PublicationTextsTest {
     }
 
     @Test
+    fun `a sleep permission never granted is not called revoked`() {
+        // E-HC-02 shows on a fresh install too, before any grant: "revoked" and "withdrawn" were false there.
+        val strings = flat(textOf("phone/src/main/res/values/strings.xml"))
+        assertThat(strings).doesNotContain("Sleep access revoked")
+        assertThat(strings).doesNotContain("has been withdrawn from Pendulum")
+        assertThat(strings).contains("<string name=\"error_hc_02_title\">No access to sleep</string>")
+        assertThat(strings).contains("<string name=\"error_hc_02_cause\">Pendulum does not have the permission to read sleep: it was never granted, or it was withdrawn.</string>")
+    }
+
+    @Test
     fun `the fastlane README lists every App content declaration`() {
         val readme = flat(textOf("fastlane/README.md"))
         for (item in listOf(

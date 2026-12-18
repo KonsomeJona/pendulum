@@ -1825,8 +1825,8 @@
     <string name="error_hc_01_action">You can carry on: Pendulum will estimate sleep from the immobility measured at the ankle. The result will be less precise and every night concerned will be marked.</string>
     <string name="error_hc_01_button">Open Health Connect</string>
 
-    <string name="error_hc_02_title">Sleep access revoked</string>
-    <string name="error_hc_02_cause">The permission to read sleep has been withdrawn from Pendulum.</string>
+    <string name="error_hc_02_title">No access to sleep</string>
+    <string name="error_hc_02_cause">Pendulum does not have the permission to read sleep: it was never granted, or it was withdrawn.</string>
 <!--
       What to do when the permission dialog no longer appears.
 
