@@ -4,6 +4,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+/** Added to the shared versionCode for the watch; see `defaultConfig` below. */
+val WATCH_VERSION_CODE_OFFSET = 1_000_000
+
 android {
     namespace = "com.pendulum.wear"
     compileSdk = 36
@@ -17,10 +20,12 @@ android {
         minSdk = 33
         targetSdk = 35
         // See the root `build.gradle.kts`: a single definition for both applications, injected
-        // from the Git tag at publication. Both modules must carry the same value — the Data Layer
-        // only exchanges between packages with the same `applicationId`, and a watch newer than its
-        // phone is a situation we want to be able to read.
-        versionCode = rootProject.extra["pendulumVersionCode"] as Int
+        // from the Git tag at publication. A single versionName for both applications; the
+        // watch's versionCode is offset by 1 000 000 because Play requires a version code unique
+        // across form factors under one package. The Data Layer depends on `applicationId` and
+        // signature, not on versionCode. The root build keeps the shared code below 1 000 000, so
+        // the two ranges never meet (`WatchVersionCodeTest`, and `VersionCodeTest` in `:phone`).
+        versionCode = WATCH_VERSION_CODE_OFFSET + rootProject.extra["pendulumVersionCode"] as Int
         versionName = rootProject.extra["pendulumVersionName"] as String
 
         // Instrumented tests. They did not exist here, and the bench added them through a patch

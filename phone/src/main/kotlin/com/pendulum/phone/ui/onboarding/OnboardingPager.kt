@@ -402,6 +402,12 @@ fun PairingPage(
             }
 
             PairingState.APP_MISSING_OR_OUT_OF_RANGE -> {
+                // The label and both outcomes follow the route, so that a Play build and a GitHub
+                // build cannot leave a button that says "store" in front of a guide, or the reverse.
+                val context = LocalContext.current
+                val guide = remember(context) {
+                    WatchPairing.installRoute(context) is WatchPairing.InstallRoute.GuideOnPhone
+                }
                 PendulumCard {
                     Text(
                         stringResource(R.string.onboarding_pairing_app_missing_title),
@@ -413,10 +419,6 @@ fun PairingPage(
                     }
                     Spacer(Modifier.height(Spacing.s.dp))
                     Paragraph(stringResource(R.string.onboarding_pairing_app_missing_body))
-                    // The label and both outcomes follow the route, so that flipping
-                    // `WatchPairing.WATCH_APP_ON_PLAY` cannot leave a button that says "store"
-                    // in front of a guide, or the reverse.
-                    val guide = WatchPairing.installRoute() is WatchPairing.InstallRoute.GuideOnPhone
                     installation?.let {
                         val opened = it != WatchPairing.InstallOutcome.FAILED
                         Spacer(Modifier.height(Spacing.s.dp))
@@ -442,8 +444,7 @@ fun PairingPage(
                 ) {
                     Text(
                         stringResource(
-                            if (WatchPairing.installRoute() is WatchPairing.InstallRoute.GuideOnPhone)
-                                R.string.onboarding_pairing_open_guide
+                            if (guide) R.string.onboarding_pairing_open_guide
                             else R.string.onboarding_pairing_install_on_watch,
                         ),
                     )

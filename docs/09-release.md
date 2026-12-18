@@ -170,6 +170,12 @@ passing neither property carries `0.0.0-dev` and code 1, which is what tells a h
 apart from a released one. A ref that does not read as `vMAJOR.MINOR.PATCH` is refused in the first
 second rather than published as version 0.
 
+The phone carries that code as it is, the watch carries it plus 1 000 000: `v1.2.3` gives the phone
+10203 and the watch 1010203. Google Play requires a version code unique across form factors under
+one package, and both applications are one package there; the Data Layer, for its part, depends on
+the application id and the signature, not on the version code. The root build refuses a code of
+1 000 000 or more, so the two ranges never meet.
+
 Running the workflow by hand — Actions → Release → Run workflow — takes the tag from the input, for
 the checkout **and** for the version. That matters because the branch chosen in "Use workflow from"
 is not the thing being released: a manual run publishes the version of the tag typed in.

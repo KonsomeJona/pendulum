@@ -24,6 +24,13 @@ val pendulumVersionName: String =
 val pendulumVersionCode: Int =
     (providers.gradleProperty("pendulum.versionCode").orNull?.toIntOrNull() ?: 1)
 
+// The watch carries this code plus 1 000 000 (`wear/build.gradle.kts`): Play requires a version code
+// unique across form factors under one package. Below that bound the phone's range and the watch's
+// never meet; `v100.0.0` would reach it, and is refused here rather than at upload.
+require(pendulumVersionCode in 1 until 1_000_000) {
+    "pendulum.versionCode must be in 1..999999 (the watch adds 1 000 000), got $pendulumVersionCode"
+}
+
 extra["pendulumVersionName"] = pendulumVersionName
 extra["pendulumVersionCode"] = pendulumVersionCode
 

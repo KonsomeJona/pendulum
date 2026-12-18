@@ -186,14 +186,15 @@
     <string name="onboarding_pairing_app_missing_title">Watch paired, Pendulum not answering on it</string>
     <string name="onboarding_pairing_app_missing_body">The watch is known to this phone, but the Pendulum watch application is not answering. Either it is not installed, or the watch is out of Bluetooth range right now.</string>
     <!--
-      The installation button has two routes, switched by `WatchPairing.WATCH_APP_ON_PLAY`.
+      The installation button has two routes, chosen by `WatchPairing.installRoute`.
 
-      Both applications are on Google Play under the same package, so the button opens the watch's
-      Play listing (`install_` texts below); if no watch can be reached, it opens the same listing on
-      this phone (`install_opened_on_phone`). The `guide_` texts are those of the other route, for a
-      build made outside Play: they send the person to the installation guide of the site, which
-      describes both ways. Whichever way, the two halves must come from the same source — two
-      applications with different signatures never see each other over the Data Layer.
+      A phone application built for Google Play (`-Ppendulum.play=true`) and installed by the Play
+      Store opens the watch's Play listing (`install_` texts below); if no watch can be reached, it
+      opens the same listing on this phone (`install_opened_on_phone`). Every other build, the GitHub
+      releases included, takes the `guide_` route: the installation guide of the site, which
+      describes both ways. Play signs its copies with a key of its own and the GitHub files carry the
+      release key, and two applications with different signatures never see each other over the
+      Data Layer: the two halves must come from the same source.
     -->
     <string name="onboarding_pairing_open_guide">Open the installation guide</string>
     <string name="onboarding_pairing_guide_opened">The installation guide was opened in the browser. It describes both ways to install the watch application: from the Play Store on the watch, or from the pendulum-watch APK of a GitHub release, with a computer. Take it from the same source as this phone application, or the two will not see each other.</string>
