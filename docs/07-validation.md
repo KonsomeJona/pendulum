@@ -1020,7 +1020,7 @@ The realistic table was never found under the ratio criterion and is now found a
 The confusion has not disappeared: a leg that holds within about 0.05–0.1° RMS can still produce ten
 still minutes in a row, on 2 nights out of 20 at 0.05° (τ 120 s) and at 0.1° (τ 600 s) on the
 generator, and a case whose offset moves faster than about 0.5 mg per minute (a quickly cooling case;
-the thermal coefficient of the MEMS was not measured) is not found while it moves. On one seed the
+a hypothesis on the thermal coefficient of the MEMS) is not found while it moves. On one seed the
 table span is not found at all, under every criterion (minimum 0.0), not investigated here.
 How still a sleeping ankle really holds, and what a real bedside table does to a watch, are not
 measured. `OffBodyRegressionTest` asserts the 0.3° rows (τ 120 s, ideal table; τ 600 s, realistic
@@ -1229,9 +1229,8 @@ None of this is validation.
   larger than anything the detector contributes. There is no synthetic test for that, because there
   is nothing to inject ground truth into.
 - **Levels 2 and 3 are the seven-night campaign, after P1.** What this document measures stops at
-  the synthetic levels: the Android modules build and run on emulators, instrumented tests cover the
-  interface guard rails, and the hardware feasibility gate (phase P1) is computed by the application
-  from recorded nights, in its P1 report.
+  the synthetic levels; instrumented tests cover the interface guard rails, and the hardware
+  feasibility gate (phase P1) is computed by the application from recorded nights, in its P1 report.
 - **No level tests what happens after the numbers are computed.** Every assertion above stops at the
   output of `algo`. Most of the path from there to a stored, displayed night is covered by unit
   tests on objects built in memory; what crosses the storage boundary is a handful of instrumented

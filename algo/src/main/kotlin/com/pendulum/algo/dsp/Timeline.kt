@@ -149,7 +149,7 @@ data class TimelineConfig(
      * 0.03-0.06 mg, so one step leaves the case at rest a margin of about ten times its own
      * statistical noise; it also absorbs the residue of a slow sway of the support and a case that
      * cools after leaving the ankle, provided its offset moves less than about 0.5 mg per minute
-     * (a hypothesis: the thermal coefficient of the MEMS was not measured). A leg drifting by 0.1
+     * (a hypothesis on the thermal coefficient of the MEMS). A leg drifting by 0.1
      * degree RMS — whether its time constant is 2 or 10 minutes — moves farther than that within a
      * minute or two most of the time. Measured on the generator in `docs/07-validation.md` §4.6;
      * the ankle drift there is the generator's model. Choice argued, not published.

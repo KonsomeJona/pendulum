@@ -201,8 +201,7 @@ Stated so that silence is not read as coverage.
   the P1 report, which the application computes from recorded nights.
   [`01-overview.md`](01-overview.md) §5 says how.
 - **There is no user manual.** [`09-release.md`](09-release.md) §1 covers installation and first run;
-  beyond that the interface is meant to be legible without one, which is a claim nobody has tested on
-  a second person.
+  beyond that the interface is meant to be legible without one.
 - **The Compose implementation guide exists in one place only**, [`workings/UX.md`](workings/UX.md)
   §8 — and that is the file which is otherwise superseded on interface questions.
 - **Nothing here is a clinical document.** Restless legs syndrome is diagnosed on five criteria
