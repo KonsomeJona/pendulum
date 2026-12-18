@@ -123,7 +123,9 @@ object ImmobilityMask {
      * @param diary manual diary. It does **not** manufacture independence here (see the returned
      *   `independence` value): it bounds the **search** for the SPT, as van Hees 2015 required,
      *   which prevents a nap or a sofa immobility from pre-empting the start of the night.
-     * @param blindZones gaps too long to be interpolated. **A parameter added at the end of the
+     * @param blindZones gaps too long to be interpolated, widened by the settling margin. They
+     *   leave the analysable denominator, and the amplitude criterion does not read them (see
+     *   `Scorer.amplitudeOutsideBlind`). **A parameter added at the end of the
      *   list, and deliberately not inserted after [offBody]**: `blindZones` and `ignoreIntervals`
      *   have the same type, and putting them side by side would mean that a positional call
      *   written against the §4.4 signature would compile silently with the two arguments swapped.
@@ -333,8 +335,10 @@ private class Scorer(
     /** Scorable = inside a continuous segment and outside the excluded off-body. */
     private val scorable = IntervalSet.of(segments).minus(IntervalSet.of(offBody))
 
+    private val blind = IntervalSet.of(blindZones)
+
     /** Analysable = scorable, minus the blind zones. Serves the denominator only. */
-    private val analysable = scorable.minus(IntervalSet.of(blindZones))
+    private val analysable = scorable.minus(blind)
     private val ignore = IntervalSet.of(ignoreIntervals)
 
     private val epochLen = Numeric.samples(cfg.epochSec, fs)
@@ -347,6 +351,7 @@ private class Scorer(
     private val uz = DoubleArray(nEpochs)
     private val hasDir = BooleanArray(nEpochs)
     private val scratch = FloatArray(epochLen)
+    private val ampBuf = FloatArray(epochLen)
 
     init {
         require(fs > 0.0) { "fsHz must be > 0" }
@@ -399,13 +404,34 @@ private class Scorer(
             }
             dphiDeg[k] = if (d.isNaN()) 0f else d
 
-            val amp = Numeric.percentile(env.v, a, b, 95.0, scratch)
+            val amp = amplitudeOutsideBlind(a, b)
             val fl = Numeric.median(floor.v, a, b, scratch)
             val amplitudeMobile = !amp.isNaN() && !fl.isNaN() && amp >= cfg.moveFactor * fl
             val angularMobile = dphiDeg[k] > cfg.angleDeg
 
             state[k] = if (angularMobile || amplitudeMobile) ST_MOBILE else ST_IMMOBILE
         }
+    }
+
+    /**
+     * p95 of the coarse envelope over the samples of `[a, b)` that lie **outside** the blind zones;
+     * `NaN` — amplitude criterion not applied, the angle alone decides — when none does.
+     *
+     * Inside a short hole (0.10–2.0 s) the movement channel is fed zeros, so the band-pass sees a
+     * step of −1 g and then +1 g and the coarse envelope rings at 390–550 mg. The blind zone
+     * `[start − 2 s, end + 2 s]` is sized for that ringing, but it only ever kept it out of the
+     * detector and of the denominator: this criterion read it, scored the epoch mobile, and one
+     * mobile epoch is enough to split a bout. A still night whose holes fell less than 5 min
+     * apart lost all its sleep (Neon review, finding 12). The angle is unaffected — the gravity
+     * channel holds its last value across the hole — so it keeps watching those samples.
+     */
+    private fun amplitudeOutsideBlind(a: Int, b: Int): Float {
+        if (blind.intersectLength(a, b) == 0) return Numeric.percentile(env.v, a, b, 95.0, scratch)
+        var m = 0
+        for (i in a until b) {
+            if (blind.intersectLength(i, i + 1) == 0) ampBuf[m++] = env.v[i]
+        }
+        return if (m == 0) Float.NaN else Numeric.percentile(ampBuf, 0, m, 95.0, scratch)
     }
 
     /**

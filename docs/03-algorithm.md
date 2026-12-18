@@ -523,7 +523,11 @@ through the 0.5 Hz high-pass at **390–550 mg** on the coarse envelope — *lar
 the night's only gain reference upward by an amount set by how many FIFO holes the night happened to
 contain. Two nights with different hole counts then stop being comparable, which is the one thing
 this reference exists to make possible. The 2 s blind zone of the gap policy is sized for that
-ringing, but it only ever protected the *detector*: this median never looked at it. A movement
+ringing, but it only ever protected the *detector*: this median never looked at it. The amplitude
+criterion of the immobility mask and the refractory period around a gross body movement had the same
+blind spot — one scored a mobile epoch per hole and could split a still night into bouts too short to
+count as sleep, the other rejected a real movement up to 2 s after the zone — and both now skip the
+blind zones as well. A movement
 truncated by a segment edge is excluded for the opposite reason — its peak is measured on a partial
 event and biases the median down. The filter reads the **flags**, not `reject`: a gross body movement
 always carries `reject == GROSS_BODY`, which would hide every other reason behind it.

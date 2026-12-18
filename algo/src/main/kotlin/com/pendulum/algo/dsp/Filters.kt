@@ -274,8 +274,19 @@ object Gravity {
      * @param settleSec duration of the priming average (§6.1, `settleSec = 2.0 s`).
      *
      * Handling of `NaN` inside a segment (BLIND holes of 0.10 to 2.0 s):
-     *  - **movement channel: 0 is injected**. A hole is not a movement; injecting the last value
-     *    there would create a plateau that the high-pass would read as a step.
+     *  - **movement channel: 0 is injected** (`docs/03-algorithm.md`, gap policy). This comment
+     *    long gave the reason backwards — "injecting the last value would create a plateau that
+     *    the high-pass would read as a step". It is the other way round. The band-pass is fed the
+     *    raw signal, gravity included (its state starts from the DC value), so holding the last
+     *    value only prolongs a DC component the high-pass removes, whereas 0 is a step of −1 g at
+     *    the start of the hole and +1 g at its end. That step rings through the 0.5 Hz high-pass
+     *    at 390–550 mg on the coarse envelope. The artefact is not removed here, it is
+     *    **contained**: the blind zone `[start − 2 s, end + 2 s]` is sized for it, and every
+     *    consumer that reads amplitudes there must skip it — the detector rejects the event
+     *    (`BLIND_ZONE`), the gain median and the refractory period ignore `IN_BLIND_ZONE`, and the
+     *    immobility mask does not read amplitudes in the blind zones. Holding the last value would
+     *    remove the artefact at the source; it is not done here because it changes every figure
+     *    the validation of `docs/07-validation.md` was run on, and deserves its own measurement.
      *  - **gravity channel: the last value is held**. Gravity is persistent; injecting 0 would
      *    make `g_hat` plunge towards the origin and manufacture a false 90-degree posture change
      *    at every micro-hole.
