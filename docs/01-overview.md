@@ -224,8 +224,10 @@ them is in [`07-validation.md`](07-validation.md).
 
 ### The honest framing, stated once
 
-The intended user is already under treatment. Without a reference period without treatment, this
-device **cannot measure the effect of the treatment**. It measures variability under treatment, and
+The project was first built for a user already under treatment; the published application does not
+know whether its user is treated, and the physician report says "if" (`ReportExporter.PREAMBLE`).
+For a treated user, without a reference period without treatment, this device **cannot measure the
+effect of the treatment**. It measures variability under treatment, and
 possibly the effect of a dose change if that change is decided by a physician, applied in long
 blocks, and declared in advance. The only defensible goal of this project is to help obtain a real
 examination, not to replace one. No dose is adjusted on this number.

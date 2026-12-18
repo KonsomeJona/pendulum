@@ -33,11 +33,13 @@ import java.util.Locale
  *
  * ### The framing, written into the report itself and not only into the documentation
  *
- * The user is **already** under treatment. Without a reference period without treatment, this
- * device cannot measure the effect of the treatment: it measures the variability under treatment.
- * The only defensible objective is to **obtain a real examination**, not to replace one, and no
- * dose is adjusted from this figure. That sentence is in the report because a report circulates
- * without its context.
+ * The report does not know whether the person is treated: nothing the user enters says so, and the
+ * sentence "already under treatment", true of the project's first user, was false for everyone
+ * else once the application was published. What holds either way is written instead: **if** the
+ * person is under treatment, this device cannot measure its effect without a reference period
+ * without it; it measures the night-to-night variability. The only defensible objective is to
+ * **obtain a real examination**, not to replace one, and no dose is adjusted from this figure.
+ * That sentence is in the report because a report circulates without its context.
  *
  * ### What the report shows, in this order
  *
@@ -480,9 +482,9 @@ object ReportExporter {
         This document is produced by a personal device that has never been clinically validated:
         the accelerometer of a consumer smartwatch worn at the ankle. It replaces no examination.
 
-        The person measured is already under treatment. Without a reference period without
-        treatment, this device cannot measure the effect of that treatment — it measures the
-        night-to-night variability under treatment. No dose should be adjusted from these figures.
+        If the person measured is under treatment, this device cannot measure the effect of that
+        treatment without a reference period without it — it measures the night-to-night
+        variability. No dose should be adjusted from these figures.
     """.trimIndent()
 
     /**
