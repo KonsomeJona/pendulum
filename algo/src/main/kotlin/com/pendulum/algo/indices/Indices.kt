@@ -9,6 +9,7 @@ import com.pendulum.algo.model.PlmSeries
 import com.pendulum.algo.model.PlmiResult
 import com.pendulum.algo.model.PublicationGate
 import com.pendulum.algo.model.RhythmResult
+import com.pendulum.algo.model.Segment
 import com.pendulum.algo.model.SeriesRule
 import com.pendulum.algo.model.SleepMask
 import com.pendulum.algo.model.SleepWindow
@@ -106,6 +107,44 @@ internal fun Stage?.isSleepStage(): Boolean =
  */
 internal fun Stage?.isWakeInBedStage(): Boolean =
     this == Stage.WAKE || this == Stage.AWAKE_IN_BED
+
+/**
+ * Onsets of the retained in-sleep CLM (in the order given), cut into **chains** across which no
+ * interval is measured. Shared by the Periodicity Index and the rhythm estimator, so that both read
+ * the same intervals.
+ *
+ * A new chain starts when the stretch between two consecutive in-sleep onsets is not sleep from end
+ * to end (a wake epoch, an unknown stretch, a hypnogram gap — with or without a movement in it).
+ * The index is defined on in-sleep movements, and the movement that would have continued or broken
+ * the run may sit in the stretch the interval skips: such an interval is not a measurement.
+ *
+ * `SeriesBuilder` applies the same rule to a recording restart, WASM 3.3.3; until 2026-12-18 these
+ * two metrics did not, although the rhythm is the one the project tracks (Neon review, finding 16).
+ *
+ * @param segments as for `SeriesBuilder.build`: an empty list means "no segmentation known".
+ */
+internal fun sleepClmChains(clms: List<Clm>, mask: SleepMask, segments: List<Segment>): List<List<Long>> {
+    val lookup = SleepLookup(mask.windows)
+    // Restart rank, read exactly as `SeriesBuilder` reads it: the number of segments already
+    // started at the onset. Two onsets of different ranks have a recording restart between them.
+    val segStarts = segments.map { it.fromIdx }.sorted()
+    val chains = ArrayList<MutableList<Long>>()
+    var prev = Long.MIN_VALUE
+    var prevRank = -1
+    for (c in clms) {
+        if (!c.isClm) continue
+        val t = c.onsetMsRel
+        if (!lookup.isSleepAt(t)) continue
+        val rank = segStarts.count { it <= c.onsetIdx }
+        val joined = prev != Long.MIN_VALUE && rank == prevRank &&
+            lookup.sleepMsBetween(prev, t) == t - prev
+        if (!joined) chains += ArrayList<Long>()
+        chains.last() += t
+        prev = t
+        prevRank = rank
+    }
+    return chains
+}
 
 /**
  * Sleep window index, binary search. Assumes disjoint windows; in case of overlap, the last

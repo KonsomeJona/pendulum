@@ -2,6 +2,7 @@ package com.pendulum.algo.indices
 
 import com.pendulum.algo.model.Clm
 import com.pendulum.algo.model.PiResult
+import com.pendulum.algo.model.Segment
 import com.pendulum.algo.model.SleepMask
 
 /**
@@ -29,6 +30,9 @@ import com.pendulum.algo.model.SleepMask
  * PI = ( Σ length(R) over every run R of length ≥ minRunLength ) / (N − 1)
  * ```
  *
+ * — **no interval across a break**: two consecutive in-sleep CLM separated by a recording restart
+ *   or by a stretch that is not sleep are not joined by an interval; the run ends there and the
+ *   denominator counts only the intervals actually measured (`N − 1` on an unbroken night);
  * — **strict lower bound, inclusive upper bound**;
  * — **numerator in intervals**, not in movements;
  * — minimum run length = **3 intervals**, that is 4 movements (Ferri 2006), which aligns the PI on
@@ -96,7 +100,8 @@ object Periodicity {
     const val CONVENTION_DOC: String =
         "Ferri PI, Pendulum convention: qualifying intervals 10 s (excluded) < IMI <= 90 s " +
             "(included), maximal runs of at least 3 consecutive intervals, numerator in " +
-            "INTERVALS (never in movements), denominator N-1 on the sleep CLMs."
+            "INTERVALS (never in movements), denominator = the measured intervals between sleep " +
+            "CLMs (N-1 on an unbroken night; none across a recording restart or a non-sleep stretch)."
 
     /**
      * Entry point aligned with `ALGO-v2.md` §4.3.
@@ -104,13 +109,18 @@ object Periodicity {
      * @param clms all the candidate CLMs in chronological order; only the retained ones (`isClm`)
      *   and located within a sleep epoch enter the computation.
      * @param fsHz kept for the stability of the API; the instants come from `Clm.onsetMsRel`.
+     * @param segments the continuous segments of the timeline, on the grid of `Clm.onsetIdx`. No
+     *   interval is measured across a recording restart nor across a stretch that is not sleep
+     *   ([sleepClmChains]). Empty = no segmentation known, as in `SeriesBuilder.build`: every
+     *   caller that has a timeline must pass its segments.
      */
     fun ferriIndex(
         clms: List<Clm>,
         mask: SleepMask,
         fsHz: Double,
         cfg: PeriodicityConfig = PeriodicityConfig(),
-    ): PiResult = detail(clms, mask, fsHz, cfg).pi
+        segments: List<Segment> = emptyList(),
+    ): PiResult = detail(clms, mask, fsHz, cfg, segments).pi
 
     /** Same computation as [ferriIndex], but with the detail of the runs. */
     fun detail(
@@ -118,25 +128,27 @@ object Periodicity {
         mask: SleepMask,
         fsHz: Double,
         cfg: PeriodicityConfig = PeriodicityConfig(),
+        segments: List<Segment> = emptyList(),
     ): PiDetail {
         require(fsHz > 0.0) { "fsHz must be > 0" }
-        val lookup = SleepLookup(mask.windows)
-        val onsets = ArrayList<Long>(clms.size)
-        for (c in clms) {
-            if (!c.isClm) continue
-            if (!lookup.isSleepAt(c.onsetMsRel)) continue
-            onsets.add(c.onsetMsRel)
+        val chains = sleepClmChains(clms, mask, segments)
+        // One NaN between two chains: the interval that is not measured. `fromIntervals` closes
+        // the run there and leaves it out of the denominator.
+        val imi = ArrayList<Double>()
+        for ((k, chain) in chains.withIndex()) {
+            if (k > 0) imi += Double.NaN
+            for (i in 1 until chain.size) imi += (chain[i] - chain[i - 1]) / 1000.0
         }
-        val imi = DoubleArray(maxOf(0, onsets.size - 1)) {
-            (onsets[it + 1] - onsets[it]) / 1000.0
-        }
-        return fromIntervals(imi, onsets.size, mask.analysableTstMin, cfg)
+        return fromIntervals(imi.toDoubleArray(), chains.sumOf { it.size }, mask.analysableTstMin, cfg)
     }
 
     /**
      * Core of the computation, exposed for the tests and for the incremental mode.
      *
-     * @param imiSec **consecutive** onset-to-onset intervals, in seconds, in order.
+     * @param imiSec **consecutive** onset-to-onset intervals, in seconds, in order. A `NaN` marks
+     *   an interval that was not measured (recording restart, wake): it closes the current run and
+     *   is not counted in the denominator, which is the number of **measured** intervals — `N − 1`
+     *   on an unbroken night.
      * @param sleepClmCount `N`, number of sleep CLMs that produced these intervals.
      * @param analysableSleepMin denominator of the rate guard rail **only** (the PI has none).
      */
@@ -147,17 +159,18 @@ object Periodicity {
         cfg: PeriodicityConfig = PeriodicityConfig(),
     ): PiDetail {
         require(cfg.minRunLength >= 1) { "minRunLength must be >= 1" }
-        val total = imiSec.size
+        val total = imiSec.count { !it.isNaN() }
 
         var qualifying = 0
         var counted = 0
         var runCount = 0
         var longest = 0
         var run = 0
-        // Single sweep: the current run is closed as soon as an interval no longer qualifies.
-        // `i == total` is a closing turn, so as not to duplicate the code after the loop.
-        for (i in 0..total) {
-            val qualifies = i < total &&
+        // Single sweep: the current run is closed as soon as an interval no longer qualifies (a
+        // `NaN` never qualifies). `i == imiSec.size` is a closing turn, so as not to duplicate
+        // the code after the loop.
+        for (i in 0..imiSec.size) {
+            val qualifies = i < imiSec.size &&
                 imiSec[i] > cfg.imiLowExclusiveSec && imiSec[i] <= cfg.imiHighInclusiveSec
             if (qualifies) {
                 run++

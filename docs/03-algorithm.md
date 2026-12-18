@@ -706,6 +706,12 @@ PI = ( Σ length(R) over all runs R with length ≥ 3 ) / (N − 1)
 valid ⟺ N / analysable_TST_hours ≥ 10
 ```
 
+No interval is measured across a recording restart (a segment boundary) nor across a stretch that is
+not sleep: the run ends there, and the denominator counts the intervals actually measured — `N − 1`
+on an unbroken night. It is the WASM 3.3.3 rule that series building already applies, for the same
+reason: such an interval is an assumption that nothing happened where nothing could be seen. The
+rhythm estimator (§6.5) is fed the same intervals.
+
 Two conventions must be fixed and never mixed, because two contradictory forms circulate **in
 Ferri's own publications**: **lower bound strict, upper bound inclusive**, and **numerator counted in
 intervals, not in movements** (the movement form `PLMS_alt / LMS_total` is slightly higher). The
@@ -1065,7 +1071,9 @@ in the interface, not only in the code.
 
 **(c) Make the Periodicity Index primary.** The PI is a ratio of intervals over intervals: numerator
 and denominator both come from the movement side. **It has no temporal denominator, therefore no
-circularity and no dependence on the sleep mask whatsoever.** Structurally it is the most robust
+circularity.** It is not independent of the sleep mask, as this paragraph used to say: the mask
+decides which movements are in sleep and where an interval is broken by wake, and the validity
+condition below divides by the analysable sleep time. Structurally it is the most robust
 metric available, and the literature agrees independently: its night-to-night variability is
 **6.5 times lower** than that of the movement index in RLS and 2 times lower in PLMD. Reference
 threshold 0.50; validity condition ≥ 10 LM/h.
@@ -1212,7 +1220,9 @@ the sensor on the opposite leg remain the only way to settle the deterministic c
 
 ### 6.5 What the estimator is fed
 
-**All consecutive in-sleep movements**, not the intervals of already-built series. Series
+**All consecutive in-sleep movements**, not the intervals of already-built series — but no interval
+across a recording restart or a stretch that is not sleep (§2, stage 7): to the model such an interval
+looks like a missed beat and inflates the miss rate. Series
 construction has *already* filtered intervals outside [10, 90] s — precisely the high harmonics the
 model is trying to fit. Estimating `p` on pre-filtered intervals mechanically underestimates it.
 Selection window for the fit: `[5, 150] s`, the upper bound chosen to cover `K × expected fundamental`
