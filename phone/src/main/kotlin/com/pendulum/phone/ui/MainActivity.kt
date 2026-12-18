@@ -466,10 +466,7 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                                     ?: openHealthConnect(homeContext)
                             } else {
                                 homeRequestedAt = SystemClock.elapsedRealtime()
-                                homeLauncher.launch(
-                                    SleepReader.REQUIRED_PERMISSIONS +
-                                        SleepReader.OPTIONAL_PERMISSIONS,
-                                )
+                                homeLauncher.launch(SleepReader.REQUIRED_PERMISSIONS)
                             }
                         },
                     )
@@ -531,10 +528,7 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                         when {
                             permission && !dialogSuppressed -> {
                                 requestedAt = SystemClock.elapsedRealtime()
-                                healthLauncher.launch(
-                                    SleepReader.REQUIRED_PERMISSIONS +
-                                        SleepReader.OPTIONAL_PERMISSIONS,
-                                )
+                                healthLauncher.launch(SleepReader.REQUIRED_PERMISSIONS)
                             }
                             // The system will show nothing more: the only gesture left is manual,
                             // and the user has to be taken there rather than told about it.

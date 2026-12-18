@@ -124,11 +124,31 @@ class PrivacyPolicyPageTest {
     fun `the Play declarations list is complete in the fastlane README`() {
         for (item in listOf(
             "Data safety", "No data collected or shared", "Health apps", "READ_SLEEP",
-            "READ_HEALTH_DATA_IN_BACKGROUND", "READ_HEALTH_DATA_HISTORY", "FOREGROUND_SERVICE_HEALTH",
+            "READ_HEALTH_DATA_IN_BACKGROUND", "FOREGROUND_SERVICE_HEALTH",
             "--track wear", "ACCESS_NETWORK_STATE", "--package_name me.takohi.pendulum",
             "pendulum-watch-<version>.aab", "video",
         )) assertThat(fastlane).contains(item)
         assertThat(fastlane).doesNotContain("pendulum-wear-<version>.aab")
+    }
+
+    /**
+     * Revue Neon n°4. The history permission was declared, requested and justified by a re-read of
+     * Health Connect that no code performs: the only reads are bounded to 36 h after the night
+     * (`SleepFetchWorker`) and to 7 days (`recentSources`), well inside the 30 days Health Connect
+     * grants from the first permission. A permission that is asked for and never used, with a
+     * justification that is false, is what the Console declaration must not contain.
+     */
+    @Test
+    fun `the history permission is neither declared, requested nor justified`() {
+        val manifest = textOf("phone/src/main/AndroidManifest.xml")
+        assertThat(manifest).doesNotContain("android.permission.health.READ_HEALTH_DATA_HISTORY")
+        assertThat(manifest).contains("android.permission.health.READ_SLEEP")
+        assertThat(textOf("phone/src/main/kotlin/com/pendulum/phone/health/SleepReader.kt"))
+            .doesNotContain("PERMISSION_READ_HEALTH_DATA_HISTORY")
+        assertThat(fastlane).doesNotContain("READ_HEALTH_DATA_HISTORY")
+        assertThat(fastlane).contains("READ_HEALTH_DATA_IN_BACKGROUND")
+        assertThat(page).doesNotContain("beyond 30 days")
+        assertThat(page).contains("background reading")
     }
 
     @Test

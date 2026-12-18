@@ -153,7 +153,6 @@ below is drawn from the comments of `phone/src/main/AndroidManifest.xml`.
 |---|---|
 | `READ_SLEEP` | Reads the sleep sessions and stages written by the user's sleep-tracking source, to compare them with the night's leg movements. Read only; nothing is written to Health Connect. |
 | `READ_HEALTH_DATA_IN_BACKGROUND` | `SleepFetchWorker` reads the night's sleep after the recording ends, with the application closed: the source writes to Health Connect when its own battery policy decides. Without it the read fails silently outside the foreground. |
-| `READ_HEALTH_DATA_HISTORY` | Beyond 30 days, reading data written by another application is refused. `RescoreAllWorker` re-reads the sleep of every night when the analysis is recomputed over a campaign longer than a month. |
 
 The privacy policy states the limited use of this data (no advertising, no sale, no transfer, used
 only for the visible features); it is `docs-site/privacy.html`, section Health information. Google's

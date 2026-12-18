@@ -262,22 +262,18 @@ class SleepReader(private val context: Context) {
         private const val TAG = "PendulumSleep"
 
         /**
-         * `READ_HEALTH_DATA_HISTORY` is requested because `RescoreAllWorker` re-reads the
-         * hypnogram of **every** night from the raw data: beyond 30 days, reading data written by
-         * another application is refused without it.
+         * No `READ_HEALTH_DATA_HISTORY`: nothing reads further back than 30 days. `read` stops 36 h
+         * after the end of a night and `recentSources` looks back 7 days, and a rescore
+         * (`RescoreAllWorker`) works from `hc_snapshot`, never from Health Connect again.
          *
-         * A trap to know about: the 30-day window is reset by an uninstall/reinstall. Aggressive
-         * debugging can therefore lose access to one's own earlier nights — that is also why
+         * A trap to know about: Health Connect's 30-day window is reset by an uninstall/reinstall.
+         * Aggressive debugging can therefore lose access to one's own earlier nights — that is why
          * `hc_snapshot` keeps what Health Connect returned, instead of counting on re-reading it
          * later.
          */
         val REQUIRED_PERMISSIONS: Set<String> = setOf(
             HealthPermission.getReadPermission(SleepSessionRecord::class),
             HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND,
-        )
-
-        val OPTIONAL_PERMISSIONS: Set<String> = setOf(
-            HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY,
         )
 
         /** Contract to launch from the interface in order to request the permissions. */

@@ -418,8 +418,9 @@ only Matchmaking APIs and Exercise enrichments, nothing sleep-related.
 <!-- ESSENTIAL if the fetch worker reads outside the foreground — which it does -->
 <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
-<!-- Only if you rescore nights older than 30 days -->
-<uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
+<!-- Not requested: READ_HEALTH_DATA_HISTORY. No read goes further back than 36 h after a
+     night (7 days for the list of sources), and a rescore works from hc_snapshot, not from
+     Health Connect. -->
 
 <queries>
     <package android:name="com.google.android.apps.healthdata" />
@@ -447,8 +448,9 @@ permission. On Android 14+ there is no limit for data the app wrote itself, and 
 data written by others — so the limit **does** apply to sleep coming from Samsung Health. On
 Android 13 and earlier it is 30 days for everything. Irrelevant for a five- to seven-night campaign,
 but note that **uninstalling and reinstalling resets the window**: aggressive debugging can cost you
-access to your own earlier nights. To go further:
-`HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY()`.
+access to your own earlier nights. To go further one would need
+`HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY()`; Pendulum does not ask for it, because it
+never reads further back than 36 h after a night and keeps what it read in `hc_snapshot`.
 
 ### The rationale activity — two declarations are required
 
