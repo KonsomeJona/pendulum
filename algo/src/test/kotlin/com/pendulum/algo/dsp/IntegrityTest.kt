@@ -147,6 +147,30 @@ class IntegrityTest {
         assertThat(report.byViolation[IntegrityViolation.IMPLAUSIBLE_RATE]).isEqualTo(1)
     }
 
+    /**
+     * Check no. 6: beyond 14 h between two blocks the clock has been reset, and the table of
+     * `docs/03-algorithm.md` stage −1 says what follows: the session is split. The block after the
+     * gap used to be accepted with a counter bumped, so step 0 laid a dense 50 Hz grid over the
+     * whole gap (3 days = 13 M points per axis). What came before the gap is kept: it is the part
+     * the session's time anchor describes. Cutting is not a decoder fault, so it must not raise
+     * `decodeSuspect`.
+     */
+    @Test
+    fun `a gap beyond 14 h cuts the session and keeps what came before it`() {
+        var t = 1_000_000_000L
+        val blocks = ArrayList<SimpleBlock>()
+        repeat(5) { blocks.add(sane(t).also { b -> t = b.tLastNs + stepNs }) }
+        t += 3L * 24 * 3600 * 1_000_000_000L
+        repeat(5) { blocks.add(sane(t).also { b -> t = b.tLastNs + stepNs }) }
+
+        val (kept, report) = Integrity.check(blocks, fs)
+
+        assertThat(kept).containsExactlyElementsOf(blocks.take(5))
+        assertThat(report.byViolation[IntegrityViolation.IMPLAUSIBLE_GAP]).isEqualTo(1)
+        assertThat(report.blocksRejected).isEqualTo(5)
+        assertThat(report.decodeSuspect).isFalse()
+    }
+
     @Test
     fun `an implausible gravity makes the session suspect without rejecting any block`() {
         var t = 1_000_000_000L

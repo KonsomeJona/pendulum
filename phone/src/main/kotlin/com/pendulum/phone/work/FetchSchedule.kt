@@ -1,5 +1,7 @@
 package com.pendulum.phone.work
 
+import com.pendulum.phone.db.HcSnapshotEntity
+import com.pendulum.phone.health.SleepReader
 import com.pendulum.phone.time.Durations
 
 /**
@@ -138,6 +140,28 @@ object FetchSchedule {
         val last = lastAttemptMs ?: return true
         return nowMs - last >= minBetweenMs
     }
+
+    /**
+     * The instant the burst guard of [opportunisticAllowed] measures from, out of all the rows
+     * logged for a night.
+     *
+     * A row whose outcome is one of the [SleepReader.Availability] names does not count. It is what
+     * a phone logs when the charger wakes a closed application and Health Connect cannot be read:
+     * `BACKGROUND_READ_UNAVAILABLE` on a phone without background reading, `PERMISSIONS_MISSING`
+     * before the permission is granted, `SDK_UNAVAILABLE` and `UPDATE_REQUIRED`. The state was
+     * checked and Health Connect was never queried, so there is no provider to protect from a
+     * burst — and counting the row kept the read out for ten minutes at exactly the moment it can
+     * work, the user opening the application, or coming back from the permission screen, a few
+     * minutes after plugging in. The row is still written; it only stops being the last *read*. As
+     * an opportunistic row (`attemptIndex` [OPPORTUNISTIC_INDEX]) it never moved the ladder.
+     */
+    fun lastAttemptForBurstGuardMs(rows: List<HcSnapshotEntity>): Long? =
+        rows.filter { it.outcome !in NOT_QUERIED_OUTCOMES }
+            .maxOfOrNull { it.fetchedAtMs }
+
+    /** The outcomes written when `availability()` stopped the attempt before any query. */
+    private val NOT_QUERIED_OUTCOMES: Set<String> =
+        SleepReader.Availability.entries.map { it.name }.toSet()
 
     /** Minimum delay between two opportunistic reads. Burst guard, nothing more. */
     val MIN_BETWEEN_OPPORTUNISTIC_MS: Long = Durations.ACTIVE.minBetweenOpportunisticMs

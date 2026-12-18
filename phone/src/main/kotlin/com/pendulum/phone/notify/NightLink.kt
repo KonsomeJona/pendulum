@@ -28,5 +28,15 @@ object NightLink {
         return rest.takeIf { HEX.matches(it) }
     }
 
+    /**
+     * The evening form's address: the evening notification (`Notifications.EVENING_LINK`) and the
+     * watch's "open on the phone" button (`RemoteCommands.EVENING_LINK`) open it. Nothing read it
+     * before, and the application opened on its home screen (revue Neon, constat 6).
+     */
+    const val TONIGHT = "pendulum://tonight"
+
+    /** True for the evening form's address, and that exact address only. */
+    fun isTonight(data: String?): Boolean = data == TONIGHT
+
     private val HEX = Regex("[0-9a-fA-F]+")
 }

@@ -286,10 +286,17 @@ private class Detection(
      * §2 step 5.6: refractory period on either side of a gross body movement. It only applies to
      * events that are otherwise accepted — an already rejected event keeps its original reason,
      * which is more informative for the quality report.
+     *
+     * A "gross body movement" inside a blind zone opens no refractory period. Inside a short hole
+     * the movement channel is fed zeros and the step back to gravity rings at 390–550 mg, above
+     * the gross-body bar: the event is the hole, not the body. Letting it open a refractory
+     * period rejected a real leg movement up to 2 s after the blind zone, where the signal is
+     * clean again (Neon review, finding 12). Same filter, for the same reason, as the gain median
+     * in `Calibration.fromGrossBodyMovements`.
      */
     private fun applyRefractory(raw: List<Clm>): List<Clm> {
         val zones = raw.asSequence()
-            .filter { (it.flags and ClmFlags.GROSS_BODY) != 0 }
+            .filter { (it.flags and ClmFlags.GROSS_BODY) != 0 && (it.flags and ClmFlags.IN_BLIND_ZONE) == 0 }
             .map { Segment(it.onsetIdx - refractory, it.offsetIdx + refractory) }
             .toList()
         if (zones.isEmpty()) return raw

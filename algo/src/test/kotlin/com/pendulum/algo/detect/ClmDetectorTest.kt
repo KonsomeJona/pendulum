@@ -4,6 +4,7 @@ import com.pendulum.algo.model.Clm
 import com.pendulum.algo.model.ClmFlags
 import com.pendulum.algo.model.ClmRejectReason
 import com.pendulum.algo.model.PostureChange
+import com.pendulum.algo.model.Segment
 import com.pendulum.algo.model.TriAxial
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.data.Offset
@@ -16,13 +17,14 @@ class ClmDetectorTest {
         m: FloatArray,
         gravity: TriAxial = flatGravity(m.size),
         postures: List<PostureChange> = emptyList(),
+        blindZones: List<Segment> = emptyList(),
     ): List<Clm> = ClmDetector.detect(
         env = dualEnvelope(m),
         floor = constantFloor(m.size),
         floorExtrapolated = noExtrapolation(m.size),
         gravity = gravity,
         segments = wholeNight(m.size),
-        blindZones = emptyList(),
+        blindZones = blindZones,
         postures = postures,
         calibration = noCalibration(),
     )
@@ -159,6 +161,37 @@ class ClmDetectorTest {
         assertThat(clms).hasSize(1)
         assertThat(clms.single().tiltChangeDeg).isGreaterThan(80f)
         assertThat(clms.single().reject).isEqualTo(ClmRejectReason.GROSS_BODY)
+    }
+
+    /**
+     * Neon review, finding 12. Inside a short recording hole the movement channel is fed zeros,
+     * and the step back to gravity rings through the high-pass at 390–550 mg: the detector sees a
+     * "movement" above the gross-body bar, flags it IN_BLIND_ZONE and rejects it. That artefact
+     * must not open a refractory period of its own — it would reject a real leg movement up to
+     * 2 s after the blind zone, where the signal is clean again.
+     *
+     * The control half of the test removes the blind zone: the same burst is then a real gross body
+     * movement, and the refractory period must still reject the movement that follows it.
+     */
+    @Test
+    @DisplayName("the artefact of a recording hole opens no refractory period")
+    fun blindZoneArtefactOpensNoRefractory() {
+        val m = quietMagnitude(60.0)
+        burst(m, startSec = 18.0, durSec = 1.0, ampG = 0.50f) // ringing of the hole
+        burst(m, startSec = 20.3, durSec = 1.0, ampG = 0.15f) // real leg movement, clean signal
+        val zone = Segment(samples(15.0), samples(19.8))
+
+        val withHole = detect(m, blindZones = listOf(zone))
+        assertThat(withHole).hasSize(2)
+        assertThat(withHole[0].flags and ClmFlags.IN_BLIND_ZONE).isNotZero()
+        assertThat(withHole[0].flags and ClmFlags.GROSS_BODY).isNotZero()
+        assertThat(withHole[1].flags and ClmFlags.IN_BLIND_ZONE).isZero()
+        assertThat(withHole[1].reject).isNull()
+        assertThat(withHole[1].isClm).isTrue()
+
+        val realTurn = detect(m)
+        assertThat(realTurn).hasSize(2)
+        assertThat(realTurn[1].reject).isEqualTo(ClmRejectReason.GROSS_BODY)
     }
 
     // -------------------------------------------------------------------------------------

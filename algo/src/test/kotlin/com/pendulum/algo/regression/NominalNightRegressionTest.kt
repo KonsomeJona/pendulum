@@ -135,13 +135,13 @@ class NominalNightRegressionTest {
 
     /**
      * **T6a — the same nominal night on the chain the application runs: F1 >= 0.90 above its own
-     * `Theta_on`, and the share of the true index it publishes held at 0.47 +/- 0.10.**
+     * `Theta_on`, and the share of the true index it publishes held at 0.48 +/- 0.10.**
      *
      * T6 feeds the detector the generator's ritual gain, which the application no longer has: it
      * derives its gain from the night's gross body movements ([analyseSelfCalibrated] replays that
      * sequence). On the same 20 nights the application's threshold sits at 27.0 mg instead of 53.7
-     * mg, and its index keeps a median 0.47 of the true one (from 0.19 to 0.71 across the nights)
-     * where the harness keeps 0.05 (`docs/07-validation.md` §4.6, measured 2026-12-18). The second
+     * mg, and its index keeps a median 0.48 of the true one (from 0.19 to 0.71 across the nights)
+     * where the harness keeps 0.05 (`docs/07-validation.md` §4.6, measured 2026-12-18 on algo-2.1; 0.47 on algo-2.0). The second
      * figure is the one the public texts now cite, so it is held here as T22 holds the harness's:
      * a band, not a target, wide enough for the draw and narrow enough for a shift to show.
      *
@@ -150,7 +150,7 @@ class NominalNightRegressionTest {
      * compared with each other.
      */
     @Test
-    @DisplayName("T6a — nominal night, application chain: F1 >= 0.90 above its Theta_on, share of the true index 0.47 ± 0.10")
+    @DisplayName("T6a — nominal night, application chain: F1 >= 0.90 above its Theta_on, share of the true index 0.48 ± 0.10")
     fun t6a_nominalNightOnTheApplicationChain() {
         val f1 = ArrayList<Double>()
         val share = ArrayList<Double>()
@@ -168,7 +168,35 @@ class NominalNightRegressionTest {
             ),
         )
         assertThat(medianOf(f1)).`as`("median F1 vs accelTruth above the application's Theta_on").isGreaterThanOrEqualTo(0.90)
-        assertThat(medianOf(share)).`as`("median share of the true aPLM-i the application publishes").isBetween(0.37, 0.57)
+        assertThat(medianOf(share)).`as`("median share of the true aPLM-i the application publishes").isBetween(0.38, 0.58)
+    }
+
+    /**
+     * **T6b — the same chain on the strong-legs night: the share of the true index it publishes
+     * held at 0.15 +/- 0.10.**
+     *
+     * The README, the site, both Play listings and the physician report say that the index falls
+     * to 15 % of the true one when the leg movements are large (`docs/07-validation.md` §4.6,
+     * 0.15 [0.03 ; 0.28] measured 2026-12-18 on algo-2.1; 0.14 on algo-2.0): the amplitude bar
+     * that rejects gross body movements also rejects the largest leg movements. Nothing held that
+     * figure except a table copied by hand from the bench, so an algorithm change could move it
+     * with every test green. Same band as T6a, for the same reason: a band, not a target.
+     */
+    @Test
+    @DisplayName("T6b — strong-legs night, application chain: share of the true index 0.15 ± 0.10")
+    fun t6b_strongLegNightOnTheApplicationChain() {
+        val share = ArrayList<Double>()
+        for (seed in SEEDS) {
+            val a = analyseSelfCalibrated(strongLegNight(seed))
+            val full = a.truthResult(SeriesRule.AASM_V3).plmi
+            share.add(if (full > 0.0) a.result(SeriesRule.AASM_V3).plmi / full else Double.NaN)
+        }
+        println(
+            "T6b — strong legs, share of the true index %.2f [%.2f ; %.2f]".format(
+                medianOf(share), worstMin(share), worstMax(share),
+            ),
+        )
+        assertThat(medianOf(share)).`as`("median share of the true aPLM-i on the strong-legs night").isBetween(0.05, 0.25)
     }
 
     /**

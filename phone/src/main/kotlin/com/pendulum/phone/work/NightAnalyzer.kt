@@ -219,12 +219,14 @@ object NightAnalyzer {
             // four times for two useful results, and `Rhythm.fromClms` is not free —
             // `Rhythm.fit` chains seven EM starts of up to 300 iterations full of `ln` and `exp`,
             // replayed on battery at every re-scoring of a whole campaign.
-            val pi = Periodicity.ferriIndex(clms, mask, fsHz, params.periodicity)
+            // The segments, as for the series: no interval across a recording restart (WASM
+            // 3.3.3, Neon review finding 16).
+            val pi = Periodicity.ferriIndex(clms, mask, fsHz, params.periodicity, timeline.segments)
             // `fromClms` and not `fromSeries`: series construction has already filtered out the
             // intervals outside [10, 90] s, that is to say precisely the high harmonics the
             // deconvolution is trying to model. Starting from the series would mechanically
             // underestimate the miss rate.
-            val rhythm = Rhythm.fromClms(clms, mask, params.rhythm)
+            val rhythm = Rhythm.fromClms(clms, mask, params.rhythm, timeline.segments)
             for (cfg in rules) {
                 out += computeOne(
                     clms, mask, source, cfg, fsHz, timeline.truncated, params, pi, rhythm,

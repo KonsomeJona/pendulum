@@ -1,6 +1,7 @@
 package com.pendulum.algo.indices
 
 import com.pendulum.algo.model.ClmRejectReason
+import com.pendulum.algo.model.Segment
 import com.pendulum.algo.model.SleepWindow
 import com.pendulum.algo.model.Stage
 import org.assertj.core.api.Assertions.assertThat
@@ -125,10 +126,57 @@ class PeriodicityTest {
         val d = Periodicity.detail(clms, maskOf(windows = windows), FS_HZ)
 
         assertThat(d.sleepClmCount).isEqualTo(100)
-        assertThat(d.totalIntervals).isEqualTo(99)
-        // 98 intervals internal to the two bursts + 1 very long joining interval, not qualifying.
+        // 98 intervals internal to the two bursts. The joining interval spans the wake window, so
+        // it is not measured at all (finding 16 of the Neon review): it used to count as a 99th,
+        // non-qualifying interval.
+        assertThat(d.totalIntervals).isEqualTo(98)
         assertThat(d.qualifyingIntervals).isEqualTo(98)
-        assertThat(d.pi.periodicityIndex).isCloseTo(98.0 / 99.0, within(1e-12))
+        assertThat(d.pi.periodicityIndex).isCloseTo(1.0, within(1e-12))
+    }
+
+    /**
+     * Neon review, finding 16. An interval that spans a wake period was not observed during sleep:
+     * the index is defined on in-sleep movements, and the movement that would have continued or
+     * broken the run may sit in the wake that the interval skips. Same reasoning as WASM 3.3.3 for
+     * a recording restart (see the next test): the interval is not measured, and the run ends.
+     */
+    @Test
+    fun `no interval is measured across a wake period`() {
+        // 6 CLM every 30 s from 60 s; a 10 s awakening between the 3rd (120 s) and the 4th (150 s).
+        val windows = listOf(
+            SleepWindow(0L, 135_000L, Stage.SLEEP),
+            SleepWindow(135_000L, 145_000L, Stage.AWAKE_IN_BED),
+            SleepWindow(145_000L, 25_200_000L, Stage.SLEEP),
+        )
+        val clms = clmsEvery(startSec = 60.0, stepSec = 30.0, count = 6)
+
+        val d = Periodicity.detail(clms, maskOf(windows = windows), FS_HZ)
+
+        assertThat(d.sleepClmCount).isEqualTo(6)
+        assertThat(d.totalIntervals).isEqualTo(4)
+        // Two runs of 2 intervals: neither reaches 3, where the joined night had one run of 5.
+        assertThat(d.intervalsInCountedRuns).isEqualTo(0)
+    }
+
+    /**
+     * WASM 3.3.3, as `SeriesBuilder` already applies it: "the prior IMI is not measured […] for the
+     * first CLM after starting or re-starting the recording". A 3 s recording gap in the quiet
+     * stretch between two movements cuts none of them, and used to leave a 30 s interval measured
+     * across a period in which nothing could have been seen.
+     */
+    @Test
+    fun `no interval is measured across a recording restart`() {
+        // 6 CLM every 30 s from 60 s; a 3 s hole between the 3rd (120 s) and the 4th (150 s).
+        val clms = clmsEvery(startSec = 60.0, stepSec = 30.0, count = 6)
+        val segments = listOf(Segment(0, 6_500), Segment(6_650, 1_260_000))
+
+        val d = Periodicity.detail(clms, maskOf(), FS_HZ, segments = segments)
+
+        assertThat(d.sleepClmCount).isEqualTo(6)
+        assertThat(d.totalIntervals).isEqualTo(4)
+        assertThat(d.intervalsInCountedRuns).isEqualTo(0)
+        // Without the segments, the same night is one unbroken run of 5.
+        assertThat(Periodicity.detail(clms, maskOf(), FS_HZ).intervalsInCountedRuns).isEqualTo(5)
     }
 
     @Test

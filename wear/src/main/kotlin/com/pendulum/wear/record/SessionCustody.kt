@@ -1,6 +1,7 @@
 package com.pendulum.wear.record
 
 import android.util.Log
+import com.pendulum.format.ChunkFileName
 import com.pendulum.format.ChunkHeader
 import com.pendulum.format.ChunkReader
 import com.pendulum.format.wire.StopReason
@@ -422,8 +423,10 @@ object SessionCustody {
      * that yields a block ends the search. Null when no chunk holds one.
      */
     private fun lastBlockWallMs(dir: File): Long? {
+        // By the index read, not the name: a chunk named under localised digits sorts above
+        // every ASCII name (revue Neon, constat 20).
         val files = dir.listFiles { f -> f.name.endsWith(".pendulum") }
-            ?.sortedByDescending { it.name }
+            ?.let { ChunkFileName.byIndex(it.asList()).asReversed() }
             ?: return null
         for (f in files) {
             val wall = try {

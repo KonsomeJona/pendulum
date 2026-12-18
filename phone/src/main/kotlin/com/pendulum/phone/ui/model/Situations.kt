@@ -89,7 +89,9 @@ object Situations {
         // Health Connect absent or too old: the onboarding already carries those two cases with
         // their install button. Repeating them at the top of the trend would make two places for
         // one repair, and this one is not the right place.
-        availability != SleepReader.Availability.READY -> null
+        // Without background reading the sources are still read with the screen up, so their
+        // situations still apply.
+        !SleepReader.readableInForeground(availability) -> null
 
         // No source: a **situation**, in amber. The application carries on, on its own mask, and
         // every night concerned carries the flag. This is not a Pendulum failure.

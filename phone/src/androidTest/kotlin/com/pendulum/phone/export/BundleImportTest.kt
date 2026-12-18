@@ -9,6 +9,7 @@ import com.pendulum.format.TelemetryPoint
 import com.pendulum.phone.db.PendulumDatabase
 import com.pendulum.phone.db.eraseEverything
 import com.pendulum.phone.ingest.ChunkStore
+import com.pendulum.phone.ingest.ErasureGuard
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -99,6 +100,70 @@ class BundleImportTest {
             error("flagsOr ${row.flagsOr}, expected the flag set on one block (${ChunkFormat.FLAG_GAP_BEFORE})")
         }
     }
+
+    /**
+     * Erase everything, reimport the night's bundle, run the purge every ingestion runs: the
+     * chunks stay (revue Neon, constat 1). The erasure keeps the identifiers it held for good, and
+     * the purge used to delete the imported night's directory seconds after the import.
+     */
+    @Test
+    fun aNightImportedAfterTheErasure_keepsItsChunksThroughThePurge() {
+        val prefs = ctx.getSharedPreferences("pendulum_erasure", android.content.Context.MODE_PRIVATE)
+        try {
+            ErasureGuard.remember(ctx, System.currentTimeMillis(), setOf(HEX), android.os.SystemClock.elapsedRealtime(), null)
+
+            runBlocking { NightExporter.importBundle(ctx, bundleOf(chunkWithTelemetry(), hcManifest = emptyMap()).inputStream()) }
+            val store = ChunkStore(ctx)
+            val rows = setOf(HEX)
+            val purged = store.purgeErased(ErasureGuard.load(ctx), System.currentTimeMillis(), rows)
+
+            if (purged.isNotEmpty()) error("the purge removed the imported night: $purged")
+            if (store.listChunkFiles(HEX).isEmpty()) error("the imported night's chunks are gone")
+        } finally {
+            prefs.edit().clear().commit()
+        }
+    }
+
+    /**
+     * A night Health Connect gave a window for but no stage span keeps that window when restored
+     * (revue Neon, constat 21): the analysis uses it, and the import used to drop it.
+     */
+    @Test
+    fun aHealthConnectWindowWithNoStages_isRestored() {
+        val window = mapOf(
+            "hcFetchedAtMs" to (START_WALL_MS + 9 * 3_600_000L).toString(),
+            "hcSessionStartMs" to START_WALL_MS.toString(),
+            "hcSessionEndMs" to (START_WALL_MS + 7 * 3_600_000L).toString(),
+            "hcStageCount" to "0",
+        )
+        runBlocking { NightExporter.importBundle(ctx, bundleOf(chunkWithTelemetry(), window).inputStream()) }
+
+        val snap = runBlocking { PendulumDatabase.get(ctx).hcSnapshotDao().latestWithSession(HEX) }
+            ?: error("the Health Connect window was not restored")
+        if (snap.sessionStartMs != START_WALL_MS) error("window start ${snap.sessionStartMs}, expected $START_WALL_MS")
+    }
+
+    private fun bundleOf(chunk: ByteArray, hcManifest: Map<String, String>): ByteArray =
+        NightBundle.toByteArray(
+            NightBundle.Content(
+                manifest = mapOf(
+                    "sessionHex" to HEX,
+                    "startWallMs" to START_WALL_MS.toString(),
+                    "plannedStopWallMs" to (START_WALL_MS + 8 * 3_600_000L).toString(),
+                    "zoneId" to "Asia/Tokyo",
+                    "tzOffsetStartMin" to "540",
+                    "tzOffsetEndMin" to "540",
+                    "nominalRateHz" to RATE_HZ.toString(),
+                    "modeFlags" to "0",
+                    "state" to "CLOSED",
+                    "totalChunks" to "1",
+                ) + hcManifest,
+                context = emptyMap(),
+                baseline = emptyMap(),
+                hypnogramCsv = "",
+                chunks = mapOf(0 to chunk),
+            )
+        )
 
     /**
      * One complete chunk: a few blocks of still gravity, one telemetry point between every two

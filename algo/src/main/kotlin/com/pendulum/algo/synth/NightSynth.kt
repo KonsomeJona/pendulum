@@ -975,8 +975,8 @@ private class Generator(private val spec: NightSpec, private val seed: Long) {
         // as the detection. Any remaining difference is therefore imputable to the detector, which
         // is exactly what T6 claims to measure.
         val truthClms = truthAsClms(accel.filter { it.isLegMovement }, floorG.toFloat())
-        val pi = Periodicity.ferriIndex(truthClms, mask, TARGET_FS_HZ)
-        val rhythm = Rhythm.fromClms(truthClms, mask)
+        val pi = Periodicity.ferriIndex(truthClms, mask, TARGET_FS_HZ, segments = segments)
+        val rhythm = Rhythm.fromClms(truthClms, mask, segments = segments)
         val aasm = indexOf(truthClms, mask, SeriesConfig.aasmV3(), SeriesRule.AASM_V3, pi, rhythm, segments)
         val wasm = indexOf(truthClms, mask, SeriesConfig.wasm2016(), SeriesRule.WASM_2016, pi, rhythm, segments)
 

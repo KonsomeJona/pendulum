@@ -16,9 +16,9 @@ import java.io.File
 class ErasureGuardLockTest {
 
     @Test
-    fun `remember, rememberRefused and load are synchronized on the guard`() {
+    fun `remember, rememberRefused, forget and load are synchronized on the guard`() {
         val source = walkUpTo("src/main/kotlin/com/pendulum/phone/ingest/ErasureGuard.kt")!!.readText()
-        for (name in listOf("remember", "rememberRefused", "load")) {
+        for (name in listOf("remember", "rememberRefused", "forget", "load")) {
             assertThat(source).describedAs(name).containsPattern("@Synchronized\\s+fun $name\\(")
         }
     }

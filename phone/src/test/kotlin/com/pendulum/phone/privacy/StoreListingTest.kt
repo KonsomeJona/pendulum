@@ -17,9 +17,9 @@ class StoreListingTest {
     private val locales = listOf("en-US", "fr-FR")
 
     @Test
-    fun `the titles name what is measured, not a disease`() {
-        assertThat(listing("en-US", "title.txt").trim()).isEqualTo("Pendulum — leg movements")
-        assertThat(listing("fr-FR", "title.txt").trim()).isEqualTo("Pendulum — rythme des jambes")
+    fun `the titles name the condition and what is measured, never a detector`() {
+        assertThat(listing("en-US", "title.txt").trim()).isEqualTo("Pendulum — RLS & leg movements")
+        assertThat(listing("fr-FR", "title.txt").trim()).isEqualTo("Pendulum — SJSR et mouvements")
     }
 
     @Test
@@ -74,7 +74,7 @@ class StoreListingTest {
     fun `the French listing says the application is in English and carries the same figures`() {
         val fr = flat(listing("fr-FR", "full_description.txt"))
         assertThat(fr).contains("L'application elle-même est en anglais")
-        assertThat(fr).contains("47 %").contains("14 %")
+        assertThat(fr).contains("48 %").contains("15 %")
     }
 
     @Test

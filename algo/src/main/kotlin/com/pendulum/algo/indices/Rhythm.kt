@@ -3,6 +3,7 @@ package com.pendulum.algo.indices
 import com.pendulum.algo.model.Clm
 import com.pendulum.algo.model.PlmSeries
 import com.pendulum.algo.model.RhythmResult
+import com.pendulum.algo.model.Segment
 import com.pendulum.algo.model.SleepMask
 import kotlin.math.abs
 import kotlin.math.exp
@@ -284,13 +285,15 @@ object Rhythm {
         clms: List<Clm>,
         mask: SleepMask,
         cfg: RhythmConfig = RhythmConfig(),
-    ): RhythmResult = fitFromClms(clms, mask, cfg).result
+        segments: List<Segment> = emptyList(),
+    ): RhythmResult = fitFromClms(clms, mask, cfg, segments).result
 
     fun fitFromClms(
         clms: List<Clm>,
         mask: SleepMask,
         cfg: RhythmConfig = RhythmConfig(),
-    ): RhythmFit = fit(intervalsOf(clms, mask, cfg), cfg)
+        segments: List<Segment> = emptyList(),
+    ): RhythmFit = fit(intervalsOf(clms, mask, cfg, segments), cfg)
 
     /**
      * Fallback when only the series are available (incremental mode). See the reservation in
@@ -302,16 +305,25 @@ object Rhythm {
         return fit(DoubleArray(acc.size) { acc[it] }, cfg).result
     }
 
-    /** Onset-to-onset intervals between consecutive sleep CLMs, filtered by the [cfg] window. */
-    fun intervalsOf(clms: List<Clm>, mask: SleepMask, cfg: RhythmConfig = RhythmConfig()): DoubleArray {
-        val lookup = SleepLookup(mask.windows)
+    /**
+     * Onset-to-onset intervals between consecutive sleep CLMs. The [cfg] window is applied later,
+     * by [fit].
+     *
+     * No interval across a recording restart nor across a stretch that is not sleep
+     * ([sleepClmChains]): such an interval looks to the deconvolution like a missed beat and
+     * inflates the miss rate, the very figure this estimator exists to measure.
+     *
+     * @param segments as in `SeriesBuilder.build`; empty = no segmentation known.
+     */
+    fun intervalsOf(
+        clms: List<Clm>,
+        mask: SleepMask,
+        cfg: RhythmConfig = RhythmConfig(),
+        segments: List<Segment> = emptyList(),
+    ): DoubleArray {
         val acc = ArrayList<Double>(clms.size)
-        var prev = Long.MIN_VALUE
-        for (c in clms) {
-            if (!c.isClm) continue
-            if (!lookup.isSleepAt(c.onsetMsRel)) continue
-            if (prev != Long.MIN_VALUE) acc.add((c.onsetMsRel - prev) / 1000.0)
-            prev = c.onsetMsRel
+        for (chain in sleepClmChains(clms, mask, segments)) {
+            for (i in 1 until chain.size) acc.add((chain[i] - chain[i - 1]) / 1000.0)
         }
         return DoubleArray(acc.size) { acc[it] }
     }

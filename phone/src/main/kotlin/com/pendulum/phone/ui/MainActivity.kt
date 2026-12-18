@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
 
     fun consumeNightLink() {
         nightLinkConsumed = true
-        if (NightLink.sessionOf(intent?.data?.toString()) != null) {
+        if (NightLink.sessionOf(intent?.data?.toString()) != null || NightLink.isTonight(intent?.data?.toString())) {
             intent = android.content.Intent(intent).setData(null)
         }
     }
@@ -375,6 +375,8 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
             NightLink.sessionOf(intent.data?.toString())?.let { hex ->
                 nav.navigate("night/$hex") { launchSingleTop = true }
             }
+            // The evening notification and the watch's button (revue Neon, constat 6).
+            if (NightLink.isTonight(intent.data?.toString())) nav.navigate(ROUTE_EVENING) { launchSingleTop = true }
         }
         activity?.addOnNewIntentListener(listener)
         onDispose { activity?.removeOnNewIntentListener(listener) }
@@ -426,11 +428,14 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                 // Health Connect rather than offer a request that would show nothing.
                 var homeRequestedAt by remember { mutableLongStateOf(0L) }
                 var homeSuppressed by remember { mutableStateOf(false) }
+                // What was asked for: `READ_SLEEP` alone on a phone without background reading,
+                // where the background permission does not exist and can never come back granted.
+                var homeRequested by remember { mutableStateOf(SleepReader.REQUIRED_PERMISSIONS) }
                 val homeLauncher = rememberLauncherForActivityResult(
                     contract = SleepReader.permissionRequestContract(),
                 ) { granted ->
                     val elapsed = SystemClock.elapsedRealtime() - homeRequestedAt
-                    homeSuppressed = !granted.containsAll(SleepReader.REQUIRED_PERMISSIONS) &&
+                    homeSuppressed = !granted.containsAll(homeRequested) &&
                         elapsed < SleepReader.SUPPRESSED_DIALOG_MS
                     vm.rereadHealth()
                 }
@@ -466,10 +471,8 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                                     ?: openHealthConnect(homeContext)
                             } else {
                                 homeRequestedAt = SystemClock.elapsedRealtime()
-                                homeLauncher.launch(
-                                    SleepReader.REQUIRED_PERMISSIONS +
-                                        SleepReader.OPTIONAL_PERMISSIONS,
-                                )
+                                homeRequested = SleepReader(homeContext).permissionsToRequest()
+                                homeLauncher.launch(homeRequested)
                             }
                         },
                     )
@@ -508,11 +511,12 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                 // stop offering a request that can no longer succeed and we show the manual path.
                 var requestedAt by remember { mutableLongStateOf(0L) }
                 var dialogSuppressed by remember { mutableStateOf(false) }
+                var requested by remember { mutableStateOf(SleepReader.REQUIRED_PERMISSIONS) }
                 val healthLauncher = rememberLauncherForActivityResult(
                     contract = SleepReader.permissionRequestContract(),
                 ) { granted ->
                     val elapsed = SystemClock.elapsedRealtime() - requestedAt
-                    val missing = !granted.containsAll(SleepReader.REQUIRED_PERMISSIONS)
+                    val missing = !granted.containsAll(requested)
                     dialogSuppressed =
                         missing && elapsed < SleepReader.SUPPRESSED_DIALOG_MS
                     vm.rereadHealth()
@@ -531,10 +535,8 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                         when {
                             permission && !dialogSuppressed -> {
                                 requestedAt = SystemClock.elapsedRealtime()
-                                healthLauncher.launch(
-                                    SleepReader.REQUIRED_PERMISSIONS +
-                                        SleepReader.OPTIONAL_PERMISSIONS,
-                                )
+                                requested = SleepReader(context).permissionsToRequest()
+                                healthLauncher.launch(requested)
                             }
                             // The system will show nothing more: the only gesture left is manual,
                             // and the user has to be taken there rather than told about it.
@@ -620,7 +622,14 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
             // The evening form is one of them, and the most consequential: it is the product's
             // only gate. Until it has been filled in and sealed, the watch refuses to start — not
             // as a warning, but because the `DataItem` that `Preflight` expects does not exist.
-            composable(ROUTE_EVENING) {
+            //
+            // `pendulum://tonight` leads here (evening notification, watch's button): at a cold
+            // start through this deep link, above the home screen so that "Not now" goes back to
+            // it; while the activity runs through the `onNewIntent` listener above.
+            composable(
+                ROUTE_EVENING,
+                deepLinks = listOf(navDeepLink { uriPattern = NightLink.TONIGHT }),
+            ) {
                 val vm: EveningViewModel = viewModel()
                 val reference by vm.strapReference.collectAsStateWithLifecycle()
                 val result by vm.result.collectAsStateWithLifecycle()
@@ -694,7 +703,13 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                     )
                     NightDetailScreen(
                         detail = d,
-                        onSeeTrend = { nav.popBackStack() },
+                        // The trend tab, as its bar item opens it. `popBackStack` went back one
+                        // screen, which from the home screen's "reveal" is the home screen.
+                        onSeeTrend = { nav.navigate(Destination.TREND.route) {
+                            popUpTo(Destination.HOME.route) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        } },
                         onApplyToAll = vm::applyToAll,
                         onReveal = { vm.reveal(hex) },
                         onExportReport = {

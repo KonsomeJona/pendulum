@@ -105,7 +105,9 @@ class TrendViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val availability = reader.availability()
             _healthAvailability.value = availability
-            _recentSources.value = if (availability == SleepReader.Availability.READY) {
+            // A foreground read: the screen is up, so it also works on a phone without background
+            // reading (revue Neon n°22).
+            _recentSources.value = if (SleepReader.readableInForeground(availability)) {
                 reader.recentSources(System.currentTimeMillis())?.size
             } else {
                 null
@@ -673,11 +675,12 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
             val availability = reader.availability()
             _health.value = HealthState(
                 availability = availability,
-                sources = if (availability == SleepReader.Availability.READY) {
+                sources = if (SleepReader.readableInForeground(availability)) {
                     reader.recentSources(System.currentTimeMillis())
                 } else {
                     null
                 },
+                toRequest = reader.permissionsToRequest(),
             )
         }
     }
@@ -720,6 +723,8 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
 data class HealthState(
     val availability: SleepReader.Availability,
     val sources: List<SleepSources.Observed>?,
+    /** What the request button asks for on this phone: `READ_SLEEP` alone without background reading. */
+    val toRequest: Set<String> = SleepReader.REQUIRED_PERMISSIONS,
 )
 
 /**

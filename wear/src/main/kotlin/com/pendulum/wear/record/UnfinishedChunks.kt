@@ -1,6 +1,7 @@
 package com.pendulum.wear.record
 
 import android.util.Log
+import com.pendulum.format.ChunkFileName
 import com.pendulum.format.ChunkFormat
 import com.pendulum.format.ChunkReader
 import com.pendulum.format.ChunkRepair
@@ -59,7 +60,7 @@ object UnfinishedChunks {
         // Under the lock, so no other settle is writing it now.
         dir.listFiles { f -> f.name.endsWith(".pendulum.tmp") }?.forEach { it.delete() }
         val files = dir.listFiles { f -> f.name.endsWith(".pendulum") }
-            ?.sortedBy { it.name }
+            ?.let { ChunkFileName.byIndex(it.asList()) }
             ?: return Settled(sealed, discarded, failed)
         for (f in files) {
             val idx = f.nameWithoutExtension.toIntOrNull() ?: continue

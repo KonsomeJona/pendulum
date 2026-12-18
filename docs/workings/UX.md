@@ -1264,12 +1264,12 @@ the ankle. The result will be less precise and every night concerned will be fla
                             [ Open Health Connect ]   [ Continue without a hypnogram ]
 ```
 
-**`E-HC-02` — Permission revoked**
+**`E-HC-02` — No access to sleep**
 ```
-Sleep access revoked
-The sleep read permission has been withdrawn from Pendulum. The nights already analysed
-are kept; the new ones will use the accel mask.
-                                                     [ Restore the permission ]
+No access to sleep
+Pendulum does not have the permission to read sleep: it was never granted, or it was
+withdrawn. Until it is granted, new nights use the accelerometer mask alone.
+                                                     [ Grant the permission ]
 ```
 
 **`E-HC-03` — Multiple conflicting sources**

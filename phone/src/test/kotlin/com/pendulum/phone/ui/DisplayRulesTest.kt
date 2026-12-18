@@ -243,7 +243,11 @@ class DisplayRulesTest {
     @Test
     fun `the rhythm refusal presents itself as a property of the product`() {
         val body = Resources.read(R.string.trend_rhythm_refusal_body)
-        assertThat(body).contains("2 fits out of 20")
+        // The chain the application runs: 9 fits out of 20 nominal nights (`docs/07-validation.md`
+        // §4.6, T6a), the figure the store listing quotes. "2 fits out of 20" was the test harness,
+        // fed the ritual gain, and it contradicted the listing (revue Neon n°25).
+        assertThat(body).contains("9 fits out of 20")
+        assertThat(body).doesNotContain("2 fits out of 20")
         assertThat(body).contains("refuses")
         // Neither breakage, nor error, nor failure: what happened is a documented refusal.
         listOf("error", "failed", "failure", "broken").forEach {

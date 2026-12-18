@@ -1,5 +1,8 @@
 package com.pendulum.algo.indices
 
+import com.pendulum.algo.model.Segment
+import com.pendulum.algo.model.SleepWindow
+import com.pendulum.algo.model.Stage
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.Test
@@ -128,6 +131,36 @@ class RhythmTest {
         assertThat(fit.result.fundamentalSec.isNaN()).isTrue()
         assertThat(fit.result.missRate.isNaN()).isTrue()
         assertThat(fit.result.harmonicWeights).isEmpty()
+    }
+
+    /**
+     * Neon review, finding 16. An interval that spans a wake period is not an interval between two
+     * in-sleep movements: to the deconvolution it looks like a missed beat and inflates the miss
+     * rate. It must not be fed to the fit.
+     */
+    @Test
+    fun `no interval is taken across a wake period`() {
+        val windows = listOf(
+            SleepWindow(0L, 135_000L, Stage.SLEEP),
+            SleepWindow(135_000L, 145_000L, Stage.AWAKE_IN_BED),
+            SleepWindow(145_000L, 25_200_000L, Stage.SLEEP),
+        )
+        val clms = clmsEvery(startSec = 60.0, stepSec = 30.0, count = 6)
+
+        val imi = Rhythm.intervalsOf(clms, maskOf(windows = windows))
+
+        assertThat(imi.toList()).containsExactly(30.0, 30.0, 30.0, 30.0)
+    }
+
+    /** WASM 3.3.3, as in `SeriesBuilder`: no interval across a recording restart. */
+    @Test
+    fun `no interval is taken across a recording restart`() {
+        val clms = clmsEvery(startSec = 60.0, stepSec = 30.0, count = 6)
+        val segments = listOf(Segment(0, 6_500), Segment(6_650, 1_260_000))
+
+        val imi = Rhythm.intervalsOf(clms, maskOf(), segments = segments)
+
+        assertThat(imi.toList()).containsExactly(30.0, 30.0, 30.0, 30.0)
     }
 
     @Test

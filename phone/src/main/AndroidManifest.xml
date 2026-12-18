@@ -42,11 +42,11 @@
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
     <!--
-      Beyond 30 days of history, reading data written by ANOTHER application is refused.
-      `RescoreAllWorker` reads the hypnogram of every night again from the raw signal: without this
-      permission, a rescore over a campaign longer than a month loses its denominator.
+      No `READ_HEALTH_DATA_HISTORY`. It was declared for a re-read that no code performs: a rescore
+      (`RescoreAllWorker`) works from `hc_snapshot`, what Health Connect returned at the time, and
+      the only reads stop 36 h after a night (`SleepFetchWorker`) or look back 7 days
+      (`SleepReader.recentSources`) — inside the 30 days Health Connect grants anyway.
     -->
-    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
 
     <!--
       Requested at the notifications step of the onboarding. Two notifications use it, both

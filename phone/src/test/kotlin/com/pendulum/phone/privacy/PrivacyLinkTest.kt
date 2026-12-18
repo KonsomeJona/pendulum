@@ -20,10 +20,13 @@ class PrivacyLinkTest {
     }
 
     @Test
-    fun `the Health Connect rationale links the policy and justifies the history permission`() {
+    fun `the Health Connect rationale links the policy and justifies only the permissions asked for`() {
         val text = PermissionsRationaleActivity.RATIONALE.replace(Regex("\\s+"), " ")
         assertThat(text).contains(PrivacyPolicy.URL)
-        assertThat(text).contains("older than 30 days")
+        assertThat(text).contains("Reading in the background is necessary")
+        // `READ_HEALTH_DATA_HISTORY` was justified here by a re-read that `RescoreAllWorker` never
+        // does (revue Neon n°4): the rescore works from `hc_snapshot`, not from Health Connect.
+        assertThat(text).doesNotContain("older than 30 days")
     }
 
     @Test

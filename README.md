@@ -23,7 +23,7 @@ night, and it cannot tell you what that means. That distinction is the whole des
 > makes a series are applied to them, but the detection thresholds are this project's own choice,
 > because the published ones are defined on muscle activity (EMG), not on acceleration. On synthetic
 > nights where the truth is known, the index the application computes keeps about half of the true
-> index on a typical night (47 %, from 19 % to 71 % across nights) and 14 % when the leg movements
+> index on a typical night (48 %, from 19 % to 71 % across nights) and 15 % when the leg movements
 > are strong, and a rhythm is returned on 9 nights out of 20
 > ([`docs/07-validation.md`](docs/07-validation.md#4-current-status-stated-plainly)). A high figure
 > over several nights is a reason to show these nights to a sleep physician. **A low figure is not a reason not to
@@ -232,7 +232,8 @@ interval, which is structure rather than noise. The full argument is in
 **What this software's estimator achieves is worse than that, and it is measured rather than
 assumed.** The 3.6 % is a property of the physiological quantity, not of the code. On the nominal
 synthetic night the estimator's relative error on the fundamental is **11.3 %** — about three times
-the effect it is meant to track — and the deconvolution declares only **2 fits valid out of 20**;
+the effect it is meant to track — and the deconvolution declares only **2 fits valid out of 20** in
+the test harness (9 out of 20 with the chain the application runs, §4.6 of the document below);
 sweeping the one threshold that governs this reaches 11 out of 20 at an error near 6 % and no
 further, because underneath sits the 39 % of movements no threshold can recover
 ([`docs/07-validation.md`](docs/07-validation.md) §4.3 and §4.4). The argument for tracking the

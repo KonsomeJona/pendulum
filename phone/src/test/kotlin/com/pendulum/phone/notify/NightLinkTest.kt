@@ -63,6 +63,34 @@ class NightLinkTest {
         assertThat(source).contains("getBoolean(NIGHT_LINK_CONSUMED")
     }
 
+    @Test
+    fun `the evening link is recognised, and only that exact address`() {
+        // The evening notification and the watch's button open `pendulum://tonight` (revue Neon,
+        // constat 6). Nothing recognised it: the application opened on its home screen.
+        assertThat(NightLink.TONIGHT).isEqualTo("pendulum://tonight")
+        assertThat(NightLink.isTonight("pendulum://tonight")).isTrue()
+        assertThat(NightLink.isTonight("pendulum://tonight/x")).isFalse()
+        assertThat(NightLink.isTonight("pendulum://night/3fa9c01b")).isFalse()
+        assertThat(NightLink.isTonight("https://tonight")).isFalse()
+        assertThat(NightLink.isTonight(null)).isFalse()
+        assertThat(Notifications.EVENING_LINK).isEqualTo(NightLink.TONIGHT)
+    }
+
+    @Test
+    fun `the evening link opens the evening form, at a cold start and while the activity runs`() {
+        // `MainActivity` cannot be launched on the JVM here, so this reads the source, like the
+        // test above: the evening destination declares the link (cold start, read by the
+        // `NavHost`), the `onNewIntent` listener follows it (activity already open), and the
+        // consumed link is cleared so that a recreation does not replay it.
+        val source = sourceOf("../ui/MainActivity.kt")
+        val evening = source.substringAfter("composable(\n                ROUTE_EVENING,", missingDelimiterValue = "")
+        assertThat(evening.substringBefore(") {\n")).describedAs("deep link of ROUTE_EVENING")
+            .contains("deepLinks = listOf(navDeepLink { uriPattern = NightLink.TONIGHT })")
+        assertThat(source).contains("if (NightLink.isTonight(intent.data?.toString())) nav.navigate(ROUTE_EVENING)")
+        assertThat(source.substringAfter("fun consumeNightLink()").substringBefore("\n    }\n"))
+            .contains("NightLink.isTonight(intent?.data?.toString())")
+    }
+
     private fun sourceOf(name: String): String {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
         while (dir != null) {

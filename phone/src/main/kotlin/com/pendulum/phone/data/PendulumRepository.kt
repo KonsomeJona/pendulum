@@ -383,7 +383,6 @@ class PendulumRepository(context: Context) {
             // fourteen movements changes how the night reads.
             postureExcluded = events.count { it.rejectReason == POSTURE_REJECTION },
             durationExcluded = events.count { it.rejectReason in DURATION_REJECTIONS },
-            series = events.count { it.inSeriesAasm },
             imiMedianSec = medianIntervalSec(events.map { it.onsetMsRel }),
             checks = Checks.of(session, night, result, sleepSource),
             appliedRule = text(

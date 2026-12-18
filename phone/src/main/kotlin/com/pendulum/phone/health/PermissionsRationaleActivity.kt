@@ -63,10 +63,6 @@ class PermissionsRationaleActivity : Activity() {
             on waking, but when its own battery policy decides to — sometimes several hours later,
             phone locked.
 
-            Reading history older than 30 days is necessary because the analysis can be recomputed
-            over every night of a campaign, and a campaign can last longer than a month; without
-            it, Health Connect refuses the older nights.
-
             This data does not leave your phone. The application does not declare the Internet
             access permission: it technically cannot send it anywhere else.
 

@@ -87,6 +87,26 @@ class TimelineTest {
         assertThat(tl.analysableSec).isCloseTo(95.0, within(0.1))
     }
 
+    /**
+     * Two stretches 3 days apart. Before the split was implemented, the grid covered the gap:
+     * n ≈ 13 M samples per axis, and every later stage allocated as much again — an OOM on a
+     * phone. The grid must stop at the gap.
+     */
+    @Test
+    fun `a gap of 3 days does not lay a grid over the gap`() {
+        val blocks = ArrayList<SimpleBlock>()
+        var t = 1_000_000_000L
+        repeat(5) { blocks.add(block(t, 100).also { b -> t = b.tLastNs + stepNs }) }
+        t += 3L * 24 * 3600 * 1_000_000_000L
+        repeat(5) { blocks.add(block(t, 100).also { b -> t = b.tLastNs + stepNs }) }
+
+        val tl = TimelineBuilder.build(blocks, fs)
+
+        // 5 blocks of 100 samples, back to back: 500 grid points, give or take the last one.
+        assertThat(tl.signal.n).isBetween(499, 501)
+        assertThat(tl.segments).hasSize(1)
+    }
+
     @Test
     fun `the resampling of a 52 Hz source stays faithful at 3 Hz`() {
         // §2 step 0 bounds the point-by-point attenuation of a linear interpolation at 3 Hz by

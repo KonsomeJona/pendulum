@@ -20,8 +20,30 @@ class PublicationTextsTest {
     fun `the questionnaire outcome reports the answer, not a verdict on the syndrome`() {
         val strings = flat(textOf("phone/src/main/res/values/strings.xml"))
         assertThat(strings).doesNotContain("consistent with restless legs syndrome")
-        assertThat(strings).contains("<string name=\"quiz_outcome_consistent\">You answered yes to the screening question</string>")
-        assertThat(strings).contains("<string name=\"quiz_outcome_not_consistent\">You answered no to the screening question</string>")
+        assertThat(strings).contains("<string name=\"quiz_outcome_consistent\">You answered yes to the question</string>")
+        assertThat(strings).contains("<string name=\"quiz_outcome_not_consistent\">You answered no to the question</string>")
+    }
+
+    @Test
+    fun `a sleep permission never granted is not called revoked`() {
+        // E-HC-02 shows on a fresh install too, before any grant: "revoked" and "withdrawn" were false there.
+        val strings = flat(textOf("phone/src/main/res/values/strings.xml"))
+        assertThat(strings).doesNotContain("Sleep access revoked")
+        assertThat(strings).doesNotContain("has been withdrawn from Pendulum")
+        assertThat(strings).contains("<string name=\"error_hc_02_title\">No access to sleep</string>")
+        assertThat(strings).contains("<string name=\"error_hc_02_cause\">Pendulum does not have the permission to read sleep: it was never granted, or it was withdrawn.</string>")
+        // The action and the button serve both cases: nothing to "restore" on a fresh install, and
+        // nothing "already analysed" to promise either.
+        // (A comment in the file still quotes the old button, so the check is on the elements.)
+        assertThat(strings).doesNotContain("<string name=\"error_hc_02_button\">Restore the permission")
+        assertThat(strings).doesNotContain("<string name=\"error_hc_02_action\">The nights already analysed")
+        assertThat(strings).contains("<string name=\"error_hc_02_button\">Grant the permission</string>")
+        assertThat(strings).doesNotContain("<string name=\"error_hc_02_action\">Nights already analysed")
+        assertThat(strings).contains("<string name=\"error_hc_02_action\">Until it is granted, new nights use the accelerometer mask alone.</string>")
+        assertThat(flat(textOf("docs/06-interface.md"))).contains("| `E-HC-02` | No access to sleep |")
+        val ux = flat(textOf("docs/workings/UX.md"))
+        assertThat(ux).doesNotContain("Sleep access revoked").doesNotContain("Restore the permission")
+        assertThat(ux).contains("**`E-HC-02` — No access to sleep**")
     }
 
     @Test
