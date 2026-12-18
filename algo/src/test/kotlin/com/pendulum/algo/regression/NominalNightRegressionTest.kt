@@ -172,6 +172,34 @@ class NominalNightRegressionTest {
     }
 
     /**
+     * **T6b — the same chain on the strong-legs night: the share of the true index it publishes
+     * held at 0.15 +/- 0.10.**
+     *
+     * The README, the site, both Play listings and the physician report say that the index falls
+     * to 15 % of the true one when the leg movements are large (`docs/07-validation.md` §4.6,
+     * 0.15 [0.03 ; 0.28] measured 2026-12-18 on algo-2.1; 0.14 on algo-2.0): the amplitude bar
+     * that rejects gross body movements also rejects the largest leg movements. Nothing held that
+     * figure except a table copied by hand from the bench, so an algorithm change could move it
+     * with every test green. Same band as T6a, for the same reason: a band, not a target.
+     */
+    @Test
+    @DisplayName("T6b — strong-legs night, application chain: share of the true index 0.15 ± 0.10")
+    fun t6b_strongLegNightOnTheApplicationChain() {
+        val share = ArrayList<Double>()
+        for (seed in SEEDS) {
+            val a = analyseSelfCalibrated(strongLegNight(seed))
+            val full = a.truthResult(SeriesRule.AASM_V3).plmi
+            share.add(if (full > 0.0) a.result(SeriesRule.AASM_V3).plmi / full else Double.NaN)
+        }
+        println(
+            "T6b — strong legs, share of the true index %.2f [%.2f ; %.2f]".format(
+                medianOf(share), worstMin(share), worstMax(share),
+            ),
+        )
+        assertThat(medianOf(share)).`as`("median share of the true aPLM-i on the strong-legs night").isBetween(0.05, 0.25)
+    }
+
+    /**
      * **T7 — negative night, true `aPLM-i` of the order of 2/h: estimate <= 5/h.**
      *
      * Intent: this is the screening test. A detector that produces 12/h on a healthy subject
