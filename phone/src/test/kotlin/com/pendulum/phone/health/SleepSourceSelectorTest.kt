@@ -305,4 +305,51 @@ class SleepSourceSelectorTest {
         // 2 h of 8 h overlap the window: below the 50 % bar, a latency problem.
         assertThat(SleepSourceSelector.verdictOf(chosen, nightStart, nightEnd)).isEqualTo("LATENCY")
     }
+
+    // -------------------------------------------------------------------------------------
+    // Second review of the Neon integration, finding 1: the sleeping span made up for a fragment
+    // without stages is not a stage the source published. It must not buy the night a stage type,
+    // nor stage coverage, in the ranking against another application.
+    // -------------------------------------------------------------------------------------
+
+    @Test
+    fun `two fragments without stages do not beat a whole night without stages from another application`() {
+        // A: 23:00-01:00 and 05:00-07:00, no stage: 4 h. B: 23:00-07:00, no stage: 8 h.
+        val a1 = candidate("com.a", start = nightStart, end = nightStart + 2 * hour, stageCount = 0)
+            .copy(recordId = "a1")
+        val a2 = candidate("com.a", start = nightStart + 6 * hour, end = nightEnd, stageCount = 0)
+            .copy(recordId = "a2")
+        val b = candidate("com.b", stageCount = 0)
+
+        val s = SleepSourceSelector.select(listOf(a1, a2, b), nightStart, nightEnd, null)
+
+        // As at 26a57f5: 0 types and 0 coverage on both sides, then the 8 h of overlap decide.
+        assertThat(s.chosen).isEqualTo(b)
+        assertThat(s.reason).isEqualTo("DURATION_ONLY")
+        // The joined night of A declares nothing, but still keeps its 4 h of sleep and its gap.
+        val joinedA = SleepSourceSelector.select(listOf(a1, a2), nightStart, nightEnd, null).chosen!!
+        assertThat(joinedA.distinctStageTypes).isEqualTo(0)
+        assertThat(joinedA.stageCoverageMs).isEqualTo(0L)
+        assertThat(sleepMinutes(joinedA)).isEqualTo(240.0)
+    }
+
+    @Test
+    fun `a fragment without stages does not turn a half-staged night into a better one`() {
+        // A: 23:00-03:00 with four stage types, then 03:00-07:00 without stage. B: four stage
+        // types over the whole night.
+        val a1 = candidate("com.a", start = nightStart, end = nightStart + 4 * hour, stageCount = 24)
+            .copy(recordId = "a1")
+        val a2 = candidate("com.a", start = nightStart + 4 * hour, end = nightEnd, stageCount = 0)
+            .copy(recordId = "a2")
+        val b = candidate("com.b", stageCount = 48)
+
+        val s = SleepSourceSelector.select(listOf(a1, a2, b), nightStart, nightEnd, null)
+
+        assertThat(s.chosen).isEqualTo(b)
+        // A on its own: the stages it declared cover 4 h of 8, not the whole night.
+        val joinedA = SleepSourceSelector.select(listOf(a1, a2), nightStart, nightEnd, null).chosen!!
+        assertThat(joinedA.distinctStageTypes).isEqualTo(4)
+        assertThat(joinedA.stageCoverageMs).isEqualTo(4 * hour)
+        assertThat(SleepSourceSelector.verdictOf(joinedA, nightStart, nightEnd)).isEqualTo("HYPNOGRAM_GAPPY")
+    }
 }

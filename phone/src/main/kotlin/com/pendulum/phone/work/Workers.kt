@@ -243,7 +243,7 @@ class SleepFetchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx,
             previousStageCount = previous?.stageCount ?: 0,
             currentRecordId = chosen?.recordId,
             currentLastModifiedMs = chosen?.lastModifiedMs,
-            currentStageCount = chosen?.stages?.size ?: 0,
+            currentStageCount = chosen?.declaredStages?.size ?: 0,
         )
 
         // We carry on with the ladder **even after a success**: a provider can rewrite an already
@@ -290,7 +290,7 @@ class SleepFetchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx,
                 lastModifiedTimeMs = chosen?.lastModifiedMs,
                 sessionStartMs = chosen?.startMs,
                 sessionEndMs = chosen?.endMs,
-                stageCount = chosen?.stages?.size ?: 0,
+                stageCount = chosen?.declaredStages?.size ?: 0,
                 distinctStageTypes = chosen?.distinctStageTypes ?: 0,
                 stageCoverageMin = (chosen?.stageCoverageMs ?: 0L) / 60_000.0,
                 overlapFraction = 0.0,
@@ -316,7 +316,7 @@ class SleepFetchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx,
                 if (i > 0) append(',')
                 append(
                     """{"package":"${c.packageName}","id":"${c.recordId}","start":${c.startMs},""" +
-                        """"end":${c.endMs},"modified":${c.lastModifiedMs},"stages":${c.stages.size},""" +
+                        """"end":${c.endMs},"modified":${c.lastModifiedMs},"stages":${c.declaredStages.size},""" +
                         """"distinctTypes":${c.distinctStageTypes}}"""
                 )
             }

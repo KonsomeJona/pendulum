@@ -40,8 +40,20 @@ package com.pendulum.phone.health
  */
 object SleepSourceSelector {
 
-    /** One stage, as Health Connect returns it. Gaps between stages are allowed. */
-    data class StageSpan(val startMs: Long, val endMs: Long, val stageType: Int)
+    /**
+     * One stage, as Health Connect returns it. Gaps between stages are allowed.
+     *
+     * @param declared `false` for a span Pendulum made up to stand for a fragment that published no
+     *   stage ([joinFragments]). It keeps the hypnogram honest about where the sleep is, but it is
+     *   not something the provider said: it must not count as a stage type, as stage coverage, or
+     *   be reported as a provider stage.
+     */
+    data class StageSpan(
+        val startMs: Long,
+        val endMs: Long,
+        val stageType: Int,
+        val declared: Boolean = true,
+    )
 
     /**
      * A candidate session.
@@ -70,14 +82,17 @@ object SleepSourceSelector {
         /** Time actually covered by the record(s): the sum of the fragments, gaps excluded. */
         val durationMs: Long get() = extents.sumOf { (it.second - it.first).coerceAtLeast(0L) }
 
+        /** The stages the source itself published, without the spans made up to fill a fragment. */
+        val declaredStages: List<StageSpan> get() = stages.filter { it.declared }
+
         /** Distinct stage types, `STAGE_TYPE_UNKNOWN` (0) excluded: it tells us nothing. */
         val distinctStageTypes: Int
-            get() = stages.asSequence().map { it.stageType }.filter { it != STAGE_TYPE_UNKNOWN }
+            get() = declaredStages.asSequence().map { it.stageType }.filter { it != STAGE_TYPE_UNKNOWN }
                 .distinct().count()
 
         /** Duration covered by stages. Can be far below the duration of the session. */
         val stageCoverageMs: Long
-            get() = stages.sumOf { (it.endMs - it.startMs).coerceAtLeast(0L) }
+            get() = declaredStages.sumOf { (it.endMs - it.startMs).coerceAtLeast(0L) }
     }
 
     const val STAGE_TYPE_UNKNOWN = 0
@@ -157,8 +172,9 @@ object SleepSourceSelector {
      * The joined night spans the first start to the last end; its stages are concatenated, so the
      * time between two fragments carries no stage — a hypnogram gap, handled by the hole policy
      * like any other. A fragment with no stage of its own contributes a single `STAGE_SLEEPING`
-     * span over its extent. Its `recordId` lists the records in time order: a fragment synchronised
-     * later changes it, and a changed record is exactly what triggers a rescore.
+     * span over its extent, marked as not declared so that it never counts as a stage of the
+     * source. Its `recordId` lists the records in time order: a fragment synchronised later
+     * changes it, and a changed record is exactly what triggers a rescore.
      *
      * @return each candidate night, mapped to the records it is made of (itself, when alone).
      */
@@ -193,7 +209,9 @@ object SleepSourceSelector {
                     // between the fragments counted as sleep — and next to a fragment that does
                     // have stages, the one without would become an UNKNOWN hole and lose its sleep.
                     part.stages.ifEmpty {
-                        listOf(StageSpan(part.startMs, part.endMs, Hypnogram.STAGE_SLEEPING))
+                        listOf(
+                            StageSpan(part.startMs, part.endMs, Hypnogram.STAGE_SLEEPING, declared = false)
+                        )
                     }
                 },
             )
