@@ -1022,8 +1022,7 @@ still minutes in a row, on 2 nights out of 20 at 0.05° (τ 120 s) and at 0.1° 
 generator, and a case whose offset moves faster than about 0.5 mg per minute (a quickly cooling case;
 a hypothesis on the thermal coefficient of the MEMS) is not found while it moves. On one seed the
 table span is not found at all, under every criterion (minimum 0.0), not investigated here.
-How still a sleeping ankle really holds, and what a real bedside table does to a watch, are not
-measured. `OffBodyRegressionTest` asserts the 0.3° rows (τ 120 s, ideal table; τ 600 s, realistic
+How still a sleeping ankle holds, and what a bedside table does to a watch, are taken here from the generator's model. `OffBodyRegressionTest` asserts the 0.3° rows (τ 120 s, ideal table; τ 600 s, realistic
 table) and the R1 night; `TimelineTest` pins the drift bound from both sides (a slowly drifting leg
 over four hours, which fails at twice the bound; a knocked, swaying, cooling table, which fails at
 half of it).

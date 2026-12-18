@@ -14,6 +14,10 @@ fastlane/metadata/android/<locale>/
   images/wearScreenshots/
 ```
 
+Rewrite `default.txt` (both locales) before every upload, or add `changelogs/<versionCode>.txt`:
+`supply` uses `default.txt` for every code without its own file, the watch's 1 000 000-offset code
+included.
+
 Locales: `en-US`, `fr-FR`. The French is written, not translated. That was originally justified by
 the interface being in French; **the interface is in English now**, and the reason has changed
 rather than disappeared: a machine-translated listing reads exactly like what it is, and a listing
@@ -52,11 +56,16 @@ property, `-Ppendulum.play=true`, which `release.yml` never passes: **the AABs a
 release are not the ones to upload to Play.** Build the Play AABs locally, from the tagged commit:
 
 ```bash
+set -e
 # The upload keystore, outside the repository; its secrets in the environment, never in a file here.
 cp /path/outside/the/repository/upload.keystore release.keystore
 export PENDULUM_KEYSTORE_PASSWORD=…  PENDULUM_KEY_ALIAS=…  PENDULUM_KEY_PASSWORD=…
 ./gradlew :phone:bundleRelease :wear:bundleRelease -Ppendulum.play=true \
           -Ppendulum.versionName=0.3.0 -Ppendulum.versionCode=300
+./gradlew :phone:processReleaseManifest :wear:processReleaseManifest -Ppendulum.play=true
+python3 tools/ci/verifier-manifestes.py --package me.takohi.pendulum \
+  phone/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml \
+  wear/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
 rm release.keystore
 cp phone/build/outputs/bundle/release/phone-release.aab pendulum-phone-<version>.aab
 cp wear/build/outputs/bundle/release/wear-release.aab   pendulum-watch-<version>.aab
@@ -68,6 +77,10 @@ Play refuses them. The version properties follow the tag exactly as `release.yml
 (`v1.2.3` gives 10203). The watch's versionCode is that code plus 1 000 000, because Play requires a
 version code unique across form factors under one package; both are read back from the AABs before
 uploading (`bundletool dump manifest --bundle <aab> --xpath /manifest/@android:versionCode`).
+
+On the internal test install, the phone's pairing screen must show the button "Install on the
+watch", not "Open the installation guide": the choice comes from the `pendulum.play` property, and a
+build made without it (or with a value other than exactly `true`) silently takes the guide route.
 
 ## Uploading
 
@@ -89,6 +102,10 @@ watch to production. If the developer account is a personal one created after No
 also asks for a closed test with a minimum number of testers over 14 days before any production
 release, the phone included (12 testers when last read; not checked here): check the account type
 and the current figure in the Console.
+
+Do not promote the phone application to production before the watch application is approved for
+Wear OS in production: the phone's Play build opens the watch's Play listing, and a watch that is
+not yet available there shows "item not found".
 
 ## Store listing constraints already handled
 
@@ -117,7 +134,7 @@ and the current figure in the Console.
 ## Declarations in the Play Console
 
 Everything below was read from the merged **release** manifests of `:phone` and `:wear`
-(`processReleaseMainManifest` output), not from the source manifests.
+(`processReleaseManifest` output, the merged manifest the CI reads), not from the source manifests.
 
 **Health apps**: declared as a health application (sleep measurement); not a medical device, no
 diagnosis, see the regulatory paragraph above.
@@ -159,6 +176,8 @@ so while it runs, and that it serves the visible feature (the night's measuremen
 `FOREGROUND_SERVICE` and `ACCESS_NETWORK_STATE` (both: added by WorkManager, which also adds
 `FOREGROUND_SERVICE` on the phone). `ACCESS_NETWORK_STATE` is not the network permission: it only
 lets the system report whether a network is up.
+`me.takohi.pendulum.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (both): added by AndroidX Core,
+signature-level, internal to the application.
 
 ## Data safety
 
