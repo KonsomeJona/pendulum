@@ -754,7 +754,7 @@ him.
 | `E-NIGHT-08` | Clock offset between devices | Movements are still counted; the per-stage breakdown is suppressed for that night |
 | `E-PAIR-01` | Watch not found | What to check, and a retry |
 | `E-HC-01` | No sleep source | The app can continue on the accelerometric mask, with lower precision, and every affected night is marked |
-| `E-HC-02` | Permission revoked | Analysed nights are kept; new ones use the accel mask |
+| `E-HC-02` | No access to sleep | Analysed nights are kept; new ones use the accel mask |
 | `E-HC-03` | Two conflicting sources | Both durations, why they cannot be combined, and which one was used |
 | `E-ANA-01` | Analysis failed | How many files failed their integrity check; the raw data are kept; re-run, or export the log |
 | `E-STO-01` | Not enough storage | How much a night needs during analysis, and a purge action with the space it would free |
