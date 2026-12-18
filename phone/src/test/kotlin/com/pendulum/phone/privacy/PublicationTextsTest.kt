@@ -39,7 +39,7 @@ class PublicationTextsTest {
         assertThat(strings).doesNotContain("<string name=\"error_hc_02_action\">The nights already analysed")
         assertThat(strings).contains("<string name=\"error_hc_02_button\">Grant the permission</string>")
         assertThat(strings).contains("<string name=\"error_hc_02_action\">Nights already analysed are kept; new ones will use the accelerometer mask.</string>")
-        assertThat(flat(textOf("docs/06-interface.md"))).contains("| E-HC-02 | No access to sleep |")
+        assertThat(flat(textOf("docs/06-interface.md"))).contains("| `E-HC-02` | No access to sleep |")
         val ux = flat(textOf("docs/workings/UX.md"))
         assertThat(ux).doesNotContain("Sleep access revoked").doesNotContain("Restore the permission")
         assertThat(ux).contains("**`E-HC-02` — No access to sleep**")
