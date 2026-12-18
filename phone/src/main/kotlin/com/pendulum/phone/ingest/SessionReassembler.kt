@@ -64,8 +64,10 @@ object SessionReassembler {
          */
         val epochResets: Int,
         /**
-         * The accelerometer's resolution, m/s², the coarsest any chunk header records; null when
-         * none records a usable one. It sets the off-body bound (`TimelineConfig.forSensorResolution`,
+         * The accelerometer's resolution, m/s², the median of what the chunk headers record (the
+         * upper one of the two middle values for an even count); null when none records a usable
+         * one. The median and not the coarsest: one aberrant header must not decide for the whole
+         * night (revue finaux, constat 3). It sets the off-body bound (`TimelineConfig.forSensorResolution`,
          * revue finale, constat 4).
          */
         val sensorResolutionMs2: Float? = null,
@@ -92,7 +94,7 @@ object SessionReassembler {
         var nominalRateHz = 0
         var anchor: TimeAnchor? = null
         var prevHeader: ChunkHeader? = null
-        var resolution: Float? = null
+        val resolutions = ArrayList<Float>(files.size)
         val epoch = EpochBridge()
 
         for (f in files) {
@@ -107,7 +109,7 @@ object SessionReassembler {
                     onHeader = { h ->
                         chunkNominalHz = h.nominalRateHz.toDouble()
                         val r = h.sensorResolution
-                        if (r.isFinite() && r > 0f && (resolution == null || r > resolution!!)) resolution = r
+                        if (r.isFinite() && r > 0f) resolutions += r
                         bridgeEpoch(h, prevHeader, blocks, epoch)
                         prevHeader = h
                     },
@@ -165,7 +167,7 @@ object SessionReassembler {
             desynchronised = desynchronised,
             anchor = anchor,
             epochResets = epoch.resets,
-            sensorResolutionMs2 = resolution,
+            sensorResolutionMs2 = resolutions.sorted().getOrNull(resolutions.size / 2),
         )
     }
 

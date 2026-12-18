@@ -169,19 +169,35 @@ data class TimelineConfig(
      * resolution, which the watch writes into every chunk header. A coarser bound also lets a
      * stiller leg pass for a table; that is the price of a coarser sensor, not of this rule.
      *
+     * The resolution is the manufacturer's declaration, and nothing checks it. Above
+     * [MAX_PLAUSIBLE_STEP_G] it is read as an error, not a step, and the configuration stays as it
+     * is (revue finaux, constat 3): a header carrying the range, or a unit slip, set the bound at
+     * tens of milli-g, and every still minute of sleep became a table.
+     *
      * @param resolutionMs2 `Sensor.getResolution()` in m/s², as the chunk header carries it;
-     *   null, zero or not finite leaves the configuration as it is.
+     *   null, zero, not finite or above [MAX_PLAUSIBLE_STEP_G] leaves the configuration as it is.
      */
     fun forSensorResolution(resolutionMs2: Float?): TimelineConfig {
         if (resolutionMs2 == null || !resolutionMs2.isFinite() || resolutionMs2 <= 0f) return this
+        val stepG = resolutionMs2 / G_IN_MS2
+        if (stepG > MAX_PLAUSIBLE_STEP_G) return this
         val lsb = 1.0 / BlockFlags.LSB_PER_G
-        val steps = kotlin.math.ceil(resolutionMs2 / G_IN_MS2 / lsb - 1e-6)
+        val steps = kotlin.math.ceil(stepG / lsb - 1e-6)
         return copy(offBodyDriftG = max(offBodyDriftG, steps * lsb))
     }
 
-    private companion object {
+    companion object {
         /** Standard gravity, the unit `Sensor.getResolution()` is divided by to give g. */
-        const val G_IN_MS2 = 9.80665
+        private const val G_IN_MS2 = 9.80665
+
+        /**
+         * INTERPRETATION — the coarsest native step read as a step: 8 mg. The coarsest setting of
+         * the accelerometers found in watches, ± 16 g on 12 bits, has a step of 7.8 mg; the common
+         * ones (± 8 g or ± 16 g on 14 to 16 bits) are 0.24 to 2 mg. A coarser declared resolution is
+         * more likely the range or a unit error than a step, and at that size the bound would
+         * already swallow the still leg it must tell from a table. Choice argued, not published.
+         */
+        const val MAX_PLAUSIBLE_STEP_G = 0.008
     }
 }
 

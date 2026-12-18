@@ -9,7 +9,7 @@ import java.io.File
 /** Real chunk files for the erasure tests: a header that dates the chunk, and one block. */
 internal object ErasureChunks {
 
-    fun bytes(idx: Int, startWallMs: Long): ByteArray {
+    fun bytes(idx: Int, startWallMs: Long, sensorResolution: Float = 0.0023956f): ByteArray {
         val out = ByteArrayOutputStream()
         val w = ChunkWriter(
             out,
@@ -20,7 +20,7 @@ internal object ErasureChunks {
                 startWallMs = startWallMs,
                 startElapsedRealtimeNs = 1_000_000_000L,
                 firstEventTimestampNs = 1_000_000_000L,
-                sensorResolution = 0.0023956f,
+                sensorResolution = sensorResolution,
                 sensorMaxRange = 78.4532f,
                 fifoMaxEventCount = 3000,
                 modeFlags = ChunkFormat.MODE_WAKEUP_SENSOR,
@@ -36,9 +36,9 @@ internal object ErasureChunks {
         return out.toByteArray()
     }
 
-    fun write(root: File, hex: String, idx: Int, startWallMs: Long): File =
+    fun write(root: File, hex: String, idx: Int, startWallMs: Long, sensorResolution: Float = 0.0023956f): File =
         File(root, "$hex/%05d.pendulum".format(idx)).apply {
             parentFile!!.mkdirs()
-            writeBytes(bytes(idx, startWallMs))
+            writeBytes(bytes(idx, startWallMs, sensorResolution))
         }
 }

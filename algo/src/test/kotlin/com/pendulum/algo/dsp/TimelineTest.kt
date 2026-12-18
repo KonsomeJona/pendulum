@@ -275,6 +275,16 @@ class TimelineTest {
         assertThat(TimelineConfig().forSensorResolution(0f).offBodyDriftG).isEqualTo(1.0 / 2048.0)
     }
 
+    @Test
+    fun `an aberrant resolution leaves the bound at one format step`() {
+        // 9.8 m/s2 is one g: a header carrying the range, or a unit error, and not a step. Taken at
+        // face value it set the bound at 1 g, and every still minute of sleep became a table.
+        assertThat(TimelineConfig().forSensorResolution(9.8f).offBodyDriftG).isEqualTo(1.0 / 2048.0)
+        assertThat(TimelineConfig().forSensorResolution(0.5f).offBodyDriftG).isEqualTo(1.0 / 2048.0)
+        // 7.8 mg is still a step (+/- 16 g on 12 bits): 15.97 format steps, 16.
+        assertThat(TimelineConfig().forSensorResolution((0.0078 * 9.80665).toFloat()).offBodyDriftG).isEqualTo(16.0 / 2048.0)
+    }
+
     /**
      * [minutes] of a case at rest whose x axis sits half-way between two native levels of
      * [stepG]: white noise of [noiseG], quantised to [stepG] by the sensor, then to the format.
