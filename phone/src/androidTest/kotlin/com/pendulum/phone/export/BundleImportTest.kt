@@ -101,6 +101,47 @@ class BundleImportTest {
     }
 
     /**
+     * A night Health Connect gave a window for but no stage span keeps that window when restored
+     * (revue Neon, constat 21): the analysis uses it, and the import used to drop it.
+     */
+    @Test
+    fun aHealthConnectWindowWithNoStages_isRestored() {
+        val window = mapOf(
+            "hcFetchedAtMs" to (START_WALL_MS + 9 * 3_600_000L).toString(),
+            "hcSessionStartMs" to START_WALL_MS.toString(),
+            "hcSessionEndMs" to (START_WALL_MS + 7 * 3_600_000L).toString(),
+            "hcStageCount" to "0",
+        )
+        runBlocking { NightExporter.importBundle(ctx, bundleOf(chunkWithTelemetry(), window).inputStream()) }
+
+        val snap = runBlocking { PendulumDatabase.get(ctx).hcSnapshotDao().latestWithSession(HEX) }
+            ?: error("the Health Connect window was not restored")
+        if (snap.sessionStartMs != START_WALL_MS) error("window start ${snap.sessionStartMs}, expected $START_WALL_MS")
+    }
+
+    private fun bundleOf(chunk: ByteArray, hcManifest: Map<String, String>): ByteArray =
+        NightBundle.toByteArray(
+            NightBundle.Content(
+                manifest = mapOf(
+                    "sessionHex" to HEX,
+                    "startWallMs" to START_WALL_MS.toString(),
+                    "plannedStopWallMs" to (START_WALL_MS + 8 * 3_600_000L).toString(),
+                    "zoneId" to "Asia/Tokyo",
+                    "tzOffsetStartMin" to "540",
+                    "tzOffsetEndMin" to "540",
+                    "nominalRateHz" to RATE_HZ.toString(),
+                    "modeFlags" to "0",
+                    "state" to "CLOSED",
+                    "totalChunks" to "1",
+                ) + hcManifest,
+                context = emptyMap(),
+                baseline = emptyMap(),
+                hypnogramCsv = "",
+                chunks = mapOf(0 to chunk),
+            )
+        )
+
+    /**
      * One complete chunk: a few blocks of still gravity, one telemetry point between every two
      * blocks, and one block flagged so that `flagsOr` has something to carry.
      */

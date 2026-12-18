@@ -124,11 +124,12 @@ object NightBundle {
      * The sort is not cosmetic: without it, the iteration order of a map would decide the content
      * of the file, and two exports identical in substance would produce two different sets of
      * bytes. Newlines inside a value are escaped, failing which a multi-line note would break the
-     * format when read back.
+     * format when read back — carriage returns too: `lineSequence` splits on them as well, and a
+     * pasted note was cut there.
      */
     fun encodeMap(map: Map<String, String>): String =
         map.toSortedMap().entries.joinToString("\n") { (k, v) ->
-            "$k=" + v.replace("\\", "\\\\").replace("\n", "\\n")
+            "$k=" + v.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")
         }
 
     fun decodeMap(text: String): Map<String, String> {
@@ -150,6 +151,7 @@ object NightBundle {
             if (c == '\\' && i + 1 < s.length) {
                 when (s[i + 1]) {
                     'n' -> { sb.append('\n'); i += 2 }
+                    'r' -> { sb.append('\r'); i += 2 }
                     '\\' -> { sb.append('\\'); i += 2 }
                     else -> { sb.append(c); i++ }
                 }

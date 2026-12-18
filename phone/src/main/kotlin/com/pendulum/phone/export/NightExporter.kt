@@ -93,7 +93,7 @@ object NightExporter {
         db.nightDao().insertIfAbsent(
             NightSessionEntity(
                 sessionHex = hex,
-                nightKey = WirePaths.nightKey(m.long("startWallMs")),
+                nightKey = restoredNightKey(m),
                 startWallMs = m.long("startWallMs"),
                 plannedStopWallMs = m.long("plannedStopWallMs"),
                 endWallMs = m["endWallMs"]?.toLongOrNull(),
@@ -145,7 +145,7 @@ object NightExporter {
                     // the same rollover at noon as the original sealing. Recomputing it rather
                     // than reading it from the bundle guarantees that the reimported night is
                     // attached to its context by the same rule as every other one.
-                    nightKey = WirePaths.nightKey(m.long("startWallMs")),
+                    nightKey = restoredNightKey(m),
                     sealedAtMs = c.long("sealedAtMs"),
                     leg = c["leg"].orEmpty(),
                     strapId = c["strapId"].orEmpty(),
@@ -161,26 +161,47 @@ object NightExporter {
             )
         }
 
-        if (content.hypnogramCsv.isNotBlank()) {
-            db.hcSnapshotDao().append(
-                HcSnapshotEntity(
-                    sessionHex = hex,
-                    fetchedAtMs = m.long("hcFetchedAtMs"),
-                    attemptIndex = 0,
-                    selectedPackage = m["hcPackage"],
-                    selectedRecordId = m["hcRecordId"],
-                    lastModifiedTimeMs = m["hcLastModifiedMs"]?.toLongOrNull(),
-                    sessionStartMs = m["hcSessionStartMs"]?.toLongOrNull(),
-                    sessionEndMs = m["hcSessionEndMs"]?.toLongOrNull(),
-                    stageCount = m.int("hcStageCount"),
-                    distinctStageTypes = m.int("hcDistinctStageTypes"),
-                    selectedStagesCsv = content.hypnogramCsv,
-                    recordsJson = """{"origin":"imported bundle"}""",
-                    outcome = "IMPORTED",
-                )
-            )
-        }
+        importedSnapshot(hex, m, content.hypnogramCsv)?.let { db.hcSnapshotDao().append(it) }
         return hex
+    }
+
+    /**
+     * The night key of an imported night, in the night's own time zone (`zoneId` of the manifest)
+     * as live ingestion does it (`PendulumListenerService`), not the restoring phone's (revue
+     * Neon, constat 21). Restored in a zone far enough away, the start crossed noon and the night
+     * was filed under the evening before, apart from its sealed context. A zone this phone does
+     * not know, or none, falls back to the phone's, as ingestion does.
+     */
+    internal fun restoredNightKey(m: Map<String, String>): String = WirePaths.nightKey(
+        m.long("startWallMs"),
+        m["zoneId"]?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneId.systemDefault(),
+    )
+
+    /**
+     * The Health Connect reading an imported night is restored with, null when it had none.
+     *
+     * The test mirrors `HcSnapshotDao.latestWithSession` and `AnalysisRunner.loadHypnogram`: a
+     * session with no stage span (empty CSV, start set) counts as a reading — the analysis uses its
+     * window. Requiring a CSV dropped that window on import, and the restored night was scored
+     * without its denominator, unlike the original (revue Neon, constat 21).
+     */
+    internal fun importedSnapshot(hex: String, m: Map<String, String>, hypnogramCsv: String): HcSnapshotEntity? {
+        if (hypnogramCsv.isBlank() && m["hcSessionStartMs"]?.toLongOrNull() == null) return null
+        return HcSnapshotEntity(
+            sessionHex = hex,
+            fetchedAtMs = m.long("hcFetchedAtMs"),
+            attemptIndex = 0,
+            selectedPackage = m["hcPackage"],
+            selectedRecordId = m["hcRecordId"],
+            lastModifiedTimeMs = m["hcLastModifiedMs"]?.toLongOrNull(),
+            sessionStartMs = m["hcSessionStartMs"]?.toLongOrNull(),
+            sessionEndMs = m["hcSessionEndMs"]?.toLongOrNull(),
+            stageCount = m.int("hcStageCount"),
+            distinctStageTypes = m.int("hcDistinctStageTypes"),
+            selectedStagesCsv = hypnogramCsv,
+            recordsJson = """{"origin":"imported bundle"}""",
+            outcome = "IMPORTED",
+        )
     }
 
     // ------------------------------------------------------------------
