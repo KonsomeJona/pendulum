@@ -47,6 +47,15 @@ class PublicationTextsTest {
     }
 
     @Test
+    fun `the GitHub release page offers the free APKs, the Play listing and the licence`() {
+        val workflow = flat(textOf(".github/workflows/release.yml"))
+        assertThat(workflow).contains("https://play.google.com/store/apps/details?id=me.takohi.pendulum")
+        assertThat(workflow).contains("PolyForm Noncommercial 1.0.0")
+        assertThat(workflow).contains("signed with a different key")
+        assertThat(workflow).doesNotContainIgnoringCase("open source")
+    }
+
+    @Test
     fun `the fastlane README lists every App content declaration`() {
         val readme = flat(textOf("fastlane/README.md"))
         for (item in listOf(

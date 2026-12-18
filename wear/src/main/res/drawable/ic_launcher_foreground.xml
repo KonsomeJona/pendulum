@@ -7,50 +7,111 @@
   to us — circle, squircle, teardrop, strictly a circle on Wear OS — and the launcher applies a
   parallax offset on top of that. Anything leaving the 66 dp circle can disappear under some
   manufacturer's mask. The check fits on one line: the distance from every point to the centre
-  (54, 54) must stay under 33.
+  (54, 54), plus its radius, must stay under 33.
 
-    pivot  (54, 27)                    distance 27
-    bob  centre (69.4, 69.3) radius 9.5  distance 21.7 + 9.5 = 31.2
-    arc  bottom (54, 72)               distance 18
+    pivot  (54, 27) r 3.5                 27 + 3.5 = 30.5
+    bob  (64.6, 66.6) r 8.5               16.5 + 8.5 = 25
+    arc of travel, ends (34.3, 75.9)      29.5 + 1.25 = 30.7
+    moon  (38.5, 38) r 6.2                22.3 + 6.2 = 28.5
 
-  The drawing is a pendulum displaced by 20 degrees, with the arc of its travel. The subject is
-  not decorative: the period of a pendulum does not depend on the amplitude of its displacement,
-  and that is exactly the product's argument — the rhythm between movements is stable where
-  their count is not. The arc carries the amplitude, the rod carries the period.
+  The drawing is a pendulum displaced by 15 degrees, followed by two past positions (0 and -15
+  degrees) fading out, above the arc of its travel. The subject is not decorative: the period of
+  a pendulum does not depend on the amplitude of its displacement, and that is exactly the
+  product's argument — the rhythm between movements is stable where their count is not. The past
+  positions say "oscillation" without animation; the crescent and three stars say "night". The
+  three bobs form one group centred under the pivot.
 
-  No shadow, no gradient, no pre-applied mask: the launcher takes care of that, and an asset that
-  ships them ends up with two shadows.
+  The only relief is in the bob (a radial gradient lit from the top left) and in the arc (which
+  fades towards the back of the swing). Both live in the foreground layer and move with it under
+  parallax: the background stays flat. Vector gradients exist since API 24, minSdk is 33. No
+  shadow, no pre-applied mask: the launcher takes care of that.
+
+  Same drawing as `phone/.../ic_launcher_foreground.xml` and as the 512 Play listing icon.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- The arc of travel, held back: it is the amplitude, and amplitude is what the product
-         sets aside in favour of the period. It has to read, not dominate. -->
+    <!-- The arc of travel, fading towards the back of the swing (to the left). -->
     <path
-        android:pathData="M38.61,69.29 A45,45 0 0 0 69.39,69.29"
-        android:strokeAlpha="0.55"
+        android:pathData="M34.26,75.86 A52.7,52.7 0 0,0 73.74,75.86"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.5">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="34.26"
+                android:startY="0"
+                android:endX="73.74"
+                android:endY="0"
+                android:startColor="#006FB2FF"
+                android:endColor="#B36FB2FF" />
+        </aapt:attr>
+    </path>
+
+    <!-- Night: a crescent and three stars, kept behind the pendulum. -->
+    <path
+        android:fillAlpha="0.88"
+        android:fillColor="#E6EAF0"
+        android:pathData="M37.87,31.83 A6.2,6.2 0 1,0 44.33,40.1 A5.3,5.3 0 0,1 37.87,31.83 Z" />
+
+    <path
+        android:fillAlpha="0.85"
+        android:fillColor="#A3ADBB"
+        android:pathData="M69.1,34 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0 Z M76.5,46.5 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0 Z M29.9,53.5 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0 Z" />
+
+    <!-- The two past positions, oldest first. -->
+    <path
+        android:pathData="M54,27 L46,56.85"
+        android:strokeAlpha="0.12"
         android:strokeColor="#6FB2FF"
         android:strokeLineCap="round"
         android:strokeWidth="3" />
 
-    <!-- The rod. -->
     <path
-        android:pathData="M54,27 L69.39,69.29"
+        android:fillAlpha="0.16"
+        android:fillColor="#6FB2FF"
+        android:pathData="M34.89,66.6 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 Z" />
+
+    <path
+        android:pathData="M54,27 L54,57.9"
+        android:strokeAlpha="0.22"
         android:strokeColor="#6FB2FF"
         android:strokeLineCap="round"
-        android:strokeWidth="5" />
+        android:strokeWidth="3.5" />
 
-    <!-- The pivot. -->
+    <path
+        android:fillAlpha="0.32"
+        android:fillColor="#6FB2FF"
+        android:pathData="M45.5,68 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 Z" />
+
+    <!-- The rod and the pivot. -->
+    <path
+        android:pathData="M54,27 L64.61,66.6"
+        android:strokeColor="#6FB2FF"
+        android:strokeLineCap="round"
+        android:strokeWidth="4.5" />
+
     <path
         android:fillColor="#6FB2FF"
-        android:pathData="M54,27 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0" />
+        android:pathData="M50.5,27 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 Z" />
 
-    <!-- The bob. -->
-    <path
-        android:fillColor="#6FB2FF"
-        android:pathData="M69.39,69.29 m-9.5,0 a9.5,9.5 0 1,0 19,0 a9.5,9.5 0 1,0 -19,0" />
+    <!-- The bob, the only piece in relief. -->
+    <path android:pathData="M56.11,66.6 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="61.61"
+                android:centerY="63.1"
+                android:gradientRadius="12.32">
+                <item android:offset="0" android:color="#FFB4D7FF" />
+                <item android:offset="0.5" android:color="#FF6FB2FF" />
+                <item android:offset="1" android:color="#FF4589D6" />
+            </gradient>
+        </aapt:attr>
+    </path>
 
 </vector>

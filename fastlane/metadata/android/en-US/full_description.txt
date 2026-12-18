@@ -34,8 +34,8 @@ PRIVACY
 
 The application declares no INTERNET permission, so it cannot open a network connection of its own: a property the operating system enforces, verifiable from the installed package. No analytics, no crash reporting, no advertising. Your data stays on your watch and your phone. Between the two it travels through Google Play services — over Bluetooth, or end-to-end encrypted through Google's servers when Bluetooth is unavailable. It leaves them only through an export you trigger yourself.
 
-OPEN SOURCE
+SOURCE CODE
 
-Source code, specification and the reasoning behind every design decision, including the parts that do not work, are published under the AGPL-3.0.
+Source-available, free for non-commercial use (PolyForm Noncommercial 1.0.0); commercial use reserved to the author.
 
 Screenshots show demo data.
