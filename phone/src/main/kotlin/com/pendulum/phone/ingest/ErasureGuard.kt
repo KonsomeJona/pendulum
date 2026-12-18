@@ -187,7 +187,13 @@ object ErasureGuard {
      * @param elapsedAtMs `elapsedRealtime` at the same instant as [erasedBeforeMs].
      * @param bootCount [bootCount] at the same instant; null when unknown, and then the instant is
      *   never corrected.
+     *
+     * `@Synchronized`, with [rememberRefused] and [load], on this object: each reads the set of
+     * identifiers or the instant, changes it and commits, from two threads (the listener's and the
+     * erasure's coroutine). Unlocked, a `remember` landing between the read and the commit of a
+     * `rememberRefused` lost the nights the new erasure held (revue finaux, constat 5).
      */
+    @Synchronized
     fun remember(context: Context, erasedBeforeMs: Long, hexes: Set<String>, elapsedAtMs: Long, bootCount: Int?) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = prefs.getStringSet(KEY_HEXES, emptySet()).orEmpty()
@@ -203,13 +209,15 @@ object ErasureGuard {
      * A night refused by its start joins the identifiers, so that its chunks still in flight are
      * dropped on arrival rather than left waiting for a header that will be refused.
      */
+    @Synchronized
     fun rememberRefused(context: Context, hex: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val hexes = prefs.getStringSet(KEY_HEXES, emptySet()).orEmpty() + hex
         prefs.edit().putStringSet(KEY_HEXES, hexes).commit()
     }
 
-    /** The last erasure, its instant corrected by [effective]. */
+    /** The last erasure, its instant corrected by [effective]. Synchronized: see [remember]. */
+    @Synchronized
     fun load(context: Context): Erased? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!prefs.contains(KEY)) return null
