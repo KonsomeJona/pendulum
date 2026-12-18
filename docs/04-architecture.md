@@ -480,7 +480,8 @@ Rules that hold the design together:
   process stopped it, or it is the most recent and the resume conditions above refuse it now. The
   sweep runs before the catch-up's energy rule (charger or battery above 30 %), which holds back
   only the transfer. A night with no service behind it that the resume conditions refuse — past its
-  time, or the watch on its charger — is handed over by the watchdog, the one thing still running
+  time, or the watch on its charger for the same minute the service waits (the watchdog reads the
+  charger again a minute after its first read) — is handed over by the watchdog, the one thing still running
   then: it enqueues the close and stops, unless a new night has started meanwhile, where it used to
   leave the night `OPEN` until the next START. A new night no longer overwrites a crashed one.
 - **A stop never leaves a night to be resumed.** `closeOnStop` retries the move to `CLOSING`. When

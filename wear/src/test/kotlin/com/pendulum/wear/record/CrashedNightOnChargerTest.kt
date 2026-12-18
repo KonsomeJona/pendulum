@@ -56,9 +56,10 @@ class CrashedNightOnChargerTest {
 
         // 07:00 off the charger, the night still within its time: the watchdog tries a resume.
         assertThat(Watchdog.decide(marker, running = false, nowMs = at(18, 7), charging = false)).isEqualTo(Watchdog.Decision.Resume)
-        // 07:00 on the charger: the night is over, as the resume after a reboot already says, and
-        // its close is handed over rather than retried until 10:00 (revue finale, constat 6).
-        assertThat(Watchdog.decide(marker, running = false, nowMs = at(18, 7), charging = true)).isEqualTo(Watchdog.Decision.Close("aa"))
+        // 07:00 on the charger for a minute: the night is over, as the resume after a reboot already
+        // says, and its close is handed over rather than retried until 10:00 (revue finale,
+        // constat 6).
+        assertThat(Watchdog.decide(marker, running = false, nowMs = at(18, 7), charging = true, chargingForMs = 60_000L)).isEqualTo(Watchdog.Decision.Close("aa"))
         // 09:15, past the ten hours, off the charger: the close is handed over too.
         val now = at(18, 9, 15)
         assertThat(Watchdog.decide(marker, running = false, nowMs = now, charging = false)).isEqualTo(Watchdog.Decision.Close("aa"))

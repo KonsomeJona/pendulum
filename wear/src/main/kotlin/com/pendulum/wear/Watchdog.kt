@@ -17,9 +17,11 @@ import com.pendulum.wear.record.BootReceiver
 import com.pendulum.wear.record.RecordingService
 import com.pendulum.wear.record.SessionMarker
 import com.pendulum.wear.record.SessionStore
+import com.pendulum.wear.record.StopConditions
 import com.pendulum.wear.time.Durations
 import com.pendulum.wear.transfer.SyncWorker
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.delay
 
 /**
  * Safety net against the memory killer.
@@ -97,6 +99,11 @@ object Watchdog {
         object Nothing : Decision()
         object Resume : Decision()
         data class Close(val hex: String) : Decision()
+        /**
+         * On the charger for less than the service's minute: read the charger again after that
+         * minute, then decide with [decide]'s `chargingForMs` set.
+         */
+        object RecheckCharging : Decision()
     }
 
     /**
@@ -121,15 +128,32 @@ object Watchdog {
     internal fun mayStop(closedHex: String, markerNow: SessionMarker?, running: Boolean): Boolean =
         !running && (markerNow == null || markerNow.sessionHex == closedHex)
 
-    internal fun decide(marker: SessionMarker?, running: Boolean, nowMs: Long, charging: Boolean): Decision = when {
-        marker == null || running -> Decision.Nothing
+    /**
+     * @param chargingForMs how long the charger has been read as connected without a break; 0 on
+     *   a first read. The charger only counts once it has held for the same minute the service
+     *   waits (`StopConditions.CHARGING_DEBOUNCE_MS`, revue finaux, constat 7): a magnetic charger
+     *   makes brief false contacts, and a watch brushed against it at 3:20 closed the night that a
+     *   running service would have kept.
+     */
+    internal fun decide(
+        marker: SessionMarker?,
+        running: Boolean,
+        nowMs: Long,
+        charging: Boolean,
+        chargingForMs: Long = 0L,
+    ): Decision {
+        if (marker == null || running) return Decision.Nothing
+        val chargerHeld = charging && chargingForMs >= StopConditions.CHARGING_DEBOUNCE_MS
         // The same rule as the resume after reboot, and the same code: a recording whose time
         // has passed is never restarted just because its state says OPEN (`SessionMarker.isStale`),
         // and on the charger the night is over (revue finale, constat 6). Reading only the time,
         // a night crashed at 3 a.m. and put on its charger at 7 was resumed, refused from the
         // background, and retried every fifteen minutes until its planned stop.
-        !BootReceiver.resumeAllowed(marker, nowMs, isCharging = charging) -> Decision.Close(marker.sessionHex)
-        else -> Decision.Resume
+        return when {
+            !BootReceiver.resumeAllowed(marker, nowMs, isCharging = chargerHeld) -> Decision.Close(marker.sessionHex)
+            charging -> Decision.RecheckCharging
+            else -> Decision.Resume
+        }
     }
 }
 
@@ -142,9 +166,26 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             return start(ctx, RecordingService.ACTION_START)
         }
 
-        val marker = SessionStore(ctx).readMarker()
-        return when (val d = Watchdog.decide(marker, RecordingService.isRunning, System.currentTimeMillis(), charging = isCharging(ctx))) {
-            Watchdog.Decision.Nothing -> Result.success()
+        var d = Watchdog.decide(
+            SessionStore(ctx).readMarker(), RecordingService.isRunning, System.currentTimeMillis(), charging = isCharging(ctx),
+        )
+        if (d == Watchdog.Decision.RecheckCharging) {
+            // The service's minute, waited here: a worker may run for ten minutes. A watch taken
+            // off the charger meanwhile is resumed as before.
+            delay(StopConditions.CHARGING_DEBOUNCE_MS)
+            val still = isCharging(ctx)
+            d = Watchdog.decide(
+                SessionStore(ctx).readMarker(),
+                RecordingService.isRunning,
+                System.currentTimeMillis(),
+                charging = still,
+                chargingForMs = if (still) StopConditions.CHARGING_DEBOUNCE_MS else 0L,
+            )
+        }
+        return when (d) {
+            // `RecheckCharging` cannot come back with `chargingForMs` at the full minute; left
+            // alone if it ever did, the next periodic run reads again.
+            Watchdog.Decision.Nothing, Watchdog.Decision.RecheckCharging -> Result.success()
             Watchdog.Decision.Resume -> start(ctx, RecordingService.ACTION_RESUME)
             is Watchdog.Decision.Close -> {
                 // The close has its own unique work, retried until it goes through; the

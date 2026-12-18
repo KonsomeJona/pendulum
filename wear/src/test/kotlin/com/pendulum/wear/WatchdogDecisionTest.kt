@@ -39,9 +39,18 @@ class WatchdogDecisionTest {
     @Test
     @DisplayName("a night within its time with no service, the watch on its charger: closed, not resumed (revue finale, constat 6)")
     fun `on the charger the night is closed`() {
-        assertThat(Watchdog.decide(marker, running = false, nowMs = 1_500_000L, charging = true)).isEqualTo(Watchdog.Decision.Close("aa"))
+        assertThat(Watchdog.decide(marker, running = false, nowMs = 1_500_000L, charging = true, chargingForMs = 60_000L)).isEqualTo(Watchdog.Decision.Close("aa"))
         // A service running is left alone, charger or not: it stops itself on the charger.
         assertThat(Watchdog.decide(marker, running = true, nowMs = 1_500_000L, charging = true)).isEqualTo(Watchdog.Decision.Nothing)
+    }
+
+    @Test
+    @DisplayName("on the charger for less than the service's minute: the watchdog reads the charger again before closing (revue finaux, constat 7)")
+    fun `the charger is confirmed over the same minute as the service`() {
+        assertThat(Watchdog.decide(marker, running = false, nowMs = 1_500_000L, charging = true)).isEqualTo(Watchdog.Decision.RecheckCharging)
+        assertThat(Watchdog.decide(marker, running = false, nowMs = 1_500_000L, charging = true, chargingForMs = 59_999L)).isEqualTo(Watchdog.Decision.RecheckCharging)
+        // Past its time, the night is closed whatever the charger says: no minute to wait.
+        assertThat(Watchdog.decide(marker, running = false, nowMs = 2_500_000L, charging = true)).isEqualTo(Watchdog.Decision.Close("aa"))
     }
 
     @Test
