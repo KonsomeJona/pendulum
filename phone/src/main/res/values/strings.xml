@@ -1844,7 +1844,7 @@
     <!-- The button that goes with the manual route: it opens the screen, it does not ask again. -->
     <string name="error_hc_02_button_manual">Open Health Connect</string>
 
-    <string name="error_hc_02_action">Nights already analysed are kept; new ones will use the accelerometer mask.</string>
+    <string name="error_hc_02_action">Until it is granted, new nights use the accelerometer mask alone.</string>
     <string name="error_hc_02_button">Grant the permission</string>
 
     <string name="error_hc_03_title">Two sleep sources for this night</string>

@@ -1269,7 +1269,7 @@ the ankle. The result will be less precise and every night concerned will be fla
 ```
 No access to sleep
 Pendulum does not have the permission to read sleep: it was never granted, or it was
-withdrawn. Nights already analysed are kept; new ones will use the accelerometer mask.
+withdrawn. Until it is granted, new nights use the accelerometer mask alone.
                                                      [ Grant the permission ]
 ```
 
