@@ -271,7 +271,7 @@ mechanically visible truth**, and once the AASM four-in-a-row series rule is app
 the true index survives. T6 now scores the first sentence; **T22 publishes the second**, and the second
 is the one that matters clinically. Both figures describe the test harness, which feeds the detector
 the generator's ritual gain; the chain the application runs calibrates itself on the night and keeps
-**47 %** of the true index on the same nominal nights (19 to 71 %), 14 % when the leg movements are
+**48 %** of the true index on the same nominal nights (19 to 71 %), 15 % when the leg movements are
 strong, with a rhythm on 9 nights out of 20 instead of 2 (§4.6, T6a). Restricting T6's denominator without T22 beside it would have been
 a moved goalpost; the pair is what makes it a measurement.
 
@@ -872,6 +872,8 @@ index measured and the true index on the accelerometric scale, with its range ov
 
 **The rule in place (2026-12-17): bar `40 × Θ_on / k_on`, gain from every gross body movement**
 
+Measured 2026-12-17 on algo-2.0, before the immobility-mask, refractory-period and rhythm-interval corrections of the Neon review. The same bench was replayed on algo-2.1 on 2026-12-18; its table follows this one and is the one the public texts quote.
+
 | Night, chain | Gain (ritual) | `Θ_on` | GBM bar | Se all | Pr all | F1 all | Pr ≥ `Θ_on` | F1 ≥ `Θ_on` | F1 ≥ 53.7 mg | legs ≥ `Θ_on` rejected `GROSS_BODY` | PLMI measured | PLMI truth | Index / truth [range] | Rhythm valid |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | nominal, application | 225 mg (447) | 27.0 mg | 135 mg | 0.659 | 0.971 | 0.781 | 0.965 | 0.906 | 0.522 | 0.065 | 13.1 | 27.2 | 0.47 [0.19–0.71] | 9/20 |
@@ -882,7 +884,25 @@ index measured and the true index on the accelerometric scale, with its range ov
 | nominal, ritual gain (the suite's harness) | 447 mg | 53.7 mg | 268 mg | 0.276 | 0.917 | 0.424 | 0.903 | 0.908 | 0.908 | 0.027 | 1.3 | 27.2 | 0.05 [0.02–0.13] | 2/20 |
 | strong legs, ritual gain | 447 mg | 53.7 mg | 268 mg | 0.675 | 0.965 | 0.795 | 0.960 | 0.812 | 0.812 | 0.219 | 14.7 | 27.9 | 0.56 [0.39–0.64] | 11/20 |
 
-The nominal, strong-legs, negative and harness rows reproduce to the digit those measured the same
+**Re-measured 2026-12-18, algo-2.1 (integration branch at `26a57f5`): same rule, same 20 seeds per row**
+
+| Night, chain | Gain (ritual) | `Θ_on` | GBM bar | Se all | Pr all | F1 all | Pr ≥ `Θ_on` | F1 ≥ `Θ_on` | F1 ≥ 53.7 mg | legs ≥ `Θ_on` rejected `GROSS_BODY` | PLMI measured | PLMI truth | Index / truth [range] | Rhythm valid |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| nominal, application | 225 mg (447) | 27.0 mg | 135 mg | 0.660 | 0.972 | 0.782 | 0.965 | 0.906 | 0.524 | 0.062 | 13.3 | 27.2 | 0.48 [0.19–0.71] | 9/20 |
+| strong legs, application | 207 mg (447) | 24.8 mg | 124 mg | 0.285 | 0.719 | 0.406 | 0.719 | 0.406 | 0.374 | **0.606** | **4.1** | 27.9 | **0.15** [0.03–0.28] | 7/20 |
+| negative, application | 275 mg (447) | 33.0 mg | 165 mg | 0.483 | 0.890 | 0.640 | 0.890 | 0.808 | 0.471 | 0.069 | 0.3 | 2.4 | 0.18 [0.00–0.57] | 0/20 |
+| few turns, application | 304 mg (447) | 36.5 mg | 183 mg | 0.473 | 0.963 | 0.636 | 0.961 | 0.916 | 0.673 | 0.034 | 7.1 | 27.2 | 0.26 [0.07–0.62] | 8/20 |
+| negative worst case, application | 208 mg (447) | 24.9 mg | 125 mg | 0.561 | 0.941 | 0.681 | 0.931 | 0.780 | 0.368 | 0.109 | 0.6 | 2.4 | 0.30 [0.00–0.83] | 0/20 |
+| nominal, ritual gain (the suite's harness) | 447 mg | 53.7 mg | 268 mg | 0.276 | 0.916 | 0.424 | 0.901 | 0.905 | 0.905 | 0.025 | 1.3 | 27.2 | 0.05 [0.02–0.13] | 2/20 |
+| strong legs, ritual gain | 447 mg | 53.7 mg | 268 mg | 0.675 | 0.965 | 0.795 | 0.960 | 0.812 | 0.812 | 0.219 | 14.7 | 27.9 | 0.56 [0.39–0.64] | 11/20 |
+
+Against algo-2.0 the figures moved by at most a hundredth or two: the index on the nominal night from
+0.47 to 0.48 (PLMI 13.1 to 13.3), on the strong-legs night from 0.14 to 0.15 (PLMI 4.0 to 4.1); the
+ranges, the number of valid rhythms (9/20, 7/20, 0/20, 8/20, 0/20, 2/20, 11/20) and the conclusions are
+unchanged. The two correction tables below were measured on algo-2.0 and are not replayed: they
+decided against changing the rule, and a shift of this size does not reopen that decision.
+
+The nominal, strong-legs, negative and harness rows of the algo-2.0 table reproduce to the digit those measured the same
 morning before the bench was extended: the default path of the detector is unchanged.
 
 Two readings, both measured.
@@ -890,17 +910,17 @@ Two readings, both measured.
 **S1 is real in the Kotlin chain.** On the strong-legs night the provisional pass flags every event
 above 100 mg as a gross body movement, those leg movements pull the gain down to 207 mg, and the final
 bar (`40 × Θ_on / 8` = 0.6 × gain = 124 mg) rejects **60.6 %** of the true leg movements above the
-onset threshold. The index falls to 4.0/h for a true 27.9/h. The audit's Python replica had predicted
+onset threshold. The index falls to 4.0/h for a true 27.9/h (4.1/h on algo-2.1). The audit's Python replica had predicted
 65 % for a median of 120 mg.
 
 **The suite's harness is not the application.** On the nominal night the self-calibrated gain is half
 the ritual one, the threshold sits at 27 mg instead of 53.7 mg, and the application's index keeps a
-median 47 % of the true index (19 to 71 % across nights) against 5 % under the ritual gain; it
+median 47 % of the true index on algo-2.0, 48 % on algo-2.1 (19 to 71 % across nights), against 5 % under the ritual gain; it
 returns a rhythm on 9 nights out of 20 against 2. The T22 figures (§4.1: 0.70 below threshold, 0.06
 of the index surviving) describe the harness. They are not what the application produces on the same
 synthetic nights, and nothing in this measurement says which of the two is closer to a real night.
 **T6a** (`NominalNightRegressionTest`) now holds the application's figures: F1 ≥ 0.90 above its own
-`Θ_on`, share of the true index 0.47 ± 0.10.
+`Θ_on`, share of the true index 0.48 ± 0.10 (0.47 on algo-2.0).
 
 #### Two corrections were measured against stated conditions; neither is applied
 
@@ -931,7 +951,7 @@ above 0.75.
 | nominal, ritual gain | 447 mg | 53.7 mg | 716 mg | 0.280 | 0.821 | 0.411 | 0.801 | **0.850** | 0.850 | 0.023 | 1.5 (27.2) | 0.05 [0.02–0.13] | 3/20 |
 
 Both corrections recover most of what the strong-legs night lost (index 0.88 and 0.75 of truth
-against 0.14), and both fail the worst-case negative night: the short 200–400 mg gross body movements
+against 0.14 on algo-2.0), and both fail the worst-case negative night: the short 200–400 mg gross body movements
 pass under a bar raised to 330 or 240 mg and are counted as leg movements, precision falls to 0.18 and
 0.28 (0.94 under the rule in place). The index of that night stays below the truth in median only
 because those false movements rarely line up into series of four; on one night out of twenty the turns
@@ -944,7 +964,7 @@ the 1 234 rejections over the 20 nights break down into 1 011 by amplitude, 140 
 The underlying reason has not changed: in this generator, gross body movements and strong leg
 movements overlap in amplitude and in duration below 10 s, and no amplitude bar separates them; it only
 chooses which error to make. The rule of 2026-12-17 stays in place. Its known cost — strong leg
-movements rejected, the index at 14 % of truth on the strong-legs night — is the cost of not counting
+movements rejected, the index at 14 % of truth (15 % on algo-2.1) on the strong-legs night — is the cost of not counting
 gross body movements as leg movements; another feature than amplitude (spectrum, axis, duration
 structure) would be needed to do both.
 

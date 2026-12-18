@@ -74,7 +74,7 @@ class StoreListingTest {
     fun `the French listing says the application is in English and carries the same figures`() {
         val fr = flat(listing("fr-FR", "full_description.txt"))
         assertThat(fr).contains("L'application elle-même est en anglais")
-        assertThat(fr).contains("47 %").contains("14 %")
+        assertThat(fr).contains("48 %").contains("15 %")
     }
 
     @Test

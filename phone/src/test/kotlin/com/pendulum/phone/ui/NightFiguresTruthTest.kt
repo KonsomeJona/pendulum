@@ -10,7 +10,7 @@ import java.io.File
  *
  * - The report quoted the test harness (6 % of the true index, 2 rhythm fits out of 20) as if it
  *   were the application, while the store listing, the site and the README quote the chain the
- *   application runs (47 %, 9 out of 20, `docs/07-validation.md` §4.6). A physician holding both
+ *   application runs (48 %, 9 out of 20, `docs/07-validation.md` §4.6). A physician holding both
  *   documents read two figures for the same thing.
  * - A night scored on the accelerometer mask was said to "count towards the trend";
  *   `TrendDao.trendPoints` admits only nights whose sleep comes from Health Connect.
@@ -33,7 +33,7 @@ class NightFiguresTruthTest {
         assertThat(report).doesNotContain("6 % of the true count")
         assertThat(report).doesNotContain("only **0.06 of the published index remains**")
         assertThat(report).doesNotContain("2 fits out of 20 are accepted")
-        assertThat(report).contains("47 %")
+        assertThat(report).contains("48 %")
         assertThat(report).contains("9 fits out of 20 are accepted")
     }
 

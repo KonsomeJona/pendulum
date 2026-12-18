@@ -534,7 +534,7 @@ object ReportExporter {
      * The under-counting figures, and why they are in the report.
      *
      * **The chain the application runs** first: `docs/07-validation.md` §4.6 (T6a, "The rule in
-     * place"), medians over 20 seeds — index / truth 0.47 [0.19–0.71] on the nominal night, 0.14
+     * place"), medians over 20 seeds — index / truth 0.48 [0.19–0.71] on the nominal night, 0.15
      * [0.03–0.28] when the leg movements are strong. These are the figures of the store listing,
      * the site and the README. Until revue Neon n°25 this text quoted only the **test harness**,
      * `NominalNightRegressionTest` (T22) in `:algo`, which feeds the detector the generator's
@@ -559,12 +559,12 @@ object ReportExporter {
 
         | Quantity, chain the application runs | Value [range over 20 nights] |
         |---|---|
-        | **Share of the true index that survives**, nominal night | **0.47** [0.19–0.71] |
-        | Same, when the leg movements are strong | **0.14** [0.03–0.28] |
+        | **Share of the true index that survives**, nominal night | **0.48** [0.19–0.71] |
+        | Same, when the leg movements are strong | **0.15** [0.03–0.28] |
 
         The loss is larger on the index than on the movements, because a series requires **four
         consecutive movements**: a missed movement does not dilute a series, it breaks it. On this
-        data, the published index is of the order of **47 % of the true count**, and 14 % when the
+        data, the published index is of the order of **48 % of the true count**, and 15 % when the
         leg movements are strong.
 
         The algorithm's test harness, which feeds the detector a fixed calibration gain instead of
@@ -644,7 +644,7 @@ object ReportExporter {
         ## Limits, named separately
 
         - **The numerator is under-counted, and this is measured.** On synthetic nights, the chain
-          the application runs keeps **0.47 of the true index** [0.19–0.71], and 0.14 when the leg
+          the application runs keeps **0.48 of the true index** [0.19–0.71], and 0.15 when the leg
           movements are strong (see "What the threshold policy removes"). This is the limit that
           commands all the others, and the reason a low index cannot be read as "few movements".
         - **The denominator is overestimated.** Consumer watches declare "asleep" on close to one
