@@ -34,8 +34,9 @@ class PublicationTextsTest {
         assertThat(strings).contains("<string name=\"error_hc_02_cause\">Pendulum does not have the permission to read sleep: it was never granted, or it was withdrawn.</string>")
         // The action and the button serve both cases: nothing to "restore" on a fresh install, and
         // nothing "already analysed" to promise either.
-        assertThat(strings).doesNotContain("Restore the permission")
-        assertThat(strings).doesNotContain("The nights already analysed are kept")
+        // (A comment in the file still quotes the old button, so the check is on the elements.)
+        assertThat(strings).doesNotContain("<string name=\"error_hc_02_button\">Restore the permission")
+        assertThat(strings).doesNotContain("<string name=\"error_hc_02_action\">The nights already analysed")
         assertThat(strings).contains("<string name=\"error_hc_02_button\">Grant the permission</string>")
         assertThat(strings).contains("<string name=\"error_hc_02_action\">Nights already analysed are kept; new ones will use the accelerometer mask.</string>")
         assertThat(flat(textOf("docs/06-interface.md"))).contains("| E-HC-02 | No access to sleep |")
