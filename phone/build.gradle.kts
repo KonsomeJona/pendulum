@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 android {
@@ -126,12 +127,18 @@ android {
     }
 }
 
-ksp {
-    // The Room schemas are **versioned**: they are what makes a migration verifiable. Without
-    // schema export, `fallbackToDestructiveMigration` becomes the only way out when a migration
-    // turns out to be wrong — and that is precisely what we forbid ourselves here, because the raw
-    // chunks are the only thing that will make it possible to rescore when the algorithm changes.
-    arg("room.schemaLocation", "$projectDir/schemas")
+room {
+    // The Room schemas are **versioned**, in `phone/schemas/`: they are what makes a migration
+    // verifiable. Without them, `fallbackToDestructiveMigration` becomes the only way out when a
+    // migration turns out to be wrong — and that is precisely what we forbid ourselves here,
+    // because the raw chunks are the only thing that will make it possible to rescore when the
+    // algorithm changes. CI fails if a build changes a committed schema (`ci.yml`), and
+    // `SchemaExportTest` fails if the v1 schema is not in the repository.
+    //
+    // Through the Room Gradle plugin and not a raw KSP argument naming the schema location: that
+    // argument was declared by no task, so the debug and release processors wrote the same file
+    // and a build restored from the cache wrote none — the v1 schema was never committed.
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {
