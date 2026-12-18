@@ -1,15 +1,22 @@
 package com.pendulum.algo.mask
 
+import com.pendulum.algo.dsp.Preprocess
 import com.pendulum.algo.model.DenominatorIndependence
 import com.pendulum.algo.model.DiaryWindow
+import com.pendulum.algo.model.GapKind
 import com.pendulum.algo.model.MaskSource
 import com.pendulum.algo.model.Segment
+import com.pendulum.algo.model.SimpleBlock
 import com.pendulum.algo.model.SleepMask
 import com.pendulum.algo.model.Stage
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.Test
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 private const val NIGHT_SEC = 8.0 * 3600.0
 private const val NIGHT_MIN = 480.0
@@ -249,5 +256,84 @@ class ImmobilityMaskTest {
 
         assertThat(b.windows).isEqualTo(a.windows)
         assertThat(b.analysableTstMin).isEqualTo(a.analysableTstMin)
+    }
+
+    // -------------------------------------------------------------------------------------
+    // Short recording holes (Neon review, finding 12). Inside a BLIND hole (0.10–2.0 s) the
+    // movement channel is fed zeros, so the band-pass sees a step of −1 g and then +1 g, and the
+    // coarse envelope rings at 390–550 mg (`docs/03-algorithm.md`, "The calibration term"). The
+    // ringing is confined to the blind zone `[start − 2 s, end + 2 s]`, but the amplitude criterion
+    // read it anyway: one mobile epoch per hole, and a still night whose holes fall less than
+    // 5 min apart lost all its sleep.
+    // -------------------------------------------------------------------------------------
+
+    @Test
+    fun `the ringing of a short hole inside its blind zone does not cut a stretch of sleep`() {
+        val night = Night(30 * 60.0)
+        val zones = (1..7).map { k ->
+            val holeSec = k * 240.0
+            night.burst(startSec = holeSec, durSec = 2.0, ampG = 0.45f)
+            Segment(samples(holeSec - 2.0), samples(holeSec + 2.15))
+        }
+
+        val mask = build(night, blindZones = zones)
+
+        assertThat(mask.tstMin).isGreaterThanOrEqualTo(29.0)
+    }
+
+    /**
+     * The same case through the real pre-processing: 30 min of a worn, still leg at 50 Hz with a
+     * 0.15 s hole every 4 min, so that no stretch between two holes reaches the 5 min of
+     * sustained inactivity. Proves that the ringing the filters actually produce stays inside
+     * the blind zones the timeline draws, which the fixture above only assumes.
+     */
+    @Test
+    fun `short holes in a still night do not cut the sleep, through the real pre-processing`() {
+        val blocks = stillLegWithHoles(minutes = 30, holeEveryBlocks = 24, holeSec = 0.15, seed = 7)
+        val pre = Preprocess.run(blocks, 50.0)
+        val tl = pre.timeline
+        assertThat(tl.gaps.map { it.kind }).hasSize(7).containsOnly(GapKind.BLIND)
+        assertThat(tl.offBody).isEmpty()
+
+        val mask = ImmobilityMask.build(
+            gravity = pre.gravity,
+            env = pre.envelope.coarse,
+            floor = pre.floor,
+            segments = tl.segments,
+            offBody = tl.offBody,
+            blindZones = tl.blindZones,
+        )
+
+        assertThat(mask.tstMin).isGreaterThanOrEqualTo(29.0)
+    }
+
+    /**
+     * Blocks of 10 s at 50 Hz of a leg at rest: Ornstein-Uhlenbeck drift of 0.3° RMS (so that the
+     * timeline does not take it for a watch on the table) and 1 mg of white noise per axis. After
+     * every [holeEveryBlocks] blocks, [holeSec] of recording is missing.
+     */
+    private fun stillLegWithHoles(minutes: Int, holeEveryBlocks: Int, holeSec: Double, seed: Long): List<SimpleBlock> {
+        val fs = 50.0
+        val rnd = java.util.Random(seed)
+        val n = 500
+        val spanNs = Math.round((n - 1) * 1e9 / fs)
+        val rho = exp(-1.0 / (fs * 120.0))
+        val innov = Math.toRadians(0.3) * sqrt(1.0 - rho * rho)
+        var theta = 0.0
+        var t = 1_000_000_000L
+        val out = ArrayList<SimpleBlock>()
+        repeat(minutes * 6) { b ->
+            if (b > 0 && b % holeEveryBlocks == 0) t += Math.round(holeSec * 1e9)
+            val x = FloatArray(n); val y = FloatArray(n); val z = FloatArray(n)
+            for (i in 0 until n) {
+                theta = rho * theta + innov * rnd.nextGaussian()
+                x[i] = (sin(theta) + rnd.nextGaussian() * 0.001).toFloat()
+                y[i] = (rnd.nextGaussian() * 0.001).toFloat()
+                z[i] = (cos(theta) + rnd.nextGaussian() * 0.001).toFloat()
+            }
+            out.add(SimpleBlock(t, t + spanNs, 0, x, y, z))
+            t += spanNs + (1e9 / fs).toLong()
+        }
+        return out
     }
 }

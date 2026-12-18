@@ -47,8 +47,9 @@ object BlockFlags {
  *  - no. 7 (`chunkIndex` strictly increasing, `sessionUuid` constant): those fields live in the
  *    **chunk** header, not in [SampleBlock]. The check belongs to the `:phone` adapter, which must
  *    produce [IntegrityViolation.BAD_CHUNK_INDEX] on its side.
- *  - the "session break" part of no. 6: here we merely count the violation; it is step 0 that
- *    turns the gap into a hard segment boundary.
+ *
+ * No. 6 is implemented here and nowhere else: the first gap beyond `maxGapNs` **ends the session**
+ * (see the check itself).
  */
 object Integrity {
 
@@ -78,7 +79,7 @@ object Integrity {
 
         var prev: SampleBlock? = null
 
-        for (b in blocks) {
+        for ((index, b) in blocks.withIndex()) {
             var ok = true
 
             // The nominal rate is a property of the BLOCK, not of the session. A night can change
@@ -139,10 +140,22 @@ object Integrity {
                     bump(IntegrityViolation.OVERLAP)
                     ok = false
                 } else if (delta > cfg.maxGapNs) {
-                    // Beyond 14 h, this is no longer a hole but a clock reset. The block stays
-                    // valid: it is the SESSION that is cut, and step 0 will turn the gap into a
-                    // hard segment boundary.
+                    // Beyond 14 h, this is no longer a hole but a clock reset, and the table of
+                    // stage −1 says what follows: the session is split. This comment used to say
+                    // that step 0 would turn the gap into a segment boundary; nothing did, and step
+                    // 0 laid its dense grid over the whole gap — 13 M points per axis for 3 days,
+                    // an out-of-memory on a phone, and `n = 1` past ~497 days when the index
+                    // overflowed.
+                    //
+                    // The part before the gap is kept: it is the one the session's time anchor
+                    // describes, and nothing says which clock is right after a reset. The blocks
+                    // after it are counted as rejected — the fraction tells the truth about how
+                    // much of the file was analysed — but not as a run of rejections, because a
+                    // clock reset is not the decoder desynchronisation that `decodeSuspect` names.
+                    // Nothing is deleted: the raw file on disk is untouched.
                     bump(IntegrityViolation.IMPLAUSIBLE_GAP)
+                    rejected += blocks.size - index
+                    break
                 }
             }
 

@@ -155,4 +155,73 @@ class SleepSourceSelectorTest {
         val good = candidate("com.ok", stageTypes = listOf(4, 5, 6, 1), stageCount = 48)
         assertThat(SleepSourceSelector.verdictOf(good, nightStart, nightEnd)).isEqualTo("OK")
     }
+
+    // -------------------------------------------------------------------------------------
+    // Fragmented sleep (Neon review, finding 13b). A provider that loses contact in the middle
+    // of the night writes two sessions for it. "One source" is a rule about applications, not
+    // about records: keeping only one of the two threw away half of the night's denominator and
+    // left the night short of `minTstAnyMin` for no reason the user could see.
+    // -------------------------------------------------------------------------------------
+
+    private val hour = 3_600_000L
+
+    @Test
+    fun `a night written as two sessions by the same application is kept whole`() {
+        val pkg = "com.sec.android.app.shealth"
+        val first = candidate(pkg, start = nightStart, end = nightStart + 4 * hour, stageCount = 24)
+            .copy(recordId = "rec-a")
+        val second = candidate(pkg, start = nightStart + 5 * hour, end = nightEnd, stageCount = 18)
+            .copy(recordId = "rec-b")
+
+        val s = SleepSourceSelector.select(listOf(second, first), nightStart, nightEnd, null)
+
+        val chosen = s.chosen!!
+        assertThat(chosen.packageName).isEqualTo(pkg)
+        assertThat(chosen.stages).containsExactlyElementsOf(first.stages + second.stages)
+        assertThat(chosen.startMs).isEqualTo(nightStart)
+        assertThat(chosen.endMs).isEqualTo(nightEnd)
+        assertThat(chosen.recordId).isEqualTo("rec-a+rec-b")
+        assertThat(s.rejected).isEmpty()
+    }
+
+    @Test
+    fun `the preferred source is judged on its whole night, not on its longest fragment`() {
+        // 3 h + 3.5 h out of 8 h: neither fragment reaches half the window, the night does.
+        val first = candidate("com.pref", start = nightStart, end = nightStart + 3 * hour, stageCount = 18)
+            .copy(recordId = "pref-a")
+        val second = candidate(
+            "com.pref", start = nightStart + 4 * hour, end = nightStart + 7 * hour + hour / 2, stageCount = 21,
+        ).copy(recordId = "pref-b")
+        val other = candidate("com.other")
+
+        val s = SleepSourceSelector.select(listOf(other, first, second), nightStart, nightEnd, "com.pref")
+
+        assertThat(s.reason).isEqualTo("PREFERRED_SOURCE")
+        assertThat(s.chosen?.recordId).isEqualTo("pref-a+pref-b")
+        assertThat(s.rejected).containsExactly(other)
+    }
+
+    @Test
+    fun `two applications are still never merged, even when their sessions do not overlap`() {
+        val evening = candidate("com.aaa", start = nightStart, end = nightStart + 4 * hour, stageCount = 24)
+        val morning = candidate("com.bbb", start = nightStart + 5 * hour, end = nightEnd, stageCount = 18)
+
+        val s = SleepSourceSelector.select(listOf(evening, morning), nightStart, nightEnd, null)
+
+        assertThat(listOfNotNull(s.chosen) + s.rejected).containsExactlyInAnyOrder(evening, morning)
+    }
+
+    @Test
+    fun `two overlapping sessions of the same application are not merged`() {
+        // A provider that rewrote a night without deleting the first version: concatenating the two
+        // would count the overlap twice. The better one is kept, as between two applications.
+        val pkg = "com.rewrite"
+        val draft = candidate(pkg, stageTypes = listOf(4, 5), stageCount = 40).copy(recordId = "draft")
+        val final = candidate(pkg, stageTypes = listOf(4, 5, 6, 1), stageCount = 40).copy(recordId = "final")
+
+        val s = SleepSourceSelector.select(listOf(draft, final), nightStart, nightEnd, null)
+
+        assertThat(s.chosen).isEqualTo(final)
+        assertThat(s.rejected).containsExactly(draft)
+    }
 }

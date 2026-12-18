@@ -26,6 +26,14 @@ package com.pendulum.phone.health
  *     disguised as a hypnogram;
  *  3. on a tie, the longest coverage by the stages.
  *
+ * "Source" means **application**, not record. A provider that loses contact in the middle of the
+ * night writes it as two sessions; those fragments are joined before the selection
+ * ([joinFragments]), so that the night is judged and kept whole. Keeping only one of them threw
+ * away part of the denominator and could leave the night short of the minimum sleep time for no
+ * reason the user could see (Neon review, finding 13b). Two records of one application that
+ * overlap are never joined: that is a rewrite, and the better one is chosen as between two
+ * applications.
+ *
  * The Health Connect system priority is **not** a safety net: Google states that reading
  * applications remain free to read everything and to merge it their own way. So this is Pendulum's
  * job, not the platform's.
@@ -96,33 +104,83 @@ object SleepSourceSelector {
         }
 
         val windowLen = (windowEndMs - windowStartMs).coerceAtLeast(1L)
+        val ranking = ranking(windowStartMs, windowEndMs)
+        val nights = joinFragments(overlapping, ranking)
+        // What the chosen night was made of: `rejected` lists the records that were NOT used.
+        fun rejectedBesides(chosen: Candidate): List<Candidate> {
+            val used = nights.getValue(chosen)
+            return overlapping.filter { c -> used.none { it === c } }
+        }
 
         preferredPackage?.let { pref ->
-            val best = overlapping
+            val best = nights.keys
                 .filter { it.packageName == pref }
                 .maxByOrNull { overlapMs(it, windowStartMs, windowEndMs) }
             if (best != null &&
                 overlapMs(best, windowStartMs, windowEndMs).toDouble() / windowLen >= PREFERRED_MIN_OVERLAP
             ) {
-                return Selection(best, overlapping - best, "PREFERRED_SOURCE")
+                return Selection(best, rejectedBesides(best), "PREFERRED_SOURCE")
             }
         }
 
-        // Deterministic and total order: number of stage types, then coverage, then overlap, then
-        // package name. The last three criteria only exist to break ties — without them, two
-        // successive reads of the same data could choose different sources depending on the order
-        // the API returned them in, and two analyses of the same night would not give the same
-        // figure.
-        val chosen = overlapping.sortedWith(
-            compareByDescending<Candidate> { it.distinctStageTypes }
-                .thenByDescending { it.stageCoverageMs }
-                .thenByDescending { overlapMs(it, windowStartMs, windowEndMs) }
-                .thenBy { it.packageName }
-                .thenBy { it.recordId }
-        ).first()
+        val chosen = nights.keys.sortedWith(ranking).first()
 
         val reason = if (chosen.distinctStageTypes >= 2) "MORE_STAGES" else "DURATION_ONLY"
-        return Selection(chosen, overlapping - chosen, reason)
+        return Selection(chosen, rejectedBesides(chosen), reason)
+    }
+
+    /**
+     * Deterministic and total order: number of stage types, then coverage, then overlap, then
+     * package name. The last three criteria only exist to break ties — without them, two successive
+     * reads of the same data could choose different sources depending on the order the API
+     * returned them in, and two analyses of the same night would not give the same figure.
+     */
+    private fun ranking(windowStartMs: Long, windowEndMs: Long): Comparator<Candidate> =
+        compareByDescending<Candidate> { it.distinctStageTypes }
+            .thenByDescending { it.stageCoverageMs }
+            .thenByDescending { overlapMs(it, windowStartMs, windowEndMs) }
+            .thenBy { it.packageName }
+            .thenBy { it.recordId }
+
+    /**
+     * Joins the fragments of one application's night: per package, the records are taken in
+     * [ranking] order and each one is added to the night unless it overlaps a record already in
+     * it. A record that overlaps is left as a candidate of its own — a rewrite, never summed.
+     *
+     * The joined night spans the first start to the last end; its stages are concatenated, so the
+     * time between two fragments carries no stage — a hypnogram gap, handled by the hole policy
+     * like any other. Its `recordId` lists the records in time order: a fragment synchronised
+     * later changes it, and a changed record is exactly what triggers a rescore.
+     *
+     * @return each candidate night, mapped to the records it is made of (itself, when alone).
+     */
+    private fun joinFragments(
+        overlapping: List<Candidate>,
+        ranking: Comparator<Candidate>,
+    ): Map<Candidate, List<Candidate>> {
+        val out = LinkedHashMap<Candidate, List<Candidate>>()
+        for ((_, records) in overlapping.groupBy { it.packageName }.toSortedMap()) {
+            val night = ArrayList<Candidate>()
+            for (r in records.sortedWith(ranking)) {
+                if (night.none { it.startMs < r.endMs && r.startMs < it.endMs }) night += r
+                else out[r] = listOf(r)
+            }
+            if (night.size == 1) {
+                out[night[0]] = night
+                continue
+            }
+            val parts = night.sortedBy { it.startMs }
+            val joined = Candidate(
+                recordId = parts.joinToString("+") { it.recordId },
+                packageName = parts[0].packageName,
+                startMs = parts.minOf { it.startMs },
+                endMs = parts.maxOf { it.endMs },
+                lastModifiedMs = parts.maxOf { it.lastModifiedMs },
+                stages = parts.flatMap { it.stages },
+            )
+            out[joined] = parts
+        }
+        return out
     }
 
     /** Overlap, in milliseconds, between a session and the recording window. */

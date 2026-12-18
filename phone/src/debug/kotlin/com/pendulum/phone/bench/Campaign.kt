@@ -124,14 +124,14 @@ internal object Campaign {
         val clms = truthAsClms(truth.accelLegMovements, truth.floorG.toFloat())
         val truncated = truth.truncatedAtMs != null
 
-        val pi = Periodicity.ferriIndex(clms, mask, FS_HZ, params.periodicity)
-        val rhythm = Rhythm.fromClms(clms, mask, params.rhythm)
-
-        // The same segmentation as the timeline would produce from those holes. `SeriesBuilder`
-        // ends a series at a recording restart (WASM 3.3.3); a bench that omitted the segments
-        // would score the app against a night without holes and would report an index the app never
-        // computes.
+        // The same segmentation as the timeline would produce from those holes. `SeriesBuilder`,
+        // the PI and the rhythm end a run at a recording restart (WASM 3.3.3); a bench that omitted
+        // the segments would score the app against a night without holes and would report an index
+        // the app never computes.
         val segments = Segment.between(truth.gaps, Math.round(synth.spec.recordedH * 3600.0 * FS_HZ).toInt())
+
+        val pi = Periodicity.ferriIndex(clms, mask, FS_HZ, params.periodicity, segments)
+        val rhythm = Rhythm.fromClms(clms, mask, params.rhythm, segments)
 
         val measurements = listOf(SeriesConfig.aasmV3(), SeriesConfig.wasm2016()).map { cfg ->
             val detailed = SeriesBuilder.buildDetailed(clms, mask, FS_HZ, cfg, segments)
