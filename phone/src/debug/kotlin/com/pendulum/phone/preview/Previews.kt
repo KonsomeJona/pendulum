@@ -67,7 +67,6 @@ val previewNightDetail = NightDetailUi(
     plmw = 64,
     postureExcluded = 57,
     durationExcluded = 13,
-    series = 31,
     imiMedianSec = 23.4,
     checks = listOf(
         qualityCheck(R.string.night_detail_coverage, "99.2%", "97%"),

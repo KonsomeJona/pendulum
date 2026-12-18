@@ -688,7 +688,13 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                     )
                     NightDetailScreen(
                         detail = d,
-                        onSeeTrend = { nav.popBackStack() },
+                        // The trend tab, as its bar item opens it. `popBackStack` went back one
+                        // screen, which from the home screen's "reveal" is the home screen.
+                        onSeeTrend = { nav.navigate(Destination.TREND.route) {
+                            popUpTo(Destination.HOME.route) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        } },
                         onApplyToAll = vm::applyToAll,
                         onReveal = { vm.reveal(hex) },
                         onExportReport = {

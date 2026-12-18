@@ -49,7 +49,7 @@ import java.util.Locale
  *    period that the intervals do not identify, and it refuses far more often than it accepts;
  * 2. the **hourly count** with its explicit denominator, its two rule sets and its two masks —
  *    this is the language of sleep physicians, and the published thresholds rest on it — preceded
- *    by the three figures that say **on what scale** it is to be read;
+ *    by the figures that say **on what scale** it is to be read;
  * 3. the **estimated miss rate**, without which the previous two cannot be read;
  * 4. the quality and the limits, named separately and never netted off against one another.
  *
@@ -520,59 +520,68 @@ object ReportExporter {
     """.trimIndent()
 
     /**
-     * The three under-counting figures, and why they are in the report.
+     * The under-counting figures, and why they are in the report.
      *
-     * They are measured by `NominalNightRegressionTest` (T22) in `:algo`, medians over 20 seeds of
-     * the nominal night: `SUB_THRESHOLD_FRACTION = 0.70`, `RAW_COUNT_RATIO = 0.30`,
-     * `INDEX_RATIO = 0.06`. They are copied here rather than imported because they live in a
-     * **test** source that the application module does not compile; the test that watches them is
-     * the protection against their drift, and its KDoc says they must travel up to here.
+     * **The chain the application runs** first: `docs/07-validation.md` §4.6 (T6a, "The rule in
+     * place"), medians over 20 seeds — index / truth 0.47 [0.19–0.71] on the nominal night, 0.14
+     * [0.03–0.28] when the leg movements are strong. These are the figures of the store listing,
+     * the site and the README. Until revue Neon n°25 this text quoted only the **test harness**,
+     * `NominalNightRegressionTest` (T22) in `:algo`, which feeds the detector the generator's
+     * ritual gain instead of calibrating on the night: `SUB_THRESHOLD_FRACTION = 0.70`,
+     * `RAW_COUNT_RATIO = 0.30`, `INDEX_RATIO = 0.06`. A physician holding the report and the
+     * listing then read 6 % in one and "about half" in the other for the same thing. The harness
+     * figures stay, named as the harness's. They are copied rather than imported because they live
+     * in **test** sources the application module does not compile.
      *
-     * **The third is the only one that decides how the document is read.** The first two describe
-     * the detector; that one describes what is left of the published index, and it does not follow
-     * from the other two: the AASM rule requires four consecutive movements, so discarding 70 % of
-     * the events does not divide the count, it makes most of the series disappear. Without it, a
+     * **The share of the index that survives is the figure that decides how the document is
+     * read.** It does not follow from the detection rate: the AASM rule requires four consecutive
+     * movements, so missing a movement does not dilute a series, it breaks it. Without it, a
      * physician reads the table below as a count, and a low count as few movements.
      */
     private val UNDER_COUNTING = """
-        ### What the threshold policy removes, in three figures
+        ### What the threshold policy removes
 
-        They are **measured on synthetic signal** — nominal night, median of 20 draws, ground
-        truth known by construction — and **never validated against polysomnography**. They
-        therefore do not measure the error of this device on this person: they measure what this
-        processing chain removes from a signal whose answer is known.
+        These figures are **measured on synthetic signal** — median of 20 draws, ground truth
+        known by construction — and **never validated against polysomnography**. They therefore
+        do not measure the error of this device on this person: they measure what this processing
+        chain removes from a signal whose answer is known.
 
-        | Quantity | Value |
+        | Quantity, chain the application runs | Value [range over 20 nights] |
         |---|---|
-        | Leg movements present in the signal but **below the detection threshold** | 0.70 |
-        | Raw count retained, against accelerometric ground truth, before any series rule | 0.30 |
-        | **Share of the true index that survives the threshold** | **0.06** |
+        | **Share of the true index that survives**, nominal night | **0.47** [0.19–0.71] |
+        | Same, when the leg movements are strong | **0.14** [0.03–0.28] |
 
-        The third is not the average of the first two and does not follow from them. A series
-        requires **four consecutive movements**: discarding 70 % of the events does not dilute the
-        series, it destroys them, because three consecutive surviving intervals are needed for a
-        series to remain. On this data, the published index is of the order of **6 % of the true
-        count**.
+        The loss is larger on the index than on the movements, because a series requires **four
+        consecutive movements**: a missed movement does not dilute a series, it breaks it. On this
+        data, the published index is of the order of **47 % of the true count**, and 14 % when the
+        leg movements are strong.
+
+        The algorithm's test harness, which feeds the detector a fixed calibration gain instead of
+        calibrating on the night as the application does, removes more: 70 % of the movements fall
+        below its threshold and 0.06 of the index survives. Those figures describe the harness,
+        not the chain that produced this report.
 
         **A low figure in this report can therefore not be read as "few movements".** A low index
-        is the expected behaviour of this chain, including when movements are numerous. The gap
-        between 0.06 and 1 is not a margin of error, it is a change of scale: the comparison with
-        the 15/h threshold remains beside the point, and the only reading this number allows is
-        its variation from one night to the next, in the same person, with the same setup.
+        is an expected behaviour of this chain, including when movements are numerous. The gap
+        between these shares and 1 is not a margin of error, it is a change of scale: the
+        comparison with the 15/h threshold remains beside the point, and the only reading this
+        number allows is its variation from one night to the next, in the same person, with the
+        same setup.
     """.trimIndent()
 
     /**
      * The unreported rhythm, presented as what it is.
      *
-     * `RhythmMeasurementTest` measures 2 accepted fits out of 20 nominal nights: refusal is the
-     * ordinary case, and a report that presented it as an incident would send the reader looking
-     * for a sensor fault. The figure is quoted because a refusal without an order of magnitude
+     * The chain the application runs accepts 9 fits out of 20 nominal nights
+     * (`docs/07-validation.md` §4.6, T6a; the test harness of `RhythmMeasurementTest` accepts 2):
+     * refusal is an ordinary case, and a report that presented it as an incident would send the
+     * reader looking for a sensor fault. The figure is quoted because a refusal without an order of magnitude
      * reads as an exception.
      */
     private val RHYTHM_REFUSED = """
       The harmonic deconvolution **refused** the fit: the intervals collected do not identify a
       period. This refusal is the ordinary behaviour of the model and not an incident — on
-      simulated nights, 2 fits out of 20 are accepted. A period fitted on too few intervals would
+      simulated nights, 9 fits out of 20 are accepted. A period fitted on too few intervals would
       carry a figure and no information, and nothing on this sheet would tell it apart from a
       period that was really measured.
     """.trimIndent()
@@ -623,11 +632,10 @@ object ReportExporter {
     private val LIMITS = """
         ## Limits, named separately
 
-        - **The numerator is massively under-counted, and this is measured.** Three figures, in
-          the "Hourly count" section: 70 % of the movements present in the signal fall below the
-          detection threshold, the raw count retained is 0.30 of the accelerometric ground truth,
-          and only **0.06 of the published index remains**. This is the limit that commands all
-          the others, and the reason a low index cannot be read as "few movements".
+        - **The numerator is under-counted, and this is measured.** On synthetic nights, the chain
+          the application runs keeps **0.47 of the true index** [0.19–0.71], and 0.14 when the leg
+          movements are strong (see "What the threshold policy removes"). This is the limit that
+          commands all the others, and the reason a low index cannot be read as "few movements".
         - **The denominator is overestimated.** Consumer watches declare "asleep" on close to one
           awake epoch in two (specificity ~0.52). Sleep time being the denominator, the index
           comes out **under-estimated**.

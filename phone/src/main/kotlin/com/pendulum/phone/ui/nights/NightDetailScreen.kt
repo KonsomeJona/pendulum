@@ -78,7 +78,6 @@ data class NightDetailUi(
     val plmw: Int,
     val postureExcluded: Int,
     val durationExcluded: Int,
-    val series: Int,
     val imiMedianSec: Double,
     val checks: List<Check>,
     val appliedRule: UiText,
@@ -270,10 +269,10 @@ fun NightDetailScreen(
             InlineValue(stringResource(R.string.night_detail_of_which_awake), detail.plmw.toString())
             InlineValue(stringResource(R.string.night_detail_excluded_posture), detail.postureExcluded.toString())
             InlineValue(stringResource(R.string.night_detail_excluded_duration), detail.durationExcluded.toString())
-            // The coverage of the series was a separate field of `NightDetailUi`, fed by exactly
-            // the same value as `night.readableSleep`, already carried by the same object. Two
-            // fields for one value is two places where it can diverge.
-            InlineValue(stringResource(R.string.night_detail_series), "${detail.series}   covering ${detail.night.readableSleep}")
+            // No "Series" row. It counted `clm_event.inSeriesAasm`, which `AnalysisRunner` never
+            // fills — `SeriesBuilder`'s series do not leave `NightAnalyzer` — so it read 0 on every
+            // night, next to a PLMS count that is not 0 (revue Neon n°25). The movements kept in a
+            // series are the PLMS row above, which `:algo` does compute.
             InlineValue(stringResource(R.string.night_detail_median_ioi), "%.1f s".format(detail.imiMedianSec))
             // The note changes with the value: when the fit was refused, explaining the harmonic
             // deconvolution would answer a question the row no longer asks. What must be said then

@@ -232,7 +232,8 @@ interval, which is structure rather than noise. The full argument is in
 **What this software's estimator achieves is worse than that, and it is measured rather than
 assumed.** The 3.6 % is a property of the physiological quantity, not of the code. On the nominal
 synthetic night the estimator's relative error on the fundamental is **11.3 %** — about three times
-the effect it is meant to track — and the deconvolution declares only **2 fits valid out of 20**;
+the effect it is meant to track — and the deconvolution declares only **2 fits valid out of 20** in
+the test harness (9 out of 20 with the chain the application runs, §4.6 of the document below);
 sweeping the one threshold that governs this reaches 11 out of 20 at an error near 6 % and no
 further, because underneath sits the 39 % of movements no threshold can recover
 ([`docs/07-validation.md`](docs/07-validation.md) §4.3 and §4.4). The argument for tracking the

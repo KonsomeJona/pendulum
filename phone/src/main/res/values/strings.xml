@@ -542,7 +542,7 @@
     -->
     <string name="waking_provisional_give_up_at">If nothing has arrived by %1$s, Pendulum stops looking and the night keeps its “accelerometer mask” flag.</string>
     <string name="waking_provisional_action">Try again now</string>
-    <string name="waking_provisional_given_up">Pendulum stopped looking for the hypnogram after 36 h. The night remains eligible and keeps the “accelerometer mask” flag for good.</string>
+    <string name="waking_provisional_given_up">Pendulum stopped looking for the hypnogram after 36 h. The night stays in your history with the “accelerometer mask” flag for good; it does not enter the trend.</string>
 
     <!-- %1$d recorded, %2$d eligible, %3$d excluded. -->
     <plurals name="waking_counter">
@@ -725,7 +725,6 @@
     <string name="night_detail_of_which_awake">of which awake (PLMW)</string>
     <string name="night_detail_excluded_posture">excluded — posture</string>
     <string name="night_detail_excluded_duration">excluded — duration outside 0.5–10 s</string>
-    <string name="night_detail_series">Series (≥ 4 movements)</string>
     <string name="night_detail_median_ioi">Median onset-to-onset interval</string>
     <string name="night_detail_fundamental_rhythm">Estimated fundamental rhythm</string>
 
@@ -1251,12 +1250,13 @@
     <string name="trend_rhythm_refusal_title">Pendulum has no rhythm to report yet.</string>
     <!--
       The text that presents the refusal for what it is: a property of the product, not a fault.
-      The figure quoted is measured — `RhythmMeasurementTest`, 2 fits accepted out of 20 nominal
-      nights — and it is written because a refusal without an order of magnitude reads as an
-      isolated incident. `ui/DisplayRulesTest.kt` checks that it quotes its measurement and that it
+      The figure quoted is measured on the chain the application runs — 9 fits accepted out of 20
+      nominal nights, `docs/07-validation.md` §4.6 (T6a), the figure of the store listing; the
+      test harness, fed the ritual gain, accepts 2 — and it is written because a refusal without
+      an order of magnitude reads as an isolated incident. `ui/DisplayRulesTest.kt` checks that it quotes its measurement and that it
       uses neither "error", nor "failed", nor "broken".
     -->
-    <string name="trend_rhythm_refusal_body">Your nights were recorded and analysed. What is missing is the rhythm itself: the model that reads the interval between movements refuses to publish a period when the intervals it received do not identify one, and it refuses far more often than it accepts — on simulated nights, 2 fits out of 20 are accepted.\n\nThat refusal is the safeguard doing its job, not a fault of the watch or of your night. A period fitted on too few intervals would carry a number and no meaning, and it would sit on this screen looking exactly like a measured one.</string>
+    <string name="trend_rhythm_refusal_body">Your nights were recorded and analysed. What is missing is the rhythm itself: the model that reads the interval between movements refuses to publish a period when the intervals it received do not identify one, and it refuses a little more often than it accepts — on simulated nights, 9 fits out of 20 are accepted.\n\nThat refusal is the safeguard doing its job, not a fault of the watch or of your night. A period fitted on too few intervals would carry a number and no meaning, and it would sit on this screen looking exactly like a measured one.</string>
     <string name="trend_rhythm_refusal_action">Keep recording. Each night is kept, and the rhythm appears once enough of them carry an interval train the model can identify.</string>
     <string name="trend_rhythm_refusal_list">Nights recorded — each one keeps its own detail</string>
 
@@ -1764,7 +1764,7 @@
 
     <string name="error_night_01_title">no sleep stages</string>
     <string name="error_night_01_cause">No sleep session covering this night was found in Health Connect, even 36 h after waking. Your wrist watch may not have recorded it, or not synchronised it.</string>
-    <string name="error_night_01_action">Pendulum used its own immobility mask. The result is kept and counts towards the trend, but it is marked “accelerometer mask”: sleep time is then estimated, not measured.</string>
+    <string name="error_night_01_action">Pendulum used its own immobility mask. The result is kept and shown, marked “accelerometer mask”, but it does not enter the trend: sleep time is then estimated from the same accelerometer, not measured by an independent source.</string>
 
     <string name="error_night_02_title">excluded, night too short</string>
     <string name="error_night_02_cause">Computing the number of movements per hour requires at least 4 h of sleep: over a shorter span, a handful of clustered movements is enough to inflate the figure out of all proportion.</string>
