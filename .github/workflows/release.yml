@@ -240,6 +240,23 @@ jobs:
             > nothing.** It has never been validated against polysomnography. No treatment
             > decision should be taken on the basis of a number it produces.
 
+            ### Two ways to install, both free
+
+            - **Google Play:** [Pendulum on Google Play](https://play.google.com/store/apps/details?id=me.takohi.pendulum)
+              (phone; the watch app installs from the watch's own Play Store). Updates arrive on their own.
+            - **This page:** the APKs below, to sideload. No account, no store.
+
+            The two are signed with a different key: Android will not update one with the other.
+            To switch, export your nights, uninstall on the phone **and** on the watch, then install
+            the other one.
+
+            ### Licence
+
+            Source-available, free for non-commercial use under the
+            [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)
+            licence; commercial use is reserved to the author. Releases up to 0.3.0 were published
+            under AGPL-3.0 and remain under it for anyone who received them.
+
             ### What is in this release
 
             | File | Install on |
