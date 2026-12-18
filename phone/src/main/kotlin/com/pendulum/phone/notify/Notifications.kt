@@ -206,7 +206,7 @@ object Notifications {
         )
     }
 
-    const val EVENING_LINK = "pendulum://tonight"
+    const val EVENING_LINK = NightLink.TONIGHT
 
     private const val ACTION_CHANNEL = "pendulum.action"
     private const val ACTION_CHANNEL_NAME = "Actions needed tonight"

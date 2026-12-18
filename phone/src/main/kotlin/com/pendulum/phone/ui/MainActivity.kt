@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
 
     fun consumeNightLink() {
         nightLinkConsumed = true
-        if (NightLink.sessionOf(intent?.data?.toString()) != null) {
+        if (NightLink.sessionOf(intent?.data?.toString()) != null || NightLink.isTonight(intent?.data?.toString())) {
             intent = android.content.Intent(intent).setData(null)
         }
     }
@@ -375,6 +375,8 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
             NightLink.sessionOf(intent.data?.toString())?.let { hex ->
                 nav.navigate("night/$hex") { launchSingleTop = true }
             }
+            // The evening notification and the watch's button (revue Neon, constat 6).
+            if (NightLink.isTonight(intent.data?.toString())) nav.navigate(ROUTE_EVENING) { launchSingleTop = true }
         }
         activity?.addOnNewIntentListener(listener)
         onDispose { activity?.removeOnNewIntentListener(listener) }
@@ -620,7 +622,14 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
             // The evening form is one of them, and the most consequential: it is the product's
             // only gate. Until it has been filled in and sealed, the watch refuses to start — not
             // as a warning, but because the `DataItem` that `Preflight` expects does not exist.
-            composable(ROUTE_EVENING) {
+            //
+            // `pendulum://tonight` leads here (evening notification, watch's button): at a cold
+            // start through this deep link, above the home screen so that "Not now" goes back to
+            // it; while the activity runs through the `onNewIntent` listener above.
+            composable(
+                ROUTE_EVENING,
+                deepLinks = listOf(navDeepLink { uriPattern = NightLink.TONIGHT }),
+            ) {
                 val vm: EveningViewModel = viewModel()
                 val reference by vm.strapReference.collectAsStateWithLifecycle()
                 val result by vm.result.collectAsStateWithLifecycle()
