@@ -104,6 +104,12 @@ class Durations(divisor: Long) {
     val startFeedbackMs: Long = TimeScale.ms(TimeUnit.SECONDS.toMillis(6), divisor)
 
     /**
+     * How long "Run the analysis again" stays disabled after a press. The request can end without a
+     * result, so the button comes back; pressing it again only replaces the request.
+     */
+    val analysisAskedMs: Long = TimeScale.ms(TimeUnit.MINUTES.toMillis(1), divisor)
+
+    /**
      * The tolerance between the watch's clock and the phone's when a header is compared with the
      * last erasure (`ErasureGuard`). Ten minutes: a paired watch takes its time from the phone,
      * so this is for a clock set by hand. Compressed with the rest, so that a bench night started

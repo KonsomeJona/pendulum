@@ -2,7 +2,7 @@
 
 > **Pendulum** measures periodic limb movements in sleep from a smartwatch worn at the ankle, and
 > tracks the *rhythm* between them rather than their number. It measures; it does not
-> interpret — a real measurement to take to a physician, not a diagnosis and not a medical device — see
+> interpret — figures to take to a physician, not a diagnosis and not a medical device — see
 > [what this is, and what it is not](../README.md#what-this-is-and-what-it-is-not).
 
 Two audiences, in order: someone who wants to install a release, and whoever cuts the next one.
@@ -11,9 +11,11 @@ Two audiences, in order: someone who wants to install a release, and whoever cut
 
 ## 1. Installing a release
 
-Pendulum is also published on Google Play, under the same application id: install the phone
-application from Play, then install Pendulum from the Play Store on the watch. This section is for
-the other way, the files of a GitHub release.
+Pendulum is two applications, one for the phone and one for the watch, and both are needed: the watch
+records, the phone analyses. This section covers the files of a GitHub release. When the
+[Google Play listing](https://play.google.com/store/apps/details?id=me.takohi.pendulum) is live, the
+other way is to install the phone application from Play, then Pendulum from the Play Store on the
+watch; until then that link answers "not found".
 
 ### What is in a release
 
@@ -21,47 +23,68 @@ the other way, the files of a GitHub release.
 |---|---|
 | `pendulum-phone-<version>.apk` | Install on an Android phone, API 30 or later |
 | `pendulum-watch-<version>.apk` | Install on a Wear OS watch, API 33 or later |
-| `pendulum-phone-<version>.aab` | Not installable. This is the format the Play Store consumes |
-| `pendulum-watch-<version>.aab` | Same |
-| `SHA256SUMS.txt` | Covers all four |
+| `pendulum-phone-<version>.aab`, if present | Not installable. The bundle format, and not the build sent to Google Play (see [`fastlane/README.md`](../fastlane/README.md)) |
+| `pendulum-watch-<version>.aab`, if present | Same |
+| `SHA256SUMS.txt` | The checksums of the other files |
 
-Both applications share the application id `me.takohi.pendulum` and are signed with the same key. That is
-not incidental: **the Wearable Data Layer only exchanges data between applications that share an id
+Both applications share the application id `me.takohi.pendulum` and are signed with the same key. That
+is required: **the Wearable Data Layer only exchanges data between applications that share an id
 and a signature.** Installing the phone build from a release and the watch build from a local debug
 build produces two applications that will never see each other, and the failure mode is silence.
-The same holds between Google Play and a release: Google Play signs its copies with a key of its
-own, so a Play build and a GitHub build do not carry the same signature. Take both halves from the
-same source — both from Play, or both from the same release. The phone application's "Install on the
-watch" button follows that rule: it opens the watch's Play listing only for a phone application
-installed from Play, and the installation guide otherwise.
+**From 0.3.2, the APKs of a GitHub release are the ones signed by Google Play.** Both sources
+therefore carry the same signature: a phone application from one talks to a watch application from
+the other, and you can go from one source to the other without uninstalling. Versions 0.3.0 and 0.3.1
+were signed with the project's own, older key, and match neither.
+
+The phone application's "Install on the watch" button opens the watch's Play listing only when the
+phone application was itself installed by the Play Store, and the installation guide otherwise.
+
+### Coming from 0.3.0 or 0.3.1
+
+Android refuses to update an application with one signed by another key. To go from 0.3.0 or 0.3.1 to
+0.3.2 or later:
+
+1. save every night: open it, **Export this night › Raw bundle**, and check that the file is there (the
+   Markdown and CSV reports cannot be imported);
+2. uninstall Pendulum on the phone **and** on the watch — this erases what they recorded, hence
+   step 1;
+3. install the new version on both, and bring each file back with **Settings › Import a night bundle**.
+
+Doing only one of the two devices leaves two applications with different signatures, which never see
+each other and do not say so.
 
 ### Coming from 0.1.0 or 0.2.0
 
 Those releases used the application id `com.pendulum`. From 0.3.0 it is `me.takohi.pendulum`, which
 Android treats as another application: it does not update the old one and does not read its data.
-Export your nights from the old application first (keep the files), then uninstall `com.pendulum`
+Save the raw bundle of each night from the old application first, then uninstall `com.pendulum`
 on the phone **and** on the watch, and install `me.takohi.pendulum` on both. Left side by side, the
 old watch application goes on recording and sending to the old phone application, and the new one
 receives nothing; the two show the same name, Pendulum.
 
 ### Verifying what you downloaded
 
-Worth doing. This is a health-adjacent application that reads your sleep data, and it is distributed
-both through Google Play and by sideloading; a sideloaded file has had no store review.
+Worth doing for a file you sideload: nobody but its publisher has checked it, and this application
+reads your sleep data.
 
 ```bash
 sha256sum -c SHA256SUMS.txt
 ```
 
-You can also check that a release was signed with the project's key rather than someone else's:
+You can also read the certificate a file was signed with:
 
 ```bash
 apksigner verify --print-certs pendulum-phone-<version>.apk
 ```
 
-The certificate should read `CN=Pendulum` with SHA-256 digest
-`74ab5e3d315ed4eda4eef4344d4b3e5bbbaeffdf7ea0c78cf417cf98cb4bfd9b`. Both applications carry the same
-one — they have to, or they could not exchange data.
+The phone file and the watch file of one release must show the same digest, or they could not
+exchange data.
+
+- **Up to 0.3.1**, the certificate reads `CN=Pendulum`, with SHA-256 digest
+  `74ab5e3d315ed4eda4eef4344d4b3e5bbbaeffdf7ea0c78cf417cf98cb4bfd9b`.
+- **From 0.3.2**, it is the certificate Google Play signs this application with, digest
+  `cd31fd248b5082ffabf810cea66909afb89973ca004c45c62c6f896cbf7e9202`. The digest above must not appear
+  any more.
 
 Note that `keytool -printcert -jarfile` returns nothing on these files. That is not a problem with
 the signature: the APKs are signed with scheme v2/v3 only, which `keytool` does not read. Use
@@ -88,16 +111,16 @@ The same steps, written for someone who is not a developer and including where t
 on the [project site](https://konsomejona.github.io/pendulum/#install).
 
 If an install fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, a build signed with a different key is
-already present — typically a debug build. Uninstall it first (`adb uninstall me.takohi.pendulum`), which
-also deletes its data.
+already present: 0.3.0 or 0.3.1, or a debug build. Save the raw bundle of each night first, then uninstall it
+(`adb uninstall me.takohi.pendulum`), which also deletes its data.
 
 ### What you need beyond the two applications
 
-A **second, independent** source of sleep timing that writes to Health Connect. Pendulum does not
-estimate your sleep period from the ankle sensor, because the movements it counts and the sleep it
-would infer come from the same signal, and a metric whose numerator and denominator are
-anti-correlated amplifies its own effect. [`05-devices.md`](05-devices.md) compares eleven sources
-and gives a ranked recommendation.
+A **second, independent** source of sleep timing that writes to Health Connect. Without one, Pendulum
+falls back on the immobility seen by the ankle sensor and marks the night as provisional; such a night
+does not enter the trend, because the movements it counts and the sleep it infers would come from the
+same signal. [`05-devices.md`](05-devices.md) compares twelve sources and gives a ranked
+recommendation.
 
 ### First run
 
@@ -123,15 +146,13 @@ and gives a ranked recommendation.
 On the **front of the shin, just above the ankle bones** — not on a bone. The rotation of the case in
 its own plane does not matter; the position along the leg does. A sensor sitting directly over the
 joint axis has an effective radius near zero, so a pure ankle movement barely translates it at all
-and produces almost no signal. [`02-science.md`](02-science.md) §4 gives the arithmetic: the same
-movement reads 184 mg at a 22 cm radius and about 34 mg at 2 cm, falling to nothing when the housing
-rests on the tibia.
+and produces almost no signal. [`02-science.md`](02-science.md) §4 gives the arithmetic: in the
+model used here, the same movement reads 184 mg at a 22 cm radius and about 34 mg at 2 cm.
 
 The instruction that matters more than the exact spot is **the same spot every night**, on the same
 leg, with the strap at the same hole. Between-night comparability rests on it: the application
 estimates a mechanical gain from body turns during the night, which is a subdued correction, not a
-strong one, and a strap moved by one hole moves the index by more than most things it is meant to
-measure.
+strong one, and a strap moved by one hole changes the amplitude the sensor sees.
 
 Nothing aggregate appears before **three eligible nights**. That is not a loading state and there is
 no way to override it: in untreated patients measured in a sleep laboratory, the hourly count varies
@@ -144,9 +165,14 @@ information about a trend.
 
 ### One-time setup
 
-Generate a signing key and keep it somewhere you will not lose it. **If it is lost, no future
-release can update an installed build** — Android identifies an application by its signature, and
-there is no recovery path.
+**Two keys are involved, and only one of them is held here.** From 0.3.2, what people install is signed
+by Google Play, with a key Google generates and keeps (Play App Signing); the build sent to Play is
+signed with a separate upload key ([`fastlane/README.md`](../fastlane/README.md)). The key described
+below is the project's own, the one `release.yml` signs with. It signed every published APK up to
+0.3.1, and no application signed with it can be updated by one signed by Google Play.
+
+To set up a copy of the workflow, generate a key and keep it somewhere you will not lose it. **If it is
+lost, no future build can update one it signed** — Android identifies an application by its signature.
 
 ```bash
 keytool -genkeypair -v \
@@ -170,7 +196,7 @@ in an `always()` step so that a failed build does not leave it behind.
 ### Releasing
 
 ```bash
-git tag v0.2.0
+git tag v0.3.2
 git push origin main --tags
 ```
 
@@ -194,15 +220,22 @@ is not the thing being released: a manual run publishes the version of the tag t
 
 The tag triggers [`release.yml`](../.github/workflows/release.yml), which runs every module's unit
 tests plus the release-variant guard rails and lint, refuses to publish if any of them fails or if
-one of those tasks produced no report at all, builds the four signed artifacts, computes their
-hashes, and attaches everything to a GitHub release.
+one of those tasks produced no report at all, builds four artifacts signed with the project's own key,
+computes their hashes, and attaches everything to a draft GitHub release.
+
+**From 0.3.2 the workflow's APKs are not the ones to hand out.** They carry the project's own key, and
+the release page says its APKs are signed by Google Play. After the same version has been uploaded to
+Play, download the phone and watch APKs that Play signed (Play Console, App bundle explorer), replace
+the two APKs of the release with them, and write `SHA256SUMS.txt` again over the files actually
+attached, then publish it. The workflow leaves the release as a **draft** for that reason. Check both
+files with `apksigner verify --print-certs`: same digest on both, and not the old one of §1.
 
 ### Why the release job refuses to fall back to debug signing
 
 If the secrets are missing, the job fails rather than producing an unsigned or debug-signed
-artifact. A debug-signed APK published as a release installs and runs perfectly — and then can never
-be upgraded, because the real release key will not match. Failing loudly at build time is much
-cheaper than discovering this after people have installed it.
+artifact. A debug-signed APK published as a release installs and runs — and then can never
+be upgraded, because the release key will not match. Failing at build time is cheaper than
+discovering this after people have installed it.
 
 The keystore and the store password are checked for that before anything is built, and **a blank
 value counts as a missing one**: a secret that was never created still reaches the runner as an

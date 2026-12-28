@@ -16,6 +16,7 @@ import com.pendulum.phone.ui.model.Mapping
 import com.pendulum.phone.ui.model.Metrology
 import com.pendulum.phone.ui.model.Checks
 import com.pendulum.phone.ui.model.NightUi
+import com.pendulum.phone.ui.model.UnanalysedNightUi
 import com.pendulum.phone.ui.model.P1Gate
 import com.pendulum.phone.ui.model.Situations
 import com.pendulum.phone.ui.nights.NightDetailUi
@@ -74,6 +75,22 @@ class PendulumRepository(context: Context) {
      */
     fun observeNights(): Flow<List<NightUi>> =
         observeReading().map { it.nights }.flowOn(Dispatchers.IO)
+
+    /** See [com.pendulum.phone.db.QuestionnaireDao.observeLatestAnswerMs]. */
+    fun observeQuestionnaireMs(): Flow<Long?> = db.questionnaireDao().observeLatestAnswerMs()
+
+    /**
+     * The recordings that have no row in [observeNights]: not analysed yet, or whose analysis gave
+     * nothing. They were on no screen as soon as a more recent night existed.
+     *
+     * Not a list of failures, and the text of the screen does not call it one: a night being
+     * analysed is in it, and so is a `STALE` session, which the watch may still be recording out of
+     * the phone's reach.
+     */
+    fun observeUnanalysed(): Flow<List<UnanalysedNightUi>> =
+        combine(observeReading(), prefs.analysisGivenUp) { r, givenUp ->
+            Mapping.unanalysed(r.sessions, r.nights, givenUp)
+        }.flowOn(Dispatchers.IO)
 
     /**
      * What three screens all three read: the sessions, the active hash, and the nights already
@@ -158,6 +175,7 @@ class PendulumRepository(context: Context) {
                 TrendState(
                     nights = nights,
                     aggregatableNights = aggregatable,
+                    unanalysedNights = Mapping.unanalysed(sessions, nights).size,
                     nightsWithFittedRhythm = fitted.size,
                     // The median of the rhythm covers only the nights whose fit was **accepted**.
                     // Without this filter, the refused nights entered the bootstrap with a finite
@@ -240,10 +258,7 @@ class PendulumRepository(context: Context) {
      * a clock called at the bottom of a function would make the attachment of a night untestable,
      * and the noon rollover is exactly the kind of rule that breaks in silence.
      *
-     * Accepted limitation: the key is frozen when the flow is built, hence when the screen opens.
-     * An application left open across noon would keep the previous day's key until it is recreated.
-     * That is one second of lag on a daily event, against a `flatMapLatest` on a clock that would
-     * recompose the screen for no reason.
+     * The key is frozen when the flow is built: `HomeViewModel` builds it again on every resume.
      */
     fun observeHome(nowMs: Long): Flow<HomeSource> {
         val nightKey = WirePaths.nightKey(nowMs)
@@ -281,7 +296,7 @@ class PendulumRepository(context: Context) {
                 sleepSource = preferredSource?.let {
                     Mapping.sourceLabel(DEFAULT_MASK, it)
                 },
-                recordedNights = nights.size,
+                recordedNights = nights.size + Mapping.unanalysed(sessions, nights).size,
                 eligibleNights = nights.count { it.state == NightState.ELIGIBLE },
                 // `comparable_night` only exists for nights that have already been scored: the
                 // first row is therefore the last night that has a figure to reveal.
@@ -382,8 +397,9 @@ class PendulumRepository(context: Context) {
             // what says why the figure is what it is, and a posture discrepancy that sets aside
             // fourteen movements changes how the night reads.
             postureExcluded = events.count { it.rejectReason == POSTURE_REJECTION },
-            durationExcluded = events.count { it.rejectReason in DURATION_REJECTIONS },
-            imiMedianSec = medianIntervalSec(events.map { it.onsetMsRel }),
+            truncatedExcluded = events.count { it.rejectReason == TRUNCATED_REJECTION },
+            // The movements kept, not the rejected ones: a posture change is not an interval's end.
+            imiMedianSec = medianIntervalSec(events.filter { it.rejectReason == null }.map { it.onsetMsRel }),
             checks = Checks.of(session, night, result, sleepSource),
             appliedRule = text(
                 R.string.settings_rule_with_version,
@@ -458,8 +474,8 @@ class PendulumRepository(context: Context) {
      * carries harmonics — one missed movement merges two 21 s intervals into one of 42 s — and a
      * mean would follow those harmonics. The median absorbs them.
      */
-    private fun medianIntervalSec(onsets: List<Long>): Double {
-        if (onsets.size < 2) return 0.0
+    internal fun medianIntervalSec(onsets: List<Long>): Double? {
+        if (onsets.size < 2) return null
         val sorted = onsets.sorted()
         val gaps = DoubleArray(sorted.size - 1) { (sorted[it + 1] - sorted[it]) / 1000.0 }
         return Aggregate.median(gaps)
@@ -535,7 +551,7 @@ class PendulumRepository(context: Context) {
          * night reads.
          */
         const val POSTURE_REJECTION = "POSTURAL"
-        val DURATION_REJECTIONS = setOf("TOO_SHORT", "LM_LONG", "TRUNCATED")
+        const val TRUNCATED_REJECTION = "TRUNCATED"
     }
 }
 
@@ -546,6 +562,8 @@ class PendulumRepository(context: Context) {
 data class TrendState(
     val nights: List<NightUi>,
     val aggregatableNights: List<ComparableNight>,
+    /** Recorded, without a result: counted, or the total would hide them. */
+    val unanalysedNights: Int = 0,
     /**
      * How many aggregatable nights carry an accepted rhythm fit. It is the denominator of the
      * refusal: below [Aggregate.MIN_NIGHTS_AGGREGATE], the screen must say **which** of the two
@@ -562,6 +580,6 @@ data class TrendState(
     val zoneId: String = java.time.ZoneId.systemDefault().id,
 ) {
     val eligibleNights: Int get() = aggregatableNights.size
-    val recordedNights: Int get() = nights.size
+    val recordedNights: Int get() = nights.size + unanalysedNights
     val excludedNights: Int get() = nights.count { it.state == com.pendulum.phone.ui.model.NightState.EXCLUDED }
 }

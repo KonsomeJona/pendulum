@@ -230,25 +230,39 @@ jobs:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           name: Pendulum ${{ steps.collect.outputs.version }}
           files: artifacts/*
+          # A draft: these APKs carry the project's key. They are replaced by the ones Google Play
+          # signed before the page is published (docs/09-release.md).
+          draft: true
           generate_release_notes: true
           body: |
             **Pendulum** estimates periodic limb movements in sleep from a smartwatch worn at the
-            ankle. It tracks the *rhythm* between movements rather than their number, because the
-            rhythm is the stable quantity.
+            ankle. It follows the *rhythm* between movements rather than their hourly count, because the
+            rhythm varies less from one night to the next.
 
             > **Not a medical device, not an official health application, and it diagnoses
             > nothing.** It has never been validated against polysomnography. No treatment
             > decision should be taken on the basis of a number it produces.
 
-            ### Two ways to install, both free
+            ### Installing
 
-            - **Google Play:** [Pendulum on Google Play](https://play.google.com/store/apps/details?id=me.takohi.pendulum)
-              (phone; the watch app installs from the watch's own Play Store). Updates arrive on their own.
-            - **This page:** the APKs below, to sideload. No account, no store.
+            Pendulum is two applications, one for the phone and one for the watch. **Both are needed**:
+            the watch records, the phone analyses.
 
-            The two are signed with a different key: Android will not update one with the other.
-            To switch, export your nights, uninstall on the phone **and** on the watch, then install
-            the other one.
+            - **From this page:** the two APKs below, to sideload. No account, no store.
+            - **From Google Play**, when the listing is live:
+              [Pendulum on Google Play](https://play.google.com/store/apps/details?id=me.takohi.pendulum)
+              on the phone, then the watch application from the watch's own Play Store.
+
+            From 0.3.2, the APKs on this page are the ones signed by Google Play: both sources carry the
+            same signature, and you can go from one to the other without uninstalling.
+
+            ### Coming from 0.3.0 or 0.3.1
+
+            Those two versions were signed with an older key, so Android refuses to update them.
+            Uninstalling erases what the application recorded, so save each night first: open it,
+            **Export this night › Raw bundle**, and check that the file is there. Then uninstall
+            Pendulum on the phone **and** on the watch, install the new version on both, and bring
+            the files back with **Settings › Import a night bundle**.
 
             ### Licence
 
@@ -264,15 +278,15 @@ jobs:
             |---|---|
             | `pendulum-phone-*.apk` | An Android phone, by sideloading |
             | `pendulum-watch-*.apk` | A Wear OS watch, worn at the ankle |
-            | `*.aab` | Not installable directly, and not the Google Play build (see `fastlane/README.md`) |
+            | `*.aab`, if present | Not installable directly, and not the Google Play build (see `fastlane/README.md`) |
 
-            `SHA256SUMS.txt` covers all four. Verify with `sha256sum -c SHA256SUMS.txt`.
+            `SHA256SUMS.txt` covers the files of this page. Verify with `sha256sum -c SHA256SUMS.txt`.
 
             ### Coming from 0.1.0 or 0.2.0
 
             Those releases used the application id `com.pendulum`; from 0.3.0 it is
-            `me.takohi.pendulum`, which Android treats as another application. Export your nights
-            from the old application first, then uninstall `com.pendulum` on the phone **and** on
+            `me.takohi.pendulum`, which Android treats as another application. Save the raw
+            bundle of each night from the old application first, then uninstall `com.pendulum` on the phone **and** on
             the watch, and install `me.takohi.pendulum` on both. Kept side by side, the old watch
             application goes on sending to the old phone application, and nothing reaches the new
             one.

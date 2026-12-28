@@ -6,6 +6,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Handler
 import android.os.SystemClock
+import android.util.Log
 
 /**
  * The sensor, as [RecordingService] sees it: enough to decide the strategy, open the stream and
@@ -148,7 +149,10 @@ class HardwareSensorSource(private val sm: SensorManager) : SensorSource {
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
         listener = l
-        sm.registerListener(l, c, mode.samplingPeriodUs, mode.maxReportLatencyUs, handler)
+        if (!sm.registerListener(l, c, mode.samplingPeriodUs, mode.maxReportLatencyUs, handler)) {
+            // `SensorSilence` tries again.
+            Log.e("PendulumSensor", "the accelerometer refused the listener")
+        }
     }
 
     override fun stop() {

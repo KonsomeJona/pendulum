@@ -2,7 +2,7 @@
 
 > **Pendulum** measures periodic limb movements in sleep from a smartwatch worn at the ankle, and
 > tracks the *rhythm* between them rather than their number. It measures; it does not
-> interpret — a real measurement to take to a physician, not a diagnosis and not a medical device — see
+> interpret — figures to take to a physician, not a diagnosis and not a medical device — see
 > [what this is, and what it is not](../README.md#what-this-is-and-what-it-is-not).
 
 This document describes what is actually verified about Pendulum, how, and what the verification does not
@@ -67,11 +67,10 @@ re-projection (`sin(θ − θ₀) − sin θ₀`), and centripetal (`r·θ̇²`)
 
 Three properties of that model matter for validation:
 
-- **It calibrates itself against the literature.** With published joint angles and segment radii it
-  produces peaks of 30 mg, 184 mg and 985 mg for small, medium and large movements, bracketing
-  Sicbaldi's 15 mg detection floor and the 377 ± 63 mg typical sleep movement. Nobody tuned it to do
-  that. In the absence of any published spectrum of accelerometric PLMS, this is the strongest
-  available argument that the generator is not simply the detector's assumptions written backwards.
+- **Its amplitudes were not tuned on the detector.** With plausible joint angles and segment radii it
+  produces peaks of 30 mg, 184 mg and 985 mg for small, medium and large movements, above the 15 mg
+  detection threshold of Sicbaldi et al. That is a check of plausibility: no peak acceleration and no
+  spectrum of an accelerometric PLMS is published to compare with.
 - **It produces the invisible events on purpose.** A pure ankle rotation moves a sensor mounted
   *above* the talocrural axis by almost nothing: `r_eff ≈ 0`. That is the mechanism behind Terrill's
   miss rate, and it has to be in the model, or the ground truth over-states what the sensor can see.
@@ -107,8 +106,9 @@ with the payload length, a three-hour clock jump, and sign wrap at ±16 g simula
 ### 2.3 The two label sets — the conceptual point
 
 This is the part of the harness that carries the most weight, and it is a direct consequence of
-Terrill et al. (EMBC 2013): **39.0 % of EMG-scored leg movements produce no detectable acceleration
-at an ankle sensor.**
+Terrill et al. (EMBC 2013): in nine people, **39.0 % of EMG-scored leg movements produced no movement
+detectable by an accelerometer on the great toe**. The project applies that figure to the ankle, where
+the real one is unknown and probably higher.
 
 ```kotlin
 data class GroundTruth(
@@ -120,8 +120,8 @@ data class GroundTruth(
 
 `accelTruth` is `emgTruth` minus the events flagged `ankleOnly` (pure ankle rotation, `r_eff ≈ 0`)
 and minus those whose simulated peak falls below a physical visibility threshold (8 mg by default,
-about 0.4× the absolute noise floor). The `ankleOnly` fraction defaults to **0.39**, calibrated on
-Terrill, with a permitted range of 0.25–0.55.
+about 0.4× the absolute noise floor). The `ankleOnly` fraction defaults to **0.39**, taken from
+Terrill's figure for the great toe, with a permitted range of 0.25–0.55.
 
 **Every detector metric is scored against `accelTruth`.** Scoring against `emgTruth` would cap
 sensitivity at 0.61 by mechanics alone, and therefore F1 at roughly 0.76, making a target of 0.90
@@ -501,8 +501,9 @@ to one estimated on a thousand tests the draw, not the detector.
 §4.1 ends with the index at 6 % of truth. That would not by itself sink the project, because the
 **index is not the metric Pendulum publishes for day-to-day tracking**. That metric is the fundamental
 rhythm in seconds, recovered by harmonic deconvolution (`Rhythm`), and the whole argument for it is
-that it has no denominator and a night-to-night variability of 3.6 % against 43.2 % for the hourly
-count — twelve times less. `Rhythm`'s own KDoc states an identifiability limit in passing (the
+that
+it is not divided by sleep time and varies less from night to night: 12.7 % in seconds against 44.0 %
+for the hourly count, in Skeba et al. (2016). `Rhythm`'s own KDoc states an identifiability limit in passing (the
 fundamental component carries weight `1 − p`) but never says where it breaks. Nobody had measured it,
 and the detector operates far outside the regime the module was designed for.
 
@@ -544,9 +545,9 @@ Four readings, and only one of them is good news.
   for. That is a genuine result and it deserves saying before the rest.
 - **The fundamental does not survive.** Median error 11.3 %, up to 24.3 %. The injected value spans
   21.4–23.3 s across seeds — ± 4 % — while the estimate spans 16.7–26.0 s, ± 23 %. **The estimator
-  adds five times more dispersion than the quantity it is estimating has.** The "3.6 % night-to-night
-  variability" that justifies making this the headline metric is not reachable from here; it is not
-  that the number is unstable, it is that it is wrong by three times the effect it is meant to track.
+  adds five times more dispersion than the quantity it is estimating has.** The
+  published night-to-night variability of the interval is 12.7 % in seconds (Skeba et al. 2016): an
+  error of 11.3 % is as large as the variation this metric is meant to follow.
 - **The module refuses, and that is the part that works.** 2 fits out of 20 are declared valid.
   Reject reasons: 5 `TOO_FEW_INTERVALS`, 5 `MISS_RATE_SATURATED`, 4 `DISTRIBUTION_MISFIT`,
   2 `GEOMETRIC_MISFIT`, 2 `NOT_CONVERGED`. The claim in `Rhythm`'s KDoc — invalidate rather than
@@ -604,7 +605,7 @@ location of the fundamental. Three candidates, in the order I would try them:
    which converts directly into a confidence interval on `fundamentalSec`. This is the principled
    answer and it changes the shape of the output for the better: instead of a boolean `valid`, publish
    `fundamentalSec ± CI` and refuse when the interval is wider than the effect the metric claims to
-   track — the 3.6 % night-to-night variability that justifies the metric in the first place. It is
+   track — 12.7 % from one night to the next, in seconds (Skeba et al. 2016). It is
    also the quantity that provably degrades as the fundamental component loses weight.
 2. **A likelihood-ratio against the neighbouring harmonics.** The specific failure is the EM latching
    onto the wrong peak and reporting 2× or ½× the true period. Refit with `μ` pinned at `μ + ln 2` and
@@ -680,10 +681,10 @@ and both are structural rather than tuned:
   > **This 39 % was measured at the great toe, not at the ankle** (Terrill 2013, n = 9, range
   > 4.8–69.6 % — see `references.md`). The transposition is optimistic, and knowingly so: the toe
   > has the largest effective radius of the limb about the talocrural joint, an ankle-worn sensor
-  > sits above that axis and has close to none. **The real floor at the ankle is higher than
-  > 0.39**, by an unmeasured amount. The conclusion drawn below — that mechanics impose
+  > sits above that axis and has close to none. **The real floor at the ankle is probably higher
+  > than 0.39**, by an unmeasured amount. The conclusion drawn below — that mechanics impose
   > `p ≥ 0.39` and leave a margin of 0.39 to 0.50 — therefore rests on a lower bound that is
-  > certainly too low. If the true ankle floor exceeds 0.50, **the margin does not exist and the
+  > probably too low. If the true ankle floor exceeds 0.50, **the margin does not exist and the
   > deconvolution is never identifiable**. This section is open, not settled.
 
 That is the "conclusion of a different weight": **at the current `Θ_abs`, the miss rate cannot be
@@ -713,8 +714,8 @@ fits out of 20** against 2 today, with the fundamental's error around 0.062–0.
 index follows too — the measured index rises from 5 % of truth to 25–47 %.
 
 Even at its best, that is a headline number available on **just over half of nights**, with a residual
-error near 6 % against a metric whose entire claim is a 3.6 % night-to-night variability. `calFraction`
-moves everything in the right direction and moves nothing far enough.
+error near 6 %, about half of the 12.7 % by which the interval varies from one night to the next.
+`calFraction` moves everything in the right direction and does not move it far enough.
 
 **T5 is unaffected at every value** — 0.000 / 0.407 / 1.000 throughout, all three criteria holding.
 That was expected, because T5 runs with calibration disabled and `f_cal` is inert there by
@@ -731,7 +732,7 @@ system that was actively wrong rather than merely absent.
 
 `RhythmConfig` now carries `alternationMaxMissRate = 0.65`, making the condition a band. The value is
 not chosen to pass a test: it is the one the module already stated two paragraphs earlier — beyond
-`p` = 0.65 the truncated tail weighs 7.5 % and "the estimate of `p` is no longer reliable". A flag
+`p` = 0.65 the truncated tail weighs 11.6 % and "the estimate of `p` is no longer reliable". A flag
 cannot rest on a quantity the module itself declares unreliable. The count falls from 14/20 to **1/20**,
 and `RhythmTest`'s existing assertion that a genuine stochastic lateralisation *does* raise the flag
 still passes.
@@ -1238,10 +1239,10 @@ None of this is validation.
 - **Level 1 is partly circular.** The generator and the detector share their physical assumptions. A
   detector tuned against a generator built on the same model of a movement will agree with it, and
   that agreement is not evidence about ankles. The strongest counter-argument available is that the
-  generator's amplitudes fall out of published joint angles and segment radii without being tuned to
-  do so — which is a real argument, and much weaker than a measurement.
+  generator's amplitudes come from joint angles and segment radii and were not tuned on the detector,
+  which is much weaker than a measurement.
 - **The metrics are scored against `accelTruth`, which is itself a modelling assumption.** The 39 %
-  miss rate rests on a conference abstract whose full text was not obtainable. If that figure is
+  miss rate rests on the abstract of a study of nine people, measured at the great toe. If that figure is
   wrong, every sensitivity number in this document moves.
 - **No level tests the denominator.** Total sleep time comes from a separate device, and its error
   against polysomnography — sensitivity 0.954, specificity 0.524 for a consumer wrist device — is

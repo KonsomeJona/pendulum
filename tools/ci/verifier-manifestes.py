@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fails if a merged release manifest declares INTERNET, or carries another package than expected.
+"""Fails if a merged release manifest declares INTERNET or the Health Connect history, or carries another package than expected.
 
 Usage: verifier-manifestes.py --package me.takohi.pendulum <merged AndroidManifest.xml>...
 
@@ -22,7 +22,10 @@ import sys
 import xml.etree.ElementTree as ET
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
-FORBIDDEN = "android.permission.INTERNET"
+FORBIDDEN = (
+    "android.permission.INTERNET",
+    "android.permission.health.READ_HEALTH_DATA_HISTORY",
+)
 
 
 def check(path: pathlib.Path, package: str) -> list[str]:
@@ -34,8 +37,8 @@ def check(path: pathlib.Path, package: str) -> list[str]:
         errors.append(f"{path}: package is {root.get('package')}, expected {package}")
     for tag in ("uses-permission", "uses-permission-sdk-23"):
         for node in root.iter(tag):
-            if node.get(ANDROID + "name") == FORBIDDEN:
-                errors.append(f"{path}: declares {FORBIDDEN}")
+            if node.get(ANDROID + "name") in FORBIDDEN:
+                errors.append(f"{path}: declares {node.get(ANDROID + 'name')}")
     return errors
 
 

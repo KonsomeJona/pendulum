@@ -40,6 +40,14 @@ class ReportTableTest {
         assertThat(row[header.indexOf("aPLM-i")]).isEqualTo("12.40 /h")
     }
 
+    @Test
+    fun `a night whose gate forbids the count prints none`() {
+        val header = cells(ReportExporter.NIGHT_TABLE_HEADER)
+        val row = cells(ReportExporter.row(result(plmi = 40.0, plmiRespWorstCase = 8.2).copy(gate = "NO_PLMI")))
+        assertThat(row[header.indexOf("aPLM-i")]).isEqualTo("—")
+        assertThat(row[header.indexOfFirst { it.contains("lower bound") }]).isEqualTo("—")
+    }
+
     /** The cells of a Markdown table line, without the outer pipes. */
     private fun cells(line: String): List<String> =
         line.trim().removePrefix("|").removeSuffix("|").split("|").map { it.trim() }

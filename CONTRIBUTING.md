@@ -32,7 +32,7 @@ In rough order of value to the project:
    between legs from one night to the next. Two control nights are worth more than any amount of
    further reading.
 2. **Corrections to the clinical rules.** The AASM v3 numbers used here were triangulated from
-   secondary sources because the manual is paywalled. The Periodicity Index has two contradictory
+   secondary sources because the manual is paywalled. The Periodicity Index has two
    formulations circulating in its own author's publications. If you have the primary texts and the
    implementation is wrong, that is the most valuable bug report possible.
 3. **Independent implementations of the detector**, in your own repository, to compare against.
@@ -75,7 +75,7 @@ suite is built on a synthetic night generator with injected ground truth, precis
 detector changes can be judged against something other than intuition.
 
 Note that ground truth comes in **two** label sets: `emgTruth`, everything generated, and
-`accelTruth`, the subset mechanically visible to an ankle sensor. Detector metrics are scored
+`accelTruth`, the subset the generator marks as mechanically visible to an ankle sensor. Detector metrics are scored
 against `accelTruth`. Scoring against `emgTruth` would make the target unreachable for reasons that
 have nothing to do with the algorithm.
 

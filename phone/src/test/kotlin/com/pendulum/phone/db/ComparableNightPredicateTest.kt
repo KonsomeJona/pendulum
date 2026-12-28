@@ -182,8 +182,11 @@ class ComparableNightPredicateTest {
         val order = PrincipalSessionSql.ORDER_BY
         assertThat(order).isEqualTo("analysableMin DESC, startWallMs ASC, sessionHex ASC")
 
-        // The evening first — the reference evening is the first one sealed — then the session.
-        assertThat(ComparableNightSql.SQL).contains("ORDER BY nc.sealedAtMs ASC, $order")
+        // A usable gain first, then the evening, then the session. Sealing order alone let a first
+        // evening whose calibration failed exclude every night after it. One order, two readers.
+        val reference = "ORDER BY COALESCE(gainCalG, 0) > 0 DESC, sealedAtMs ASC, $order"
+        assertThat(ComparableNightSql.SQL).contains(reference)
+        assertThat(PrincipalSessionSql.REFERENCE).contains(reference)
         assertThat(PrincipalSessionSql.OF_EVENING)
             .isEqualTo("SELECT * FROM night_session WHERE nightKey = :nightKey ORDER BY $order LIMIT 1")
 

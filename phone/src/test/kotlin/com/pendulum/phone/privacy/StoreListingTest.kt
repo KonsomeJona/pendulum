@@ -106,11 +106,11 @@ class StoreListingTest {
     }
 
     @Test
-    fun `the install guide offers Play first and keeps the APK route`() {
+    fun `the install guide gives the APK route and the Play one, both applications each time`() {
         val install = flat(textOf("docs-site/index.html")).substringAfter("id=\"install\"")
         assertThat(install).doesNotContain("Pendulum is not on the Play Store")
         assertThat(install).contains("https://play.google.com/store/apps/details?id=me.takohi.pendulum")
-        assertThat(install).contains("same source")
+        assertThat(install).contains("both are needed").contains("when the listing is live")
         assertThat(install).contains("adb -s")
         assertThat(textOf("phone/src/main/res/values/strings.xml")).doesNotContain("Pendulum is not on the Play Store")
     }

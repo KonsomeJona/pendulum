@@ -42,13 +42,19 @@ class ChunkStore(private val root: File) {
         val target = fileFor(sessionHex, idx)
         if (target.exists() && target.length() == bytes.size.toLong()) return false
         target.parentFile?.mkdirs()
-        val tmp = File(target.parentFile, target.name + ".tmp")
-        tmp.outputStream().use { out ->
-            out.write(bytes)
-            out.flush()
-            out.fd.sync()
+        // One temporary file per writer: the listener service and [ChunkCatchUp] can receive the
+        // same chunk at the same moment.
+        val tmp = File.createTempFile(target.name, ".tmp", target.parentFile)
+        try {
+            tmp.outputStream().use { out ->
+                out.write(bytes)
+                out.flush()
+                out.fd.sync()
+            }
+            check(tmp.renameTo(target)) { "rename impossible: ${tmp.absolutePath}" }
+        } finally {
+            tmp.delete() // Nothing left to delete once renamed.
         }
-        check(tmp.renameTo(target)) { "rename impossible: ${tmp.absolutePath}" }
         return true
     }
 

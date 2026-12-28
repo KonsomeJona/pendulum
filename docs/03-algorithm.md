@@ -2,7 +2,7 @@
 
 > **Pendulum** measures periodic limb movements in sleep from a smartwatch worn at the ankle, and
 > tracks the *rhythm* between them rather than their number. It measures; it does not
-> interpret — a real measurement to take to a physician, not a diagnosis and not a medical device — see
+> interpret — figures to take to a physician, not a diagnosis and not a medical device — see
 > [what this is, and what it is not](../README.md#what-this-is-and-what-it-is-not).
 
 How a night of tri-axial ankle acceleration, sampled at 50 Hz, becomes a small set of clinical
@@ -282,7 +282,7 @@ rejection for **−0.9 dB** on a 0.7 Hz movement component. That is a good excha
 
 **Order 4 is rejected**, although the same logic would seem to call for it (19.2 dB, a factor 9.1).
 Its step response rings roughly **twice as long** (≈ 4 s against ≈ 2 s). A posture change produces a
-gravity step of up to **1 g** — fifty times a typical movement. Four seconds of ringing lands
+gravity step of up to **1 g** — 5 to 30 times the peak of the small and medium movements of §7.5. Four seconds of ringing lands
 squarely inside the 0.5–10 s duration window of a valid movement, where two seconds is already
 painful. That would trade a hypothetical artefact (respiration at the ankle, never quantified in the
 literature) for a worsening of a certain and enormous one. Order 4 remains available behind a
@@ -501,15 +501,18 @@ samples per second after the 0.5 s window — 5.76 × 10⁴ draws over 8 h — a
 median** would already guarantee fewer than 0.01 thermal false positives per night. The 8 is
 entirely an **anti-artefact** budget. The practical consequence: never tune `k_on` by looking at
 noise, only by looking at real nights. The value 8 is carried over from the first specification for
-want of better evidence, and it is the single most sensitive parameter in the chain (10–15 % on the
-index for ±20 %).
+want of better evidence. It was long described here as the most sensitive parameter of the chain; the
+sweep of [`07-validation.md`](07-validation.md) §4.1 shows the opposite on a calibrated night, where
+the calibration term below sets the threshold and `k_on` does not move it.
 
 #### The calibration term
 
 `f_cal · gainCal` normalises across nights. `gainCal` is a measurement of that night's mechanical
 gain — ankle → strap → case → MEMS — and it comes from **one source only: the median peak amplitude
-of the night's gross body movements**. Turns are physiologically stereotyped, frequent (20–60/night)
-and reasonably stable across subjects (377 ± 63 mg, CV 17 %). It is an **undergone** gesture, not an
+of the night's gross body movements**. Turns are frequent, and their amplitude is
+assumed comparable from one night to the next for the same person; that assumption is not a published
+result. (Earlier versions quoted 377 ± 63 mg here as the amplitude of a turn. It is not: see
+[`07-validation.md`](07-validation.md) §4.6.) It is an **undergone** gesture, not an
 imposed one: its amplitude varies with the starting position, the bedding and the depth of sleep.
 That is the known limit of this standard, and there is no other. The field
 `gainSource ∈ {GROSS_BODY, NONE}` must accompany **every** published index; `NONE` means no
@@ -518,8 +521,8 @@ inter-night comparison is founded.
 **Not everything flagged as a gross body movement is a body turn.** The median is taken over the
 events carrying `GROSS_BODY` that carry neither `IN_BLIND_ZONE` nor `TRUNCATED`. Inside a hole the
 movement channel is fed zeros (stage 0), and the step back to gravity at the end of the hole rings
-through the 0.5 Hz high-pass at **390–550 mg** on the coarse envelope — *larger* than a real turn at
-377 ± 63 mg, so the artefact is classified as a gross body movement and, left in the median, pulled
+through the 0.5 Hz high-pass at **390–550 mg** on the coarse envelope — of the
+order of a real gross movement, so the artefact is classified as a gross body movement and, left in the median, pulled
 the night's only gain reference upward by an amount set by how many FIFO holes the night happened to
 contain. Two nights with different hole counts then stop being comparable, which is the one thing
 this reference exists to make possible. The 2 s blind zone of the gap policy is sized for that
@@ -542,7 +545,7 @@ destroys night-to-night comparability.
 > production caller ever invoked it, and the watch screen that would have guided it did not exist.
 > `GainSource` has carried two values ever since, and the fallback is now the whole mechanism. Two
 > consequences the removal leaves standing, both stated in [`07-validation.md`](07-validation.md)
-> §4.5: inter-night comparability rests on `GROSS_BODY` plus the instruction *same strap, same hole,
+> §4.6: inter-night comparability rests on `GROSS_BODY` plus the instruction *same strap, same hole,
 > same leg*, which v1 of this project called a wish rather than a solution; and the synthetic
 > generator still renders an idealised ritual gain, so **the regression suite runs on a cleaner
 > calibration than the application obtains**.
@@ -716,14 +719,13 @@ Two conventions must be fixed and never mixed, because two contradictory forms c
 Ferri's own publications**: **lower bound strict, upper bound inclusive**, and **numerator counted in
 intervals, not in movements** (the movement form `PLMS_alt / LMS_total` is slightly higher). The
 window is **10–90 s**, not the widely copied 10–50 s, and the run condition is **≥ 3 consecutive
-qualifying intervals** (i.e. ≥ 4 movements). Reference threshold ≈ **0.50**; reference values RLS
-0.601 ± 0.189, controls 0.092 ± 0.152 — but 0.220 ± 0.229 for controls in another cohort, and that
-instability of the control group is exactly the small-denominator effect the validity gate guards
-against.
+qualifying intervals** (i.e. ≥ 4 movements). Reference threshold ≈ **0.50**; reference values,
+all by polysomnography: RLS 0.605 ± 0.185, controls 0.220 ± 0.229 (Mogavero et al. 2024). The spread
+of the control group is what the validity gate guards against: a ratio computed on few intervals.
 
 Also produced: `plmiFirstHalf` / `plmiSecondHalf` (split-half), the **interval histogram** (2 s bins
-from 0 to 100 s — the 2–4 s / 22–26 s bimodality is the raw diagnostic information and must be
-displayed), and the bracket `[plmiRespWorstCase, plmi]`.
+from 0 to 100 s — intervals under 8 s and intervals around 15–30 s form two distinct peaks in RLS, Ferri et al.
+2006, and the histogram is where that shows), and the bracket `[plmiRespWorstCase, plmi]`.
 
 **The respiratory bracket, and why nothing better is possible.** Both published rules for excluding
 respiratory-related limb movements are temporal and require a respiratory channel: AASM excludes any
@@ -731,18 +733,17 @@ movement from 0.5 s before to 0.5 s after an apnoea/hypopnoea/RERA (the *whole* 
 confirmed in the AASM FAQ), while WASM 2016 recommends −2.0 s to +10.25 s around the *end* of the
 respiratory event. Without a respiratory channel, neither is computable. Full stop.
 
-Periodicity does not rescue this. The PLMS interval mode is **22–26 s**; the apnoeic cycle in OSA is
-typically **25–45 s**. The distributions overlap, and respiratory-related movements are themselves
+Periodicity does not rescue this. PLMS intervals peak at around **15–30 s** and extend to 90 s
+(Ferri et al. 2006); the apnoeic band used here, **25–45 s**, is a working value. The distributions overlap, and respiratory-related movements are themselves
 periodic, so the Periodicity Index is not an anti-RRLM guard and must never be presented as one. The
 magnitude of the problem is not marginal: on the same cohort, the WASM rule classifies
-**90.7 ± 112.1 events/h** as respiratory-related against **50.5 ± 70.2** for the AASM rule — a factor
-1.8 **between two official definitions**, with the channel available. That uncertainty exceeds the
-detector's own error by an order of magnitude.
+**90.7 ± 112.1 movements per patient** as respiratory-related against **50.5 ± 70.2** for the AASM
+rule — a factor 1.8 **between two official definitions**, with the channel available.
 
 What is done instead: `plmiRespWorstCase` removes **all** movements belonging to a series whose
 median interval falls in the apnoeic band 25–45 s. That is not an RRLM exclusion; it is a
-**guaranteed lower bound**. The true value lies between the two, and the width of the bracket is
-itself the uncertainty indicator to display.
+**lower bound under that convention** — a respiratory cycle outside the band is not removed — and the
+width of the bracket is the uncertainty to display.
 
 A `RespiratoryConfidence` enum used to sit here, whose `LOW` value blocked publication of any index —
 fed, in theory, by a STOP-BANG questionnaire or a desaturation index. **It was removed on 2026-08-05**,
@@ -751,7 +752,7 @@ hard-coded, for every night. Pendulum does not screen for sleep apnoea; the brac
 reservation on its own figure, not a detector for another condition.
 
 **Direction of the biases, to be restated in every report.** The respiratory bias is **upward**. The
-unilateral-measurement bias and the Terrill bias (39 % of EMG movements mechanically invisible) are
+unilateral-measurement bias and the Terrill bias (EMG movements that are mechanically invisible, 39 % at the great toe) are
 **downward**. They do **not** cancel — different subjects, different mechanisms, and their variances
 add.
 
@@ -796,16 +797,15 @@ If the night stops at 03:00:
    extrapolate. The rule holds for a sleep record that comes from another device as well: it is
    clipped at the last valid sample (stage 7), because that device knows nothing of the cut and
    goes on scoring sleep after it.
-2. **The index of a truncated night is biased upward, non-correctably.** PLMS concentrate in N1/N2
-   and in the first half of the night, so a night cut at 03:00 preferentially samples the rich part.
-   The split-half ratio is the best available indicator of the magnitude of that bias and must be
-   displayed next to the number.
+2. **The index of a truncated night cannot be compared with that of a full night.** In many people
+   the movements are more frequent in the first half of the night, so a night cut at 03:00 often reads
+   high; in others they are spread evenly (Culpepper et al. 1992, 72 patients), and nothing on a
+   truncated night says which case applies.
 3. The last 60 s always carry `FLOOR_EXTRAPOLATED` (the bilateral window is amputated). The stage-3
    machinery handles and reports this; no extra action.
 4. The series open at the cut is kept if it already holds ≥ 4 movements, otherwise dropped and
-   counted. On a truncated night that counter must be displayed: it quantifies a downward bias that
-   partially opposes the upward bias of point 2. The two do not cancel and it would be dishonest to
-   imply that they do.
+   counted. On a truncated night that counter must be displayed: it quantifies a downward bias, which
+   does not cancel the one of point 2.
 
 ---
 
@@ -830,10 +830,10 @@ weights energy by `sin²(Ω)`.
 
 The TKEO raises 20 Hz noise by **5.6× in energy (2.4× in amplitude)** relative to a 2 Hz signal,
 compared with a conventional RMS envelope. For a signal whose useful energy is at the bottom of the
-band, that is the wrong way round. This is not an accident: the only two published applications of
-the TKEO to accelerometry (Aubol & Milner, IEEE TBME 2019, gait event detection) precede it with a
-**1–20 Hz band-pass** precisely because, in the paper's own words, the TKEO amplifies high-frequency
-noise. Our useful band is narrower and lower still, so the weighting ratio is worse.
+band, that is the wrong way round. The
+operator has been applied to accelerometry, for gait events at the shank (Flood, O'Callaghan & Lowery,
+IEEE TBME 2020, PMID 31150328, abstract only), a signal with sharper onsets than a leg movement in
+sleep.
 
 **Argument 2 — the gain it buys has no clinical value here.** The documented benefit of the TKEO is
 onset timing precision. Solnik et al. (Eur J Appl Physiol 2010) report a pooled mean error on gait
@@ -886,23 +886,21 @@ exactly on the sickest subject.
    the pre-processing they were fitted to. Open-source implementations do not even agree with each
    other on that pre-processing (one divides by 100 and clips at 300, another does nothing) nor on
    the coefficients (central 30 s weight: 121 in one library, 12 in another).
-2. **It is validated at the wrist.** At the ankle it overestimates TST by **+43 min [20, 66]**,
-   against −8 min [−28, 13] at the wrist.
+2. **It was developed at the wrist.** At the ankle it overestimates TST by **+43 min [20, 66]** in the
+   only study found (29 children).
 3. **The sign of the bias is the worst possible for us.** An overestimated TST **deflates** the
    index: +43 min on 420 min gives ×0.907, so a true 15.0 displays as **13.6** — below the screening
-   threshold. The algorithm that is most accurate at the wrist is the one that makes the diagnosis
-   be missed at the ankle.
+   threshold. At the ankle this algorithm lowers the figure.
 
 ### 5.2 What is used instead
 
-A **sustained-inactivity rule of the van Hees type**, chosen because in the same wrist-vs-ankle study
-the GGIR/van Hees algorithms are the **only** ones showing no significant wrist/ankle difference —
-exactly the property required, since the position of the case varies from night to night.
+A **sustained-inactivity rule of the van Hees type**, chosen because it works on raw g and has a
+published definition. In the same study (Burger et al. 2025) it underestimates total sleep time at the
+wrist (−98 min [−127, −68]) about as much as at the ankle (−89 min).
 
 Original rule (van Hees 2015): 5 s rolling median per axis, arm angle
 `atan(a_z / √(a_x² + a_y²))·180/π`, averaged per 5 s epoch, **sustained inactivity = no angle change
-> 5° for ≥ 5 consecutive minutes**. Validated at 83 % accuracy against PSG (n = 28) with a 31 min
-overestimate.
+> 5° for ≥ 5 consecutive minutes**. Compared with polysomnography in 28 people by its authors.
 
 Adaptation:
 
@@ -935,7 +933,8 @@ direction. We are measuring an orientation; the modulus has no business there.
 
 **Known, accepted bias:** van Hees at the ankle underestimates TST by **−89 min [−116, −63]** in the
 only available study (children, n = 29), which **inflates** the index by about 27 %. We trade a −9 %
-bias (Cole-Kripke) for a +27 % bias (van Hees) and gain site invariance. **Neither is acceptable
+bias (Cole-Kripke) for a +27 % bias (van Hees), and gain a rule that can be applied to raw g.
+**Neither is acceptable
 uncorrected**, which is what the fusion layer is for.
 
 ### 5.3 The circularity, stated precisely
@@ -1073,9 +1072,10 @@ in the interface, not only in the code.
 and denominator both come from the movement side. **It has no temporal denominator, therefore no
 circularity.** It is not independent of the sleep mask, as this paragraph used to say: the mask
 decides which movements are in sleep and where an interval is broken by wake, and the validity
-condition below divides by the analysable sleep time. Structurally it is the most robust
-metric available, and the literature agrees independently: its night-to-night variability is
-**6.5 times lower** than that of the movement index in RLS and 2 times lower in PLMD. Reference
+condition below divides by the analysable sleep time. Published night-to-night
+figures disagree on how much it gains: **6.5 times less** variable than the movement index in RLS and
+2 times less in PLMD for Ferri et al. (2013), 24.3 % against 44.0 %, not significant, for Skeba et al.
+(2016). Reference
 threshold 0.50; validity condition ≥ 10 LM/h.
 
 **(d) Refuse the comparison.** If (a) is not supplied, the output is the Periodicity Index, the raw
@@ -1090,12 +1090,14 @@ threshold = 15"**.
 
 | Source | Result |
 |---|---|
-| Skeba, Hiranniramol, Earley & Allen — *Sleep Med* 2016;17:138-43 · 29 untreated RLS + 22 controls, two consecutive nights | Night-to-night variability, as % of the two-night mean: **mean log inter-movement interval = 3.6 % ± 3.7** against **movements/h = 43.2 % ± 37.1** (p < 0.001). The interval is log-normally distributed. Log-interval variability also beats that of the Periodicity Index |
+| Skeba, Hiranniramol, Earley & Allen — *Sleep Med* 2016;17:138-43 · 29 RLS off medication + 22 controls, two consecutive nights | Night-to-night variability, as % of the two-night mean: **mean log inter-movement interval = 3.6 % ± 3.7** against **movements/h = 43.2 % ± 37.1** (p < 0.001). **In seconds**, during sleep in RLS: **12.7 % ± 12.4** against **44.0 % ± 36.9** (table 2). The interval is log-normally distributed |
 | Ferri et al. — *Sleep Med* 2013;14(3):293-6 | The Periodicity Index varies **more than 6.5 times less** than the movement index in RLS (2× in PLMD) |
 | Ferri et al. — *Sleep Med* 2016;22:97-99 · 107 RLS + 48 controls | Optimal diagnostic thresholds: 15-16/h (standard index), ~13/h (alternative index), **~0.5 (Periodicity Index)**, with similar areas under ROC. Periodicity has its own published threshold |
 
-Twelve times less night-to-night variability, no denominator at all (so the circularity of §5
-disappears for the tracking metric), and no abusively transposed threshold.
+In seconds, the interval varies about three and a half times less than the count from one night to the
+next. It does not divide by sleep time, so most of the circularity of §5 disappears, and it borrows no
+laboratory threshold. (Earlier versions said twelve times less: that compares a percentage of a
+logarithm with a percentage of a count.)
 
 The hourly count **stays**, for a non-technical reason: it is the language sleep physicians read, and
 the international thresholds rest on it. But it changes role — count for the medical export, rhythm
@@ -1123,11 +1125,10 @@ specification: the series converges slowly at p = 0.70, and 0.901 corresponds to
 k = 15. The other four rows are exact to three decimals. The function is exposed as `rawLogBias(p)`
 so that the correction stays checkable.*
 
-Compare with the published night-to-night variability: 3.6 % of the mean log interval, i.e. ≈ **0.11
-nats** for a 21 s interval. **At a 39 % miss rate the bias is 3.3 times the variability being
-exploited.** Concretely, a true 21 s rhythm would read as `21 × 1.43 = 30.0 s`. The raw mean is
-therefore unusable as it stands, and deconvolution is not a refinement — it is the condition for the
-metric to exist at all.
+Compare with the published night-to-night variability of the interval, 12.7 % in seconds: **at a 39 %
+miss rate the raw mean is off by 43 %, more than three times that.** Concretely, a true 21 s rhythm
+would read as `21 × 1.43 = 30.0 s`. The raw mean is therefore unusable as it stands, and the harmonics
+have to be separated first.
 
 ### 6.3 The mixture model
 
@@ -1136,9 +1137,13 @@ log I_obs  ~  Σ_{k=1..K} w_k · N( μ + ln k, σ² )        with  w_k ∝ p^(k�
 ```
 
 estimated on `(μ, σ, p)` by expectation-maximisation, with `K = 5` harmonics by default. Centroids are
-separated by `ln 2 ≈ 0.69` nats; for a typical `σ` of 0.2 to 0.4 that is a separation of 1.7 to 3.5 σ,
-so the deconvolution is well posed even at `p = 0.39`, where the fundamental peak still carries 61 %
-of the mass and the first harmonic 24 %.
+separated by `ln 2 ≈ 0.69` nats; at `p = 0.39` the fundamental carries 61 % of the mass and
+the first harmonic 24 %. The model was designed for a `σ` of 0.2 to 0.4, a separation of 1.7 to 3.5 σ.
+**That range is an assumption of this project, not a citation**: Skeba et al. (2016, table 1) measure a
+standard deviation of the log interval of **0.52 ± 0.11** during sleep in RLS (intervals of 5–90 s,
+which can include some missed movements), a separation of only 1.3 σ. The deconvolution is therefore
+harder on real nights than on the synthetic ones, and even there it often returns nothing
+([`07-validation.md`](07-validation.md) §4.3).
 
 Implementation notes that matter for reproducibility:
 
@@ -1158,7 +1163,8 @@ Implementation notes that matter for reproducibility:
 1. **Equal `σ` across components.** An observed interval of rank `k` is the *sum* of `k` log-normal
    intervals, whose log has smaller dispersion (≈ `σ/√k`) and a mean slightly above `μ + ln k`. The
    literal model ignores both corrections; below `σ ≤ 0.3` they are worth less than 1.5 % on the
-   period. They are the first thing to revisit if the estimated `σ` exceeds 0.4.
+   period. They are the first thing to revisit if the estimated `σ` exceeds 0.4, which Skeba's
+   figure makes likely.
 2. **Truncation at `K` harmonics.** The tail `k > K` piles onto the last component and pulls `p`
    **upward**. The tail weighs `p^K`: at `K = 5` and `p = 0.39` that is 0.9 % — negligible; at
    `p = 0.65` it is **11.6 %** and the estimate of `p` is no longer trustworthy, which the
@@ -1195,11 +1201,11 @@ What the fit measures catch and what they do not, verified by simulation:
 
 ### 6.4 The two by-products
 
-**`p` is a night-comparability criterion.** It is estimated, therefore *measured*: a free quality
-metric. A miss rate that jumps from one night to the next is exactly the non-comparability flag the
-guard-rails require, and it costs nothing to obtain.
+**`p` is a night-comparability criterion.** A miss rate that jumps from one night to
+the next is a sign that the two nights are not comparable. It is an estimate, and it is worth what
+the fit is worth.
 
-**`p ≈ 0.5` with a weak fundamental peak signs left/right alternation.** PLMS can be bilaterally
+**`p ≈ 0.5` with a weak fundamental peak suggests left/right alternation.** PLMS can be bilaterally
 simultaneous, alternating, or unilateral. A sensor on one leg sees, under perfect alternation, an
 interval exactly doubled — a pure harmonic, not noise. The flag fires when `p ≥ 0.48` **and** the
 *empirical* share of the first component is `≤ 0.55`. Two details:
@@ -1226,8 +1232,8 @@ looks like a missed beat and inflates the miss rate. Series
 construction has *already* filtered intervals outside [10, 90] s — precisely the high harmonics the
 model is trying to fit. Estimating `p` on pre-filtered intervals mechanically underestimates it.
 Selection window for the fit: `[5, 150] s`, the upper bound chosen to cover `K × expected fundamental`
-(≈ 22–26 s) without truncating the high harmonics, the lower bound to exclude intra-burst fragments
-(the 2–4 s mode). Fewer than **30** intervals → no result at all (`TOO_FEW_INTERVALS`, and the outputs
+(20–30 s) without truncating the high harmonics, the lower bound to exclude the shortest intervals,
+which form a separate peak under 8 s (Ferri et al. 2006). Fewer than **30** intervals → no result at all (`TOO_FEW_INTERVALS`, and the outputs
 are `NaN`, never 0.0, so that "no value" visibly poisons any downstream arithmetic).
 
 ---
@@ -1407,9 +1413,9 @@ interval after `k` consecutive misses is `(k+1) × IMI`, and the series breaks w
 | 30 s | 2 | 90 s (retained, boundary inclusive) | 3 misses → 120 s |
 | 45 s | 1 | 90 s (retained) | 2 misses → 135 s |
 
-At the observed PLMS mode of 22–26 s, it takes **two to three consecutive misses** to break a series.
-Independent misses at `p = 0.39` produce two in a row with probability 0.15 and three in a row with
-probability 0.06, so most misses cost count, not structure.
+At intervals of 22–26 s, it takes **three or four consecutive misses** to break a series.
+Independent misses at `p = 0.39` produce three in a row with probability 0.06 and four with
+probability 0.02, so most misses cost count, not structure.
 
 One caveat that the four-movement example of §7.2 makes concrete: with a series of exactly the
 minimum length, dropping one movement leaves 3 < 4 and the series disappears — but it disappears on
@@ -1418,10 +1424,11 @@ fixes.
 
 ### 7.4 What a missed movement does to the rhythm
 
-The same 39 % miss rate that costs 14 % of the count costs **43 %** of the measured interval if the
-raw mean is used: a true 21 s rhythm reads as 30.0 s (§6.2). The mixture model recovers `exp(μ) = 21 s`
-and returns `p ≈ 0.40–0.44` (with the small upward truncation bias). That is the entire justification
-for the deconvolution: the count degrades gracefully under misses, the raw rhythm does not.
+A 39 % miss rate lowers the count by about 39 % and lengthens the measured interval by **43 %** if the
+raw mean is used: a true 21 s rhythm reads as 30.0 s (§6.2). On data that follow the model, the mixture
+recovers `exp(μ) ≈ 21 s` and returns `p ≈ 0.40–0.44` (with the small upward truncation bias). That is
+the reason for the deconvolution. What it achieves on a whole synthetic night is in
+[`07-validation.md`](07-validation.md) §4.3.
 
 ### 7.5 How the synthetic generator builds a real movement
 
@@ -1493,10 +1500,9 @@ Model calibration against the literature:
 | Large movement | 20° | 0.25 s | 0.30 m | **985 mg** |
 | Ankle only (invisible) | 15° | 0.30 s | 0.02 m | **34 mg** — and 0 mg if the case sits on the tibia |
 
-The model naturally produces the 15–600 mg range that brackets Sicbaldi's 15 mg detection threshold
-and the 377 ± 63 mg typical sleep movement, and it produces the invisible events as well. **The
-physics calibrates itself against the published figures** — the best available validity argument in
-the absence of any published PLMS spectrum. At large angles the gravity term **dominates**: at 20°,
+The model produces peaks above the 15 mg detection threshold of Sicbaldi et al. and the thresholds of
+commercial devices, and it produces the invisible events as well. That is a check of plausibility, not
+a validation: no peak acceleration and no spectrum of a PLMS is published. At large angles the gravity term **dominates**: at 20°,
 `sin(20°) = 0.342 g` spread over ~0.25 s, comparable to the tangential term. Both must be modelled,
 and that is exactly what makes `tiltExcursionDeg` informative on the detector side.
 
@@ -1527,7 +1533,7 @@ these are its only parameters anywhere.
 | `settleSec` | 2.0 | s | 1.5–4.0 | Settling of a 2nd-order Butterworth at 0.5 Hz | < 2 % |
 | `warmupSec` | 5.0 | s | 3–10 | ≈ 2.5 × settle; ~0.03 % of the denominator over 8 h | < 0.5 % |
 | `fcGravityHz` | 0.15 | Hz | 0.08–0.25 | Below the fundamental of a 10 s movement (0.1 Hz) without pulling respiration into `ĝ` | 2–5 % (via tilt) |
-| `fcHpHz` | **0.50** | Hz | 0.30–0.70 | NeuroMetrix patents (50 Hz, 0.5 Hz); +7.4 dB rejection at 0.25 Hz versus 0.3 Hz, −0.6 dB at 0.7 Hz | 3–8 %; **> 15 % if respiration is present** |
+| `fcHpHz` | **0.50** | Hz | 0.30–0.70 | NeuroMetrix patents (50 Hz, 0.5 Hz); +7.4 dB rejection at 0.25 Hz versus a 0.3 Hz corner, −0.9 dB at 0.7 Hz | 3–8 %; **> 15 % if respiration is present** |
 | `hpOrder` | 2 | — | 2 or 4 | Order 4 gives +19 dB at 0.25 Hz but doubles postural ringing, 2 s → 4 s | discrete; test both |
 | `fcLpHz` | **8.0** | Hz | 6–12 | +5.1 dB SNR (BW 24.5 → 7.5 Hz); ≥ 1.5× the peak of the fastest movement (5.3 Hz) | < 3 % |
 | `offBodyWinSec` | 60.0 | s | 30–120 | *Interpretation* — no line in the specification; transcribes the off-body test scenario | n/a |
@@ -1563,7 +1569,7 @@ these are its only parameters anywhere.
 | `minDurSec` | 0.50 | s | **fixed** | AASM VII / WASM 3.3.1 | do not vary (< 3 % if done) |
 | `maxDurSec` | 10.0 | s | **fixed** | AASM: upper bound of a candidate movement. WASM: beyond it, a long LM that **breaks** the series | do not vary |
 | `morphologyWinSec` | 0.50 | s | 0.3–0.8 | WASM 3.2.1-d; the best available anti-mattress filter | 2–5 %; **> 20 % on a noisy-mattress night** |
-| `grossBodyFactor` | 40 | × floor | 25–60 | Sicbaldi: 2 506 mg awake vs ~380 mg asleep vs ~15 mg floor. Engineering choice inside that bracket | 2–4 % |
+| `grossBodyFactor` | 40 | × floor | 25–60 | Engineering choice. Sicbaldi's 2 506 mg awake and 377 mg asleep are means over all movements and five sensors, and do not set it (`07-validation.md` §4.6) | 2–4 % |
 | `refractorySec` | 2.0 | s | 1–4 | Filter ringing after a gross body movement; engineering choice | 2–4 % |
 | `minExcursionDeg` | 1.5 | ° | 0.5–4.0 | `TRANSMITTED_SUSPECT` marker — **reported, never excluded**. Pure engineering hypothesis: no published data on mattress transmission exists | 0 % (non-exclusive) |
 
@@ -1616,7 +1622,7 @@ Varying these is a rule-comparison experiment, not a sensitivity sweep.
 |---|---|---|---|---|---|
 | `maxHarmonics` | 5 | — | 3–8 | The tail beyond `K` weighs `p^K`: 0.9 % at `p = 0.39`, 11.6 % at `p = 0.65`; beyond `K = 8` the far components capture noise and inflate `p` | biases `p` by ~±0.03 |
 | `minIntervals` | 30 | — | 20–60 | Below this, no result is produced at all; engineering choice | n/a (gate) |
-| `minIntervalSec` | 5.0 | s | 3–10 | Excludes intra-burst fragments (the 2–4 s mode) | small |
+| `minIntervalSec` | 5.0 | s | 3–10 | Excludes the shortest intervals (separate peak under 8 s, Ferri 2006) | small |
 | `maxIntervalSec` | 150.0 | s | 100–250 | Must cover `maxHarmonics × expected fundamental`, else high harmonics are amputated and `p` underestimated | biases `p` downward if too low |
 | `maxKs` | 0.08 | — | 0.05–0.12 | **Deliberately absolute, not indexed on n**: with ~2 000 intervals a formal test rejects any parametric model. We refuse gross inadequacy, not a hypothesis | n/a (gate) |
 | `maxGeometricMisfit` | 0.10 | — | 0.06–0.15 | *The* guard against the independence-of-misses assumption. Calibrated by simulation: conforming mixture 0.007–0.041, missing 2× peak 0.118–0.250; the threshold sits mid-gap, conservative side | n/a (gate) |
@@ -1624,10 +1630,9 @@ Varying these is a rule-comparison experiment, not a sensitivity sweep.
 | `alternationMaxFundamentalShare` | 0.55 | — | 0.50–0.65 | Measured on the **empirical** share, not the model weight, otherwise it would restate `p` | n/a (flag) |
 | `maxMissRate` | 0.90 | — | 0.85–0.95 | Beyond this there is no exploitable fundamental left | n/a (gate) |
 
-**The two parameters to watch first are `kOn` (10–15 %) and `angleDeg` (8–15 %).** The first is
-controlled by the mechanical calibration ritual, the second by the learned correction against an
-external sleep record or, better, by the manual diary. These are the system's two calibration loops
-and neither is optional.
+**The parameters to watch first are `calFraction`**, which sets the detection threshold on a calibrated
+night ([`07-validation.md`](07-validation.md) §4.1 and §4.4), **and `angleDeg`** (8–15 %, estimated),
+which the external sleep record or the manual diary makes less important.
 
 ---
 
@@ -1637,13 +1642,13 @@ and neither is optional.
 |---|---|---|
 | AASM v3 / WASM 2016 numeric rules | **High** | WASM 2016 and 2006 read verbatim in full. AASM v3 **not read** (paywalled); figures triangulated from the official Summary of Updates, the AASM FAQ, the Sleep ISR help pages, and peer-reviewed restatements |
 | AASM interval = 5–90 s (not 10–90) | **High** | Three independent sources including the AASM's own ISR help |
-| Ferri PI: 10–90 s, ≥ 3 intervals | **High** on the bounds, **medium** on strict versus inclusive | Ferri 2006 not read (paywalled); formula reconstructed from three verbatim citations |
-| PLMS energy is sub-6 Hz | **Medium** | **No spectral analysis of accelerometric PLMS is published.** Inferred from Athavale's filter (0.4/1.6 Hz, 87.9 % sensitivity) and the Actiwatch/PAM-RL divergence. The physical model recovers it independently |
+| Ferri PI: 10–90 s, ≥ 3 intervals | **High** on the bounds, **medium** on strict versus inclusive | Ferri 2006 read as an abstract only; formula reconstructed from three verbatim citations |
+| PLMS energy is sub-6 Hz | **Medium** | **No spectral analysis of accelerometric PLMS is published.** Inferred from Athavale's filter (0.4/1.6 Hz, 87.9 % sensitivity) and the Actiwatch/PAM-RL divergence. The physical model gives a similar band |
 | Amplitudes in g at the ankle | **Medium-low** | No published measurement of a PLMS peak. Bracketed by Sicbaldi (15 mg floor, 377 ± 63 mg mean magnitude of all sleep movements over five sensors) and commercial thresholds |
 | Mattress transmission | **None** | No published quantification whatsoever. Every value in that defence is a hypothesis to be measured |
 | Respiration at the ankle | **None** | Quantified at the trunk only. The 0.5 Hz corner is cheap insurance, not an answer to a measured problem |
 | Wrist/ankle mask bias | **Medium** | One study, n = 29, **children**. No adult wrist-versus-ankle validation found — and this is the largest single error term |
-| 39 % miss rate (Terrill) | **Medium** | Conference abstract only, full text inaccessible. Consistency with the mechanics makes it plausible |
+| 39 % miss rate (Terrill) | **Medium** at the great toe, **none** at the ankle | Abstract only, 9 people, 4.8–69.6 %. The figure for an ankle is unknown and probably higher |
 | Severity of the circularity | **High** on the mechanism, **medium** on the magnitude | The arithmetic "13 movements per 5-minute window at a 22 s interval" is certain. How far TST actually collapses depends on the settings and is measurable only by simulation |
 
 ### Principal sources
@@ -1667,16 +1672,16 @@ and neither is optional.
 - Ferri et al., *Sleep Med* 2013;14:293-296 (night-to-night stability of the PI)
 - Skeba, Hiranniramol, Earley & Allen, *Sleep Med* 2016;17:138-43 — PMID 26847989
 - Manconi et al., *Sleep* 2015;38(2):295-304 (RRLM −2.0/+10.25 s)
-- *Sleep Breath* 2023 (AASM vs WASM RRLM, 50.5 vs 90.7 /h) — PMC10163289
+- *Sleep Breath* 2023 (AASM vs WASM RRLM, 50.5 vs 90.7 movements per patient) — PMC10163289
 - Athavale et al., *SLEEP* 2019 (25 Hz, LP 0.4/1.6 Hz, 87.9 %/94.1 %)
 - Sicbaldi et al., *Sci Rep* 2025 (Axivity AX6, 0.1–10 Hz, 15 mg ankle threshold, 377 ± 63 mg)
 - Sforza et al., *Sleep Med* 2005;6:407-413 (PAM-RL, 40 Hz, 0.3–20 Hz, 200/100 mg, 1 s drop-out, mean duration 4.2 s; the ± 0.14 is a standard error over 11 patients, not an SD)
 - Gschliesser et al. 2009 (Actiwatch under-counts, PAM-RL over-counts) — PMID 18656421
 - NeuroMetrix patents US9731126 / US10335595 (50 Hz, HP 0.5 Hz, 0.02/0.03 g)
-- Terrill et al., EMBC 2013 (39.0 % / 54.9 % of movements with no detectable acceleration) — PMID 24111321
+- Terrill et al., EMBC 2013 (39.0 % / 54.9 % of movements with no detectable movement of the great toe, 9 people) — PMID 24111321
 - van Hees et al., *PLOS ONE* 2015;10(11):e0142533 (5° / 5 min rule)
-- Wiedemann et al. (wrist vs ankle: Cole-Kripke +43 min, van Hees −89 min) — PMC12215244
+- Burger et al. 2025 (children, wrist vs ankle: Cole-Kripke +43 min, van Hees −89 min) — PMC12215244
 - Solnik et al., *Eur J Appl Physiol* 2010;110:489-498 (TKEO on EMG)
-- Aubol & Milner, *IEEE TBME* 2019 (TKEO on accelerometry, 1–20 Hz band-pass mandatory) — PMID 31150328
+- Flood, O'Callaghan & Lowery, *IEEE TBME* 2020;67(3):658-666 (TKEO on accelerometry, gait) — PMID 31150328
 - Drakatos et al., *J Thorac Dis* 2021 (PI uninterpretable below 10 LM/h) — PMC8662505
 - ICSD-3 / AASM CPG 2025 (PLMI > 15/h in adults, > 5/h in children)

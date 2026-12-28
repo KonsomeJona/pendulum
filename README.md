@@ -4,21 +4,20 @@
 **[Download a release](https://github.com/KonsomeJona/pendulum/releases/latest)** ·
 **[Documentation](docs/)**
 
-Some people's legs twitch or jerk all night. It is the thing a bed partner notices and the sleeper
-never does, because it happens during sleep. Those movements are the motor sign sleep physicians
-look for in **restless legs syndrome** (RLS) and **periodic limb movement disorder** (PLMD), and
-most people who have them never find out.
+Some people's legs twitch or jerk repeatedly through the night. It happens during sleep, so it is
+often a bed partner who notices rather than the sleeper. Those movements are a motor sign associated
+with **restless legs syndrome** (RLS) and **periodic limb movement disorder** (PLMD).
 
 **Pendulum records those movements with an ordinary smartwatch strapped to the ankle, and measures
-the rhythm between them.** Over several nights it produces a real measurement you can put in front
-of a doctor, instead of a description from memory.
+the rhythm between them.** Over several nights it produces a measurement you can show a doctor
+alongside your own description.
 
-It measures; it does not interpret. It can show you that your legs move in a regular rhythm at
-night, and it cannot tell you what that means. That distinction is the whole design.
+It measures; it does not interpret. It can show that your legs move in a regular rhythm at
+night; it cannot tell you what that means.
 
 ## What this is, and what it is not
 
-> **It is** a real measurement, with weaknesses that are measured rather than hidden. The
+> **It is** a measurement, with weaknesses stated in figures. The
 > accelerometer readings are real. The published rules for the duration of a movement and for what
 > makes a series are applied to them, but the detection thresholds are this project's own choice,
 > because the published ones are defined on muscle activity (EMG), not on acceleration. On synthetic
@@ -77,10 +76,10 @@ away.
 
 | Where | What | Why |
 |---|---|---|
-| **Ankle** | A Wear OS watch, API 33 or later (developed against a Pixel Watch 3) | The only class of consumer device whose **raw** accelerometer a third-party application can read for eight hours. Fitbit, Oura, Whoop and Garmin expose aggregated vendor metrics, never the sample stream. |
+| **Ankle** | A Wear OS watch, API 33 or later (developed against a Pixel Watch 3) | The application needs the **raw** accelerometer samples, all night, and Wear OS gives them to a third-party application. Rings and closed bands publish scores computed by the vendor, which cannot be analysed again. Other watch platforms may expose raw samples too (Garmin's Connect IQ has an accelerometer API); this project supports Wear OS only. |
 | **Wrist, finger, or under the mattress** | Any source that writes sleep sessions to **Health Connect** | It supplies the denominator. One sensor cannot honestly measure both the movements and the sleep they happen in — signal processing that suppresses movements would lower the count and raise the sleep time in the same gesture. |
 
-For the second device, [`docs/05-devices.md`](docs/05-devices.md) compares eleven sources and ranks
+For the second device, [`docs/05-devices.md`](docs/05-devices.md) compares twelve sources and ranks
 them; the two that cost nothing if you already own the hardware are a Galaxy Watch with Samsung
 Health, and Sleep as Android. The phone application needs Android 11 or later.
 
@@ -98,22 +97,22 @@ a physician, or a raw bundle of one night. The full statement is the
 
 | | |
 |---|---|
-| <img src="docs/images/screenshots/trend-numbers.png" width="290" alt="Trend screen: a boxed sentence saying the interval spans the 15 per hour threshold, above a chart of nightly points with a dashed band"> | <img src="docs/images/screenshots/night-detail.png" width="290" alt="Night detail: the acceleration envelope and the hypnogram on the same axis, then counts of detected, excluded and in-series movements"> |
-| **The application says when it cannot tell.** Here the confidence interval spans the 15/h threshold, so it says so in a box rather than picking a side. Below it, nightly values are drawn as points and never joined — a line would assert a continuity the measurement does not have — with a dashed band for the smallest change this method can detect, and a Y axis anchored at zero. | **One night, including what undermines it.** Movements detected, of which in sleep and awake, and deliberately next to them the ones excluded for posture or duration. The estimated rhythm carries its own caveat: a sensor on one leg sees a doubled interval when movements alternate between legs. |
+| <img src="docs/images/screenshots/trend-numbers.png" width="290" alt="Trend screen: a boxed sentence saying the interval spans the 15 per hour threshold, above a chart of nightly points with a dashed band"> | <img src="docs/images/screenshots/night-result.png" width="290" alt="One night: movements detected, of which in sleep and awake, those excluded for posture or cut by a gap, the median interval, the estimated rhythm, then the list of what the hourly count was computed from"> |
+| **The application says when it cannot tell.** Here the confidence interval spans the 15/h threshold, so it says so in a box rather than picking a side. Below it, nightly values are drawn as points and never joined — a line would assert a continuity the measurement does not have — with a dashed band for the smallest change this method can detect, and a Y axis anchored at zero. | **One night, including what undermines it.** Movements detected, of which in sleep and awake, and deliberately next to them the ones excluded for posture or cut by a gap. The estimated rhythm carries its own caveat: a sensor on one leg sees a doubled interval when movements alternate between legs. |
 | <img src="docs/images/screens/home.png" width="290" alt="Home screen on an empty database: three cards, a warning that the context is not sealed, and two disabled buttons each stating its reason"> | <img src="docs/images/screenshots/watch.png" width="290" alt="The watch screen: Ready, battery, free space, then a message in red saying the watch will not start until the evening form is sealed"> |
 | **A disabled button always says why.** This is a fresh installation with no nights in it. A card with nothing to say is disabled rather than removed, because a screen whose layout changes between 23:00 and 05:00 is worse than one that admits it has nothing. | **The watch refuses to start.** One static screen, no animation — every recomposition wakes the processor. It will not begin recording until the evening record is sealed on the phone. |
 
 The full set, with the three defects that only a real render exposed, is in
-[`docs/08-screens.md`](docs/08-screens.md). Three of the four above were captured on emulators on
-1 August 2026 and predate a change to the navigation bar; the home screen is from real hardware on
-4 August.
+[`docs/08-screens.md`](docs/08-screens.md). The trend and the night above were captured
+on an emulator on 28 December 2026, on synthetic nights; the watch on an emulator on 1 August, and the
+home screen on a real phone on 4 August.
 
 ## Your first nights, step by step
 
 What follows is one run of the current build, in the order you would meet it: the six setup steps,
 one evening, the watch, the morning after, and the screen you will look at when nothing seems to be
-happening. Captured on 13 August 2026 on a phone emulator (Android 14, 1080 × 2400) and on a Pixel
-Watch 3.
+happening. Captured on 28 December 2026 on a phone emulator (Android 14, 1080 × 2400), except the home
+screen after sealing and the watch, a Pixel Watch 3, which are from 13 August.
 
 **The nights on these screens are synthetic.** The populated screens were filled by a seeding path
 that exists in the debug build only and is not compiled into a release. The screens are real; the
@@ -127,8 +126,8 @@ nights are not.
 | **1 — What it cannot do.** The notice cannot be swiped past. The button stays disabled until the text has been scrolled to the end and each of the four limits has been ticked separately, and the greyed button carries whichever of the two is still missing. | **2 — What it needs.** Stated before anything is installed: a watch at the ankle, a separate source of sleep stages, and three nights before there is anything to read. |
 | <img src="docs/images/screens/walk-03-pairing.png" width="290" alt="Step 3 of 6, Watch pairing: a card saying no watch is paired with this phone, a link to open the watch companion app, a disabled Continue button, and a link reading continue without a watch for now"> | <img src="docs/images/screens/walk-04-where-to-wear.png" width="290" alt="Step 4 of 6, Where to wear the watch: a drawing of a lower leg seen from the front with the watch on the shin above the ankle bone, three rules underneath, and a field for the strap setting"> |
 | **3 — The watch.** The check happens before the first night rather than after it. Here nothing is paired, so `Continue` is disabled and the only way past is an explicit choice to go on without a watch. | **4 — Where to wear it.** On the front of the shin, just above the ankle bone; never on the bone itself. The case orientation is free. The strap hole is recorded here, because a looser strap changes the amplitude. |
-| <img src="docs/images/screens/walk-05-sleep-source.png" width="290" alt="Step 5 of 6, Where do your sleep stages come from: a card explaining why a second device is needed, a card saying background reading is unavailable on this phone, a disabled Continue button with the reason allow Health Connect first, and a link reading continue without a hypnogram"> | <img src="docs/images/screens/walk-06-notifications.png" width="290" alt="Step 6 of 6, Notifications and measurement conditions: one switch to allow notifications, a line saying one notification per night on waking and no others, and the Finish button"> |
-| **5 — Where sleep comes from.** The second device is not optional, and the step says why: one sensor cannot honestly measure both the movements and the sleep they happen in. This phone had no source at all, which is the state described under [when nothing appears](#when-nothing-appears). | **6 — Notifications.** The permission buys two notifications, neither carrying a result: in the evening, when the watch asks for the evening form and cannot open it on the phone by itself; and when a night ends, once per night, when the watch has finished recording — tapping it opens that night. This screenshot predates the current wording of the step. |
+| <img src="docs/images/screens/walk-05-sleep-source.png" width="290" alt="Step 5 of 6, Where do your sleep stages come from: a card explaining why a second device is needed, an Allow Health Connect button, a disabled Continue button with the reason allow Health Connect first, and a link reading continue without a hypnogram"> | <img src="docs/images/screens/walk-06-notifications.png" width="290" alt="Step 6 of 6, Notifications and measurement conditions: a button to allow notifications, a paragraph saying which two kinds are posted and that neither carries a result, and the Finish button"> |
+| **5 — Where sleep comes from.** The second device is not optional, and the step says why: one sensor cannot honestly measure both the movements and the sleep they happen in. A phone with no source at all is the state described under [when nothing appears](#when-nothing-appears). | **6 — Notifications.** The permission buys two notifications, neither carrying a result: in the evening, when the watch asks for the evening form and cannot open it on the phone by itself; and when a night ends, once per night, when the watch has finished recording — tapping it opens that night. |
 
 ### The evening, and the seal
 
@@ -160,12 +159,12 @@ One static screen, no animation, and no result of any kind. Three things routine
 
 | | |
 |---|---|
-| <img src="docs/images/screens/walk-11-home-morning.png" width="290" alt="Home in the morning: the night of 12 August recorded and quality checked, a paragraph saying the figure of a single night is not put in front of you at waking, and a button reading show the result"> | <img src="docs/images/screens/walk-12-nights.png" width="290" alt="The list of nights: one marked provisional and truncated, one marked excluded with the reason not alone in bed, one marked eligible, and a card saying nights are excluded by criteria set before the computation and that there is no way to exclude one by hand"> |
+| <img src="docs/images/screens/walk-11-home-morning.png" width="290" alt="Home in the morning: the night of 26 December recorded and quality checked, a paragraph saying the figure of a single night is not put in front of you at waking, and a button reading show the result"> | <img src="docs/images/screens/walk-12-nights.png" width="290" alt="The list of nights: one marked excluded because the recording was cut short, one marked excluded with the reason not alone in bed, others marked eligible, and a card saying nights are excluded by criteria set before the computation and that there is no way to exclude one by hand"> |
 | **The figure is not put in front of you.** The night is recorded and its quality checked; showing the figure is a deliberate tap, and the time of that tap is written into the report. | **Every night keeps its state and its reason.** Eligible, provisional, excluded — and no button to exclude a night by hand, since a night removed after seeing its figure would manufacture the trend. |
 
 ### Three eligible nights, then a trend
 
-<img src="docs/images/screens/walk-13-trend.png" width="290" alt="The trend chart: nightly values drawn as separate points between 19 and 24 seconds, never joined, two dashed horizontal bands, a calendar X axis from 4 to 11 August with a gap, and a Y axis starting at zero">
+<img src="docs/images/screens/walk-13-trend.png" width="290" alt="The trend chart: nightly values drawn as separate points between 19 and 24 seconds, never joined, two dashed horizontal bands, a calendar X axis from 11 to 25 December, and a Y axis starting at zero">
 
 Points, never a line. Two dashed bands: the interval, and the smallest change this method can
 detect. A calendar X axis, so a night not recorded leaves a hole rather than being closed up. Y
@@ -176,7 +175,7 @@ anchored at zero. What each element is for is argued in
 
 | | |
 |---|---|
-| <img src="docs/images/screens/walk-14-trend-refused.png" width="290" alt="The trend screen with two nights of three: no chart at all, the four recorded nights listed with their durations, and a disabled export button reading export unavailable, three nights minimum"> | <img src="docs/images/screens/walk-15-settings.png" width="290" alt="Settings: counting rule, preferred sleep source, parameter profile, wearing reference, automatic stop on the charger on waking or after ten hours, then a paragraph on the accelerometer mask, then a devices block where watch and Health Connect both read as a dash"> |
+| <img src="docs/images/screens/walk-14-trend-refused.png" width="290" alt="The trend screen with two nights of three: no chart at all, the four recorded nights listed with their durations, and a disabled export button reading export unavailable, three nights minimum"> | <img src="docs/images/screens/walk-15-settings.png" width="290" alt="Settings: counting rule, preferred sleep source, parameter profile, wearing reference, automatic stop on the charger, on waking, after ten hours or at the stop time, which can be changed, then a paragraph on the accelerometer mask, then a devices block where watch and Health Connect both read as a dash"> |
 | **This is the ordinary case, not a fault.** Below three eligible nights there is no chart, no median and no export — and there is no code path that produces one. Four nights were recorded here and two of them are eligible; the refusal lists all four, so you can see they arrived. | **Where to look.** `Preferred sleep source` and the `Health Connect` line say whether a second source was found. Home carries the same line, as `sleep source not identified`. |
 
 The discouraging case is the one that looks exactly like a bug and is not. **A night recorded
@@ -190,7 +189,7 @@ will never exist, which is why this page insists on the point. The reason is on 
 in the application's own words: *the accelerometer mask alone cannot carry the main result — the
 denominator would be computed from the same signal as the numerator.* The fix is not in Pendulum: it
 is a second application writing sleep sessions into Health Connect — a wrist wearable, a ring, an
-under-mattress sensor. [`docs/05-devices.md`](docs/05-devices.md) compares eleven sources and marks
+under-mattress sensor. [`docs/05-devices.md`](docs/05-devices.md) compares twelve sources and marks
 which of them are confirmed to write there rather than assumed to.
 
 The screens this walk-through leaves out — one night in detail, the report for a physician, the
@@ -200,28 +199,34 @@ application does with a night from reception to score is in
 
 ## Why the rhythm, and not the usual number
 
-A pendulum's period does not depend on how far it swings. Huygens proved it in 1656, and it is why
-pendulums became clocks: the *amplitude* decays, the *period* holds. The same split runs through
-this project.
+For small swings, a pendulum's period hardly depends on how far it swings. That is why pendulums
+became clocks: the *amplitude* decays, the *period* holds. The name comes from there, and so does the
+choice of what to follow.
 
 The clinical convention is the PLM index — movements per hour of sleep, with a threshold at 15/h.
 Pendulum computes it and puts it in the report a physician would read, because that is the number a
 sleep specialist looks for. But it is not the number the application tracks over time:
 
-- **It is unstable.** Night to night, the hourly count varies by 43.2 %; the mean log interval
-  between movements, by 3.6 % (Skeba et al., *Sleep Med* 2016). Twelve times less.
-- **It needs a denominator**, and the interval does not — an interval is computed from the movement
-  times alone, so it cannot be inflated by an error in the sleep estimate.
-- **It is on the wrong scale.** About 39 % of movements scored on EMG in a laboratory produce no
-  detectable motion at an ankle-worn sensor (Terrill et al., EMBC 2013). An accelerometric count is
+- **It is less stable than the interval.** In 29 people with RLS recorded two nights running in a
+  laboratory, the hourly count varied by 44.0 % on average from one night to the next, and the mean
+  interval between movements, in seconds, by 12.7 %: about three and a half times less (Skeba et al.,
+  *Sleep Med* 2016, table 2, movements during sleep). The abstract of the same paper gives 3.6 %
+  against 43.2 %; that 3.6 % is the variability of the **logarithm** of the interval, not of the
+  interval, so the two must not be read as a factor of twelve.
+- **It needs a denominator**, and the interval does not. The sleep estimate still decides which
+  movements count as asleep, but nothing is divided by hours of sleep.
+- **It is on the wrong scale.** In nine people, 39 % of the movements scored on EMG (from 4.8 % to
+  69.6 % depending on the person) produced no movement detectable by an accelerometer on the **great
+  toe** (Terrill et al., EMBC 2013). The figure for the ankle is not published; geometry suggests it
+  is higher. An accelerometric count is
   a different quantity, not a noisy version of the laboratory one, so the 15/h threshold does not
   transfer to it.
 
-![Two panels over fourteen nights. The hourly count scatters widely; the fundamental rhythm stays close to its median.](docs/images/why-the-rhythm.svg)
+![Two panels over the same fourteen illustrative nights. The hourly count scatters widely; the mean interval between movements, in seconds, scatters about three and a half times less.](docs/images/why-the-rhythm.svg)
 
-*Fourteen synthetic nights. The scatter is drawn from the published night-to-night variability of
-the movements themselves — not from recorded data, and not from this application's output. Same
-person, same disorder, both panels.*
+*Fourteen illustrative nights, drawn at random so that two consecutive nights differ on average by the
+published figures: 44.0 % for the hourly count, 12.7 % for the interval in seconds (Skeba et al. 2016,
+table 2). Not recorded data, and not this application's output.*
 
 So the quantity tracked is the **fundamental rhythm in seconds**, recovered by separating the
 harmonics of the interval distribution: a missed movement merges two 21 s intervals into one 42 s
@@ -229,18 +234,17 @@ interval, which is structure rather than noise. The full argument is in
 [`docs/02-science.md`](docs/02-science.md) §3, the estimator in
 [`docs/03-algorithm.md`](docs/03-algorithm.md) §6.
 
-**What this software's estimator achieves is worse than that, and it is measured rather than
-assumed.** The 3.6 % is a property of the physiological quantity, not of the code. On the nominal
-synthetic night the estimator's relative error on the fundamental is **11.3 %** — about three times
-the effect it is meant to track — and the deconvolution declares only **2 fits valid out of 20** in
+**What this software's estimator adds on top of that is measured on synthetic nights.** The 12.7 %
+belongs to the movements as a laboratory scores them, not to the code. On the nominal
+synthetic night the estimator's median relative error on the fundamental is **11.3 %** — as large, on
+its own, as the night-to-night variation it is meant to follow — and the deconvolution declares only **2 fits valid out of 20** in
 the test harness (9 out of 20 with the chain the application runs, §4.6 of the document below);
 sweeping the one threshold that governs this reaches 11 out of 20 at an error near 6 % and no
-further, because underneath sits the 39 % of movements no threshold can recover
+further, because the generator makes 39 % of the movements invisible to the sensor, after Terrill
 ([`docs/07-validation.md`](docs/07-validation.md) §4.3 and §4.4). The argument for tracking the
-rhythm is unaffected, since it is an argument about the quantity; what is established is narrower
-and worse — **the current estimator does not reach that quantity under the current settings.** The
-part that works is the refusal: on a night it cannot resolve, the application publishes nothing
-rather than a confident wrong number, and says so on screen.
+rhythm is an argument about the quantity; **the current estimator does not reach that quantity under
+the current settings.** On a night it cannot resolve, the application returns no rhythm and says so
+on screen.
 
 ## Limits
 
@@ -287,20 +291,30 @@ possible for an individual.
 
 ## Installing
 
-**From Google Play, recommended:** install [Pendulum](https://play.google.com/store/apps/details?id=me.takohi.pendulum)
-on the phone, then install it from the Play Store on the watch; the phone's setup has a button that
-opens that page on the watch.
+Pendulum is two applications, one for the phone and one for the watch, and **both are needed**: the
+watch records, the phone analyses.
 
-Take **both** applications from the same source — both from Google Play, or both from the same
-release: they share an application identifier (`me.takohi.pendulum`) and must share a signature, and
-the Wearable Data Layer only exchanges data between applications that share both. Google Play may sign
-with its own key, so mixing a Play build with a release build, or a release build with a local one,
-produces two applications that never see each other, and the failure mode is silence.
+**From a GitHub release.** Download the two APK files from the
+[latest release](https://github.com/KonsomeJona/pendulum/releases/latest). The phone file can be
+opened on the phone itself; the watch file has to be sent from a computer, over Wi-Fi, with `adb`.
+**The step-by-step guide for someone who is not a developer is on the
+[project site](https://konsomejona.github.io/pendulum/#install)**, including where to put the watch
+and what to do with it in the morning.
 
-**From a GitHub release**, for those who prefer the APK files: the phone file can be opened on the
-phone itself; the watch file has to be sent from a computer, over Wi-Fi, with `adb`. **The step-by-step guide for someone who is not
-a developer is on the [project site](https://konsomejona.github.io/pendulum/#install)**, including
-where to put the watch and what to do with it in the morning.
+**From Google Play**, when the listing is live: install
+[Pendulum](https://play.google.com/store/apps/details?id=me.takohi.pendulum) on the phone, then
+install it from the Play Store on the watch. If that link answers "not found", the listing is not
+online yet, and the GitHub release is the way.
+
+**The signature has to match.** The two applications share an identifier (`me.takohi.pendulum`), and
+the Wearable Data Layer only exchanges data between applications that share both the identifier and
+the signature; when the signatures differ, nothing arrives and nothing says so. From 0.3.2, the APKs
+on GitHub are the ones signed by Google Play, so the two sources carry the same signature and you can
+go from one to the other without uninstalling. Versions 0.3.0 and 0.3.1 were signed with an older
+key: to leave them, export your nights (see below), uninstall Pendulum on the phone **and** on the
+watch, then install 0.3.2 or later on both. Only the **Raw bundle** can be read back: open each night,
+choose **Export this night › Raw bundle**, check that the file is there, and bring it back afterwards
+with **Settings › Import a night bundle**. The Markdown and CSV reports cannot be imported. A build you compile yourself carries yet another signature.
 
 For the watch, `adb connect` alone is not enough on current Wear OS: the computer has to be paired
 once through **Developer options › Wireless debugging › Pair new device**, which shows a pairing
@@ -315,9 +329,7 @@ adb connect <watch-ip>:<port>
 adb -s <watch-ip>:<port> install pendulum-watch-<version>.apk
 ```
 
-[`docs/09-release.md`](docs/09-release.md) covers verifying the signature and the checksums — worth
-doing for a health-adjacent application distributed by sideloading — the first-run sequence, and how
-to cut a release.
+[`docs/09-release.md`](docs/09-release.md) covers verifying the checksums and the signature, the first-run sequence, and how to cut a release.
 
 ## Building
 
@@ -348,17 +360,16 @@ transfer protocol.
 
 ## Documentation
 
-Nineteen documents — the ten below, the eight working documents under `docs/workings/`, and the
-index — and they are the substance of this project rather than an appendix to it. Start at
-[`docs/README.md`](docs/README.md), which is a short index with three suggested reading orders.
+Nineteen documents: the ten below, the eight working documents under `docs/workings/`, and the
+index. Start at [`docs/README.md`](docs/README.md), which gives a reading order by type of reader.
 
 | Document | Contents |
 |---|---|
-| [`docs/01-overview.md`](docs/01-overview.md) | What the project is, how a night flows through it, the design decisions, the guard rails, and the roadmap with its honest status |
+| [`docs/01-overview.md`](docs/01-overview.md) | What the project is, how a night flows through it, the design decisions, the guard rails, and the roadmap with its current status |
 | [`docs/02-science.md`](docs/02-science.md) | The phenomenon, the two scoring rule sets, why periodicity rather than a count, and an explicit list of what is genuinely unknown |
 | [`docs/03-algorithm.md`](docs/03-algorithm.md) | The processing chain stage by stage, rejected alternatives, a worked numerical example, full parameter tables |
 | [`docs/04-architecture.md`](docs/04-architecture.md) | Module map, capture on the watch, chunk format, transfer protocol, energy budget |
-| [`docs/05-devices.md`](docs/05-devices.md) | Choosing the hardware and the sleep source; eleven sources compared; Health Connect integration and its traps |
+| [`docs/05-devices.md`](docs/05-devices.md) | Choosing the hardware and the sleep source; twelve sources compared; Health Connect integration and its traps |
 | [`docs/06-interface.md`](docs/06-interface.md) | Interface principles as verifiable constraints, screen by screen, and how an uncertain number is displayed |
 | [`docs/07-validation.md`](docs/07-validation.md) | The synthetic ground truth, the non-regression suite, and the current status including what fails and why |
 | [`docs/08-screens.md`](docs/08-screens.md) | Screenshots of the running application, and the three defects only a real render exposed |
@@ -404,10 +415,11 @@ Security reports go through [`SECURITY.md`](SECURITY.md).
 ## Prior art
 
 No consumer application or open-source project performing this measurement was found. The precedents
-are medical and out of reach (SOMNOwatch), discontinued (Philips PAM-RL, Actiwatch), or
-single-subject academic prototypes. The feasibility argument rests on Spektor et al., *Clocks &
-Sleep* 2024, which validates a unilateral ankle triaxial accelerometer against polysomnography — with
-the important caveat that its scoring was **manual**, not algorithmic. Note also US patent
+are clinical devices (SOMNOwatch, PAM-RL, Actiwatch) and research prototypes. The feasibility argument
+rests on Spektor et al., *Clocks & Sleep* 2024, which compares a unilateral ankle triaxial
+accelerometer with polysomnography in 28 patients and finds a close agreement (r = 0.98) — with
+**manual** scoring of the signal. Automatic scoring does less well: in 146 children wearing a device
+of the same family at the ankle, Huang et al. (*Sleep Med* 2026) report 62 % sensitivity and 74 %
+specificity for an index of 5/h or more. Note also US patent
 10,335,085 (Johns Hopkins), which mentions an accelerometer held on the leg by a strap for detecting
-periodic leg movements; its claims and status have not been examined. That is raised as a fact worth
-knowing, not as legal advice.
+periodic leg movements; its claims and status have not been examined. This is information, not legal advice.

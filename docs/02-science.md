@@ -2,7 +2,7 @@
 
 > **Pendulum** measures periodic limb movements in sleep from a smartwatch worn at the ankle, and
 > tracks the *rhythm* between them rather than their number. It measures; it does not
-> interpret — a real measurement to take to a physician, not a diagnosis and not a medical device — see
+> interpret — figures to take to a physician, not a diagnosis and not a medical device — see
 > [what this is, and what it is not](../README.md#what-this-is-and-what-it-is-not).
 
 This document explains what periodic limb movements in sleep are, how they are scored in a sleep
@@ -19,14 +19,14 @@ lists every one of them. Full bibliography with access status in [`references.md
 ## 1. The phenomenon
 
 Periodic limb movements in sleep (PLMS) are repetitive, stereotyped movements of the limbs — almost
-always the legs — that occur during sleep at intervals of roughly 20 to 40 seconds, in runs lasting
+always the legs — that occur during sleep at intervals most often around 15 to 30 seconds (Ferri et al. 2006), in runs lasting
 minutes to hours.
 
 The classical clinical picture is a **triple-flexion response**: dorsiflexion of the ankle and
 extension of the great toe, often with flexion of the knee and sometimes the hip. The resemblance to
-the Babinski sign is old and deliberate; Smith (1985) described the movements as tonic, clonic, or
-mixed, and reported the tonic/clonic pattern in about 75 % of cases. That paper was not read in full
-for this project — the figure is taken from secondary citation and should be treated accordingly.
+the Babinski sign was described by Smith (1985, PMID 3876585), who observed dorsiflexion of the
+ankle in 91 % of the cases, movement of the small toes in 82 %, of the great toe in 72 %, and flexion
+of the knee and hip in 28 %. Only the abstract was read.
 
 PLMS are the motor sign associated with restless legs syndrome (RLS) and, when they cause clinical
 consequences of their own, with periodic limb movement disorder (PLMD). They are common in the
@@ -45,9 +45,11 @@ Known, with reasonable confidence:
   standard deviation of the per-patient mean duration is therefore `0.14 × √11 ≈ 0.46 s`, and the
   **event-to-event** dispersion — the one a generator actually needs — is not published at all.
   Only the 0.5–10 s scoring window bounds it.
-- The inter-movement interval (IMI) distribution is **log-normal**, with a mode at **22–26 s** in
-  RLS (Ferri), and a distinct secondary mode at **2–4 s** corresponding to sub-movements within a
-  single event.
+- The inter-movement interval (IMI) distribution in RLS has a wide peak with a maximum at around
+  **15 to 30 s**, and a second peak for intervals **under 8 s** (Ferri et al. 2006, PMID 16796214,
+  abstract). Skeba et al. (2016) describe it as **log-normal** and give, for intervals of 5 to 90 s
+  during sleep, a mean of 25.3 s, a median of 23.2 s and a standard deviation of the logarithm of
+  **0.52 ± 0.11** (table 1).
 - The mean magnitude of all movements during actigraphy-defined sleep is **377 ± 63 mg** (Sicbaldi
   et al. 2025, Table 1: mean ± standard error, 12 healthy adults, five accelerometers on the wrists,
   ankles and lower back, a movement spanning several of them summed over them). It is neither an
@@ -67,9 +69,8 @@ Not known:
 For completeness, the forward model Pendulum uses for synthetic ground truth treats the movement as a
 minimum-jerk angular trajectory of the shank about the knee, giving a bipolar acceleration pulse
 whose spectral peak sits at roughly `0.8 / T_rise`. For rise times of 0.15–0.50 s that is
-**1.6–5.3 Hz**. The model reproduces the published magnitude range without being fitted to it, which
-is the strongest validity argument available in the absence of a published spectrum. It remains a
-model.
+**1.6–5.3 Hz**. The model gives peaks of the same order as the detection thresholds of the devices
+listed in §5, which is a check of plausibility and not a validation. It remains a model.
 
 ---
 
@@ -163,23 +164,22 @@ is the number a sleep specialist reads. It is not the number the app tracks over
 
 | Source | Cohort | Result |
 |---|---|---|
-| Skeba, Hiranniramol, Earley & Allen, *Sleep Med* 2016;17:138–43 (PMID 26847989) | 29 untreated RLS patients + 22 controls, two consecutive nights | Night-to-night variability, as a percentage of the two-night mean: **mean log IMI = 3.6 % ± 3.7** against **PLMS/h = 43.2 % ± 37.1** (p < 0.001). The IMI is log-normally distributed. Log IMI was also more stable than the periodicity index. |
-| Ferri et al., *Sleep Med* 2013;14(3):293–6 (PMID 23068780) | RLS and PLMD | The periodicity index varies **more than 6.5× less** than the PLMS index in RLS (about 2× less in PLMD). |
+| Skeba, Hiranniramol, Earley & Allen, *Sleep Med* 2016;17:138–43 (PMID 26847989) | 29 untreated RLS patients + 22 controls, two consecutive nights | Night-to-night variability, as a percentage of the two-night mean: **mean log IMI = 3.6 % ± 3.7** against **PLMS/h = 43.2 % ± 37.1** (p < 0.001). A percentage of a logarithm is not a percentage of an interval: **in seconds**, during sleep, the mean IMI varies by **12.7 % ± 12.4** against **44.0 % ± 36.9** for the index (table 2), about **3.5 times less**. The IMI is log-normally distributed. In the same RLS patients the periodicity index varied by 24.3 % against 44.0 %, a difference that did not reach significance. |
+| Ferri et al., *Sleep Med* 2013;14(3):293–6 (PMID 23068780) | RLS and PLMD | The periodicity index varies **more than 6.5× less** than the PLMS index in RLS (about 2× less in PLMD), in 18 RLS and 9 PLMD patients. Skeba et al., above, did not find a gain of that size. |
 | Ferri et al., *Sleep Med* 2016;22:97–9 (PMID 26922620) | 107 RLS patients + 48 controls | Optimal diagnostic cut-offs: **15–16/h** for the standard index, **≈ 13/h** for the alternative index, **≈ 0.5** for the periodicity index, with similar areas under the ROC curve. |
 
-A 2026 review in *Sleep* by Ferri (PMID 42213077) argues the same point directly: periodicity,
+A 2026 review in *Sleep* by Mogavero et al. (PMID 42213077) argues in the same direction: periodicity,
 clustering into bursts, sleep-stage dependence and autonomic coupling carry more clinical information
 than event counts alone.
 
-For reference, published periodicity index values are **0.601 ± 0.189** in RLS against
-**0.092 ± 0.152** in controls (Ferri, *JCSM* 2022) — but **0.220 ± 0.229** for controls in Mogavero
-2024. The instability of the control group is exactly the low-denominator effect the validity
-condition above is meant to catch.
+For reference, Mogavero et al. (2024, PMC11236943) report a periodicity index of **0.605 ± 0.185** in
+RLS against **0.220 ± 0.229** in controls. The spread of the control group is as large as its mean,
+which is what one expects of a ratio computed on few intervals.
 
 ### The two structural advantages
 
-**No denominator, and therefore no circularity.** The mean log IMI and the periodicity index are
-computed from movement onsets alone. The hourly index needs hours of sleep, and when that estimate is
+**No sleep time in the denominator.** The mean IMI and the periodicity index are computed from
+movement onsets; the sleep mask only decides which movements are in sleep and where a run is broken. The hourly index needs hours of sleep, and when that estimate is
 derived from the same accelerometer that supplies the movements, the metric becomes circular and
 self-amplifying:
 
@@ -194,8 +194,8 @@ flowchart TD
 ```
 
 Pendulum forbids the accelerometric mask as the source of the denominator for the headline figure — the
-constraint is enforced at the data-access layer, not in the interface. But the cleanest fix is to use
-a metric with no denominator at all.
+constraint is enforced at the data-access layer, not in the interface. A metric that does not divide
+by hours of sleep avoids most of the problem.
 
 **The rhythm survives a miss rate that the count does not.** If the detector misses a fraction of the
 movements, the count falls in direct proportion. The rhythm does not: a missed movement merges two
@@ -221,34 +221,37 @@ k = 15. The two documents published contradictory values for a year of reading, 
 declaring the other false. The other four rows are exact to three decimals, and the function is
 exposed as `rawLogBias(p)` so the correction stays checkable.*
 
-Published night-to-night variability of the mean log IMI is 3.6 %, or about 0.11 nats at a 21 s
-interval. The bias at a 39 % miss rate is **3.3 times that variability**. Taking the raw mean log IMI
-at face value would be worse than useless.
+From one night to the next the mean interval varies by 12.7 % on average. A 39 % miss rate lengthens
+the apparent interval by 43 %, **more than three times that**. The raw mean cannot be read as the
+rhythm.
 
 The remedy is to model the observed distribution as a mixture over harmonics —
 `log I_obs ~ Σ w_k · N(μ + ln k, σ²)` with `w_k = p^(k−1)(1−p)` — and estimate `(μ, σ, p)` by
-expectation-maximisation. Centroids are separated by `ln 2 ≈ 0.69` nats against a typical `σ` of
-0.2–0.4, so the deconvolution is well posed even at `p = 0.39`, where the fundamental peak still
-carries 61 % of the mass and the first harmonic 24 %.
+expectation-maximisation. Centroids are separated by `ln 2 ≈ 0.69` nats. The project assumed a `σ` of
+0.2–0.4 when it chose this model; that range is not a citation, and Skeba et al. measure
+**0.52 ± 0.11** during sleep in RLS. At that spread the components overlap — the separation is about
+1.3 `σ` — and the deconvolution is difficult even at `p = 0.39`, where the fundamental still carries
+61 % of the mass and the first harmonic 24 %. In practice the estimator often declines to answer:
+[`07-validation.md`](07-validation.md) §4.3 gives the figures.
 
-This yields three things, two of which were not sought:
+When it does answer, it gives three things:
 
-- `μ` is the **fundamental period**, free of the miss rate;
-- `p` is **estimated**, which makes the miss rate a measured quantity and a free quality metric — a
-  `p` that jumps between nights is precisely the non-comparability flag the project needs;
-- a `p` near 0.5 combined with a weak fundamental peak is the signature of **left/right alternation**,
-  which is a clinical result in itself.
+- `μ` is the **fundamental period**, corrected for the miss rate under the model's assumptions;
+- `p`, the miss rate, is **estimated** too; a `p` that jumps between nights is a sign that they are
+  not comparable;
+- a `p` near 0.5 combined with a weak fundamental peak is what **left/right alternation** would
+  produce, though other causes can produce it as well.
 
 One honest reservation: the independence assumption is probably false. An accelerometer misses
 low-amplitude movements first, so if a burst decays in amplitude the misses cluster at the end of the
-run and the 2× peak will be under-populated relative to the geometric model. This is to be simulated
-before the estimate of `p` is trusted.
+run and the 2× peak will be under-populated relative to the geometric model. [`03-algorithm.md`](03-algorithm.md) §6.3 says
+what the simulations of that case show.
 
 ### What is displayed
 
 | Use | Metric | Reason |
 |---|---|---|
-| Night-to-night tracking (the trend, the main screen) | Fundamental period `μ` in seconds, and the periodicity index | Stable, no denominator, no improperly transposed threshold |
+| Night-to-night tracking (the trend, the main screen) | Fundamental period `μ` in seconds, and the periodicity index | More stable in the literature, no sleep time to divide by, no improperly transposed threshold |
 | Report for a physician (export) | Hourly count, with its denominator stated explicitly, its error bars, and the estimated miss rate | It is what a sleep specialist can read |
 
 The screens show no bare "0.58". Periodicity is presented there as **a rhythm in seconds** and, for
@@ -264,9 +267,10 @@ An EMG electrode over the anterior tibialis measures **muscle activation**. An a
 above the ankle measures the **acceleration of a point on the shank**. These are different physical
 quantities, and the difference is not small.
 
-Terrill et al. (EMBC 2013, PMID 24111321) recorded both simultaneously and reported that **39.0 % of
-movements scored on EMG produced no detectable toe movement at all** (54.9 % for movements scored on
-a piezoelectric sensor).
+Terrill et al. (EMBC 2013, PMID 24111321) recorded both simultaneously, with the accelerometer on the
+right **great toe** of nine people, and reported that **39.0 % of movements scored on EMG** (4.8 to
+69.6 % depending on the person) were not associated with any movement of the toe (54.9 % for
+movements scored on a piezoelectric sensor). No published figure for the ankle was found.
 
 The mechanism is geometry, not instrument quality. A pure dorsiflexion rotates the foot about the
 talocrural joint. A sensor sitting a few centimetres *above* that axis has an effective radius near
@@ -285,7 +289,8 @@ That last row is a wearing instruction as much as a physical result, and
 The design consequence is stated plainly because it governs everything downstream: **an
 accelerometric count is a different quantity, not a noisy estimate of the EMG one.** It is on a
 different scale. Sensitivity and specificity against EMG are therefore the wrong frame — a detector
-can be perfect at its own job and still recover only 61 % of the EMG events.
+can be perfect at its own job and still recover only part of the EMG events — 61 % on average in
+Terrill's nine subjects, at the toe.
 
 Two things follow directly:
 
@@ -318,8 +323,8 @@ the useful energy is below about 6 Hz is inferred from two indirect observations
 filter at 0.4 Hz (stopband 1.6 Hz); and Gschliesser et al. (2009) show that the Actiwatch, the only
 device high-passing at 3 Hz, **massively under-counts** (PLMI 21.2 ± 25.6 against 34.4 ± 30.7 on PSG,
 p < 0.001), while the PAM-RL with a 0.3 Hz corner over-counts (63.6 ± 39.3 against 37.0 ± 33.5,
-p = 0.009). The physical model recovers the same band independently. Two independent inferences
-agreeing is encouraging; it is not a measurement.
+p = 0.009). The physical model gives a similar band. That is a convergence of
+indirect arguments, not a measurement.
 
 **There is no published measurement of mattress transmission to an ankle sensor.** Every value in the
 project describing transmitted vibration — amplitude, ring-down duration, resonance band — is a
@@ -328,8 +333,8 @@ subject's own upper body moving, couples into the sensor through the mattress an
 duration criteria of a limb movement.
 
 **There is no published peak acceleration for a PLMS.** The figures Pendulum uses are bracketed between
-the 15 mg detection threshold of Sicbaldi et al. (2025) and the 377 ± 63 mg typical sleep movement
-from the same paper, with commercial device thresholds (Actiwatch 50 mg; NeuroMetrix patents
+the 15 mg detection threshold of Sicbaldi et al. (2025) and the magnitudes given by the forward model,
+with commercial device thresholds (Actiwatch 50 mg; NeuroMetrix patents
 20/30 mg; PAM-RL 200 mg onset / 100 mg offset) as further anchors.
 
 **There is no data on the intra-subject stability of left/right laterality.** PLMS can be bilateral
@@ -356,12 +361,13 @@ largest single error term in the whole system (see below).
 | Absolute detection floor `Θ_abs = 0.020 g` | Engineering choice, bracketed by Sicbaldi (15 mg) and NeuroMetrix (20/30 mg) |
 | Log-amplitude spread `σ_log = 0.6` of the synthetic generator | Engineering choice, calibrated so the 5 % quantile falls below threshold; not a published value |
 | Mattress-vibration parameters (amplitude, 0.05–0.4 s ring-down, 8–20 Hz) | Hypothesis, unmeasured |
-| `ankleOnlyFraction = 0.39` in the generator | Taken from Terrill's EMG-versus-accelerometer figure and transposed to a mechanism-level parameter |
+| `ankleOnlyFraction = 0.39` in the generator | Taken from Terrill's EMG-versus-accelerometer figure, measured at the great toe, and transposed to the ankle, where the true value is probably higher |
+| Spread `σ` = 0.2–0.4 of the log interval in the rhythm model | Assumption. Skeba et al. (2016) measure 0.52 ± 0.11 in RLS sleep |
 | Calibration fraction `f_cal = 0.12` (a movement counts if it reaches 12 % of a voluntary dorsiflexion) | Engineering choice |
 | Off-body detection: for 10 min, on each axis and each 60 s window, deviation below 5 mg once 2 % of the samples are set aside, and the medians of the 20 s thirds and of consecutive windows within one quantisation step (0.49 mg, or one step of a coarser sensor) | Engineering choice. A case at rest keeps its orientation; a leg drifts. A leg holding within about 0.05–0.1° for ten minutes is still taken for a table, on 2 nights out of 20 on the generator (`07-validation.md` §4.6). The bound assumes that a sleeping ankle drifts by more than one step within ten minutes and that a bedside table does not; it was chosen on the generator's model of leg drift and the sensor's noise, and widens to one native step of a coarser sensor (the median of the chunk headers; a declared step above 8 mg is read as an error and ignored). The watch's hardware off-body flag is not used |
 | Gross-body bar `40 × Θ_on / k_on`, i.e. 0.6 × the night's gain on a calibrated night, with the gain taken from the events that bar flags | Engineering choice, known to reject strong leg movements and to feed that rejection back into the gain. Two corrections (bar at 1.6 × gain, with or without a gain from turns only) were measured and rejected: they count short gross body movements as leg movements (`07-validation.md` §4.6) |
 | AASM v3 numeric criteria | Triangulated from the official Summary of Updates, the AASM FAQ and the Sleep ISR help pages. **The v3 manual itself is paywalled and was not read.** |
-| Periodicity index formula: strict lower bound, inclusive upper bound, numerator in intervals | Reconstructed from three verbatim citations. Ferri 2006 was not read; both an interval-based and a movement-based form exist in Ferri's own papers, and they must never be mixed |
+| Periodicity index formula: strict lower bound, inclusive upper bound, numerator in intervals | Reconstructed from three verbatim citations. Of Ferri 2006 only the abstract was read; both an interval-based and a movement-based form exist in Ferri's own papers, and they must never be mixed |
 
 ---
 
@@ -373,16 +379,16 @@ to 0.5 s after an apnoea, hypopnoea or RERA; WASM 2016 recommends, among others,
 window of −2.0 s to +10.25 s around the *end* of the respiratory event. Without the channel, neither
 is computable.
 
-Periodicity does not rescue this. The PLMS IMI mode is 22–26 s; the apnoeic cycle in obstructive
-sleep apnoea is typically 25–45 s. **The distributions overlap, and respiratory-related leg movements
-are themselves periodic.** Any rule based on the interval alone would confuse the two.
+Periodicity does not rescue this. PLMS intervals peak at around 15 to 30 s and extend to 90 s
+(Ferri et al. 2006); the 25–45 s band this project uses for apnoeic cycles is a working value, without
+a citation. **The distributions overlap, and respiratory-related leg movements are themselves
+periodic.** Any rule based on the interval alone would confuse the two.
 
 The magnitude of the resulting uncertainty is not marginal. On the same cohort, the WASM window
-classifies **90.7 ± 112.1 events/h** as respiratory-related against **50.5 ± 70.2** for the AASM
-window — a factor of 1.8 **between two official definitions**, with the respiratory channel
-available. The uncertainty introduced by the choice of exclusion window alone exceeds the detector's
-own error by an order of magnitude. Claiming ±10 % on the index of an apnoeic subject would be
-dishonest.
+classifies **90.7 ± 112.1 movements per patient** as respiratory-related against **50.5 ± 70.2** for
+the AASM window (PMC10163289) — a factor of 1.8 **between two official definitions**, with the
+respiratory channel available. The index of a person with untreated apnoea should not be read as a
+count of periodic leg movements.
 
 **Pendulum does not screen for sleep apnoea, and will not.** It measures leg movements, in the
 context of restless legs syndrome, and nothing else. An earlier version of this document said the
@@ -393,13 +399,14 @@ Both the gate and the confidence level have been removed.
 
 What remains is a reservation on the figure itself, not a screen: `plmiRespWorstCase` recomputes the
 index while discarding **every** series whose median interval falls in the 25–45 s band, where causes
-other than restless legs are common. It detects nothing and claims nothing. It gives a guaranteed
-lower bound, and the width of the bracket `[plmiRespWorstCase, plmi]` is the uncertainty to read.
+other than restless legs are common. It detects nothing and claims nothing. It gives a
+lower bound under that convention, and the width of the bracket `[plmiRespWorstCase, plmi]` is the uncertainty to read.
 Since this bias runs **upward** and no respiratory channel is recorded, a reader who has reason to
 suspect sleep apnoea should treat these figures as unusable and say so to their physician.
 
 **Unilateral measurement biases the index downward.** The opposite leg is not observed. Combined with
-Terrill's 39 %, the accelerometric index sits structurally below an EMG index. This does **not**
+the
+movements an accelerometer cannot see, it pulls the index below an EMG index. This does **not**
 cancel the respiratory bias above. The two depend on different subjects and different mechanisms;
 their variances add.
 

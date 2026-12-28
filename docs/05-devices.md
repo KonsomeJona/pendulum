@@ -2,7 +2,7 @@
 
 > **Pendulum** measures periodic limb movements in sleep from a smartwatch worn at the ankle, and
 > tracks the *rhythm* between them rather than their number. It measures; it does not
-> interpret — a real measurement to take to a physician, not a diagnosis and not a medical device — see
+> interpret — figures to take to a physician, not a diagnosis and not a medical device — see
 > [what this is, and what it is not](../README.md#what-this-is-and-what-it-is-not).
 
 Pendulum counts leg movements with a Wear OS watch at the ankle. To turn that count into an index it
@@ -16,7 +16,7 @@ line of integration code**.
 The comparison reflects the state of things in mid-2026 and is condensed from
 [`workings/SLEEP-SOURCES.md`](workings/SLEEP-SOURCES.md), keeping its verification marks intact. Several
 rows are marked unverified. That is not hedging: it means the claim was never confirmed against a
-primary source, and §7 lists every one of them — the working document lists thirteen, one by one,
+primary source, and §8 lists them — the working document has its own list, one by one,
 and is the place to look before trusting anything here marked `[?]`.
 
 ---
@@ -29,15 +29,15 @@ The index is a fraction:
 index = (number of periodic limb movements) / (hours of SLEEP)
 ```
 
-The ankle watch produces the **numerator** very well. It cannot honestly produce the
+The ankle watch produces the **numerator**. It cannot honestly produce the
 **denominator**, and the reason is deeper than a lack of precision.
 
 **a) Circularity.** Classical actigraphy infers "asleep or awake" from a movement statistic: much
 movement means wake, little movement means sleep. But the event Pendulum is counting *is* movement. Use
 the same signal for numerator and denominator and every burst of periodic movements pushes the
 algorithm towards scoring "awake". Sleep time then shrinks **exactly during the periods where there
-are the most movements to count**: the numerator rises, the denominator falls, and the error in the
-ratio is doubled in the same direction. That is a systematic bias, not noise — it does not average
+are the most movements to count**: the numerator rises, the denominator falls, and both push the ratio
+in the same direction. That is a systematic bias, not noise — it does not average
 out over nights.
 
 **b) Consumer sleep algorithms are calibrated for the wrist.** Cole-Kripke-type rules, and the
@@ -83,7 +83,7 @@ accurate.
 4. **Readability by a sleep physician.** A report showing a hypnogram with movements overlaid can be
    discussed. A report showing "index = 22" cannot.
 
-**And here is the good news, which is solid.** What Pendulum *needs* — total sleep time, i.e. the
+What Pendulum *needs* — total sleep time, i.e. the
 sleep/wake boundary — is precisely what consumer watches do **best**. What they do **badly** —
 stages — is what Pendulum needs **least**.
 
@@ -100,7 +100,7 @@ Galaxy Watch 3 validated against polysomnography, N = 32 (Kim D, Joo EY, Choi SJ
 | Light / deep / REM bias | −28.6 / +11.6 / +26.3 min |
 | REM intraclass correlation | 0.153 (very poor) |
 
-Total sleep time is excellent — a +9.5 min bias on a seven-hour night is about 2 %. Stages are
+The mean bias on total sleep time is small — +9.5 min on a seven-hour night is about 2 %. Stages are
 mediocre: kappa 0.34–0.47 is fair-to-moderate agreement. This is consistent with Chinoy et al.,
 *Sleep* 2021;44(5):zsaa291, which concludes across seven consumer devices that sleep detection is
 good but "device sleep stage assessments were inconsistent".
@@ -131,24 +131,19 @@ Pendulum does.
 only the result: activity counts, sleep score, restlessness, active minutes. The parameters are
 undocumented, change with firmware updates, and are not reproducible.
 
-There is a published proof by failure: attempts with the ActiGraph GT3X report very low similarity
-with polysomnography — **not** because the sensor is poor, but because only proprietary activity
-counts, aggregated at too low a rate, were available. The sensor was good; the access was bad.
-
-**And here is the reversal, which is the whole point of this document: the criterion inverts
-depending on the device's role.**
+**The criterion inverts depending on the device's role.**
 
 | | **Ankle** watch (numerator) | **Sleep** source (denominator) |
 |---|---|---|
 | What is needed | **Raw** accelerometer, 50 Hz, 8 h | An **aggregated hypnogram** |
 | So you need | A platform with an open sensor API → **Wear OS** (or a research logger such as an Axivity AX3) | Any ecosystem **that exports to Health Connect** |
 | Disqualifying | A ring, a closed band, anything that returns only scores | A device that does **not write** to Health Connect, or writes only a duration |
-| Sensor quality | Critical | **Almost irrelevant** — see §2, total sleep time is reliable everywhere |
+| Sensor quality | Critical | **Secondary** — see §2, only the sleep/wake boundary is used |
 
-In other words: for the ankle, an Oura Ring with an excellent sensor is **unusable** because it is
-closed. For sleep, a device with a mediocre sensor is **perfectly acceptable** as long as it pushes
-a `SleepSessionRecord` into Health Connect. The only criterion that counts for the second role is
-plumbing, not sensing.
+In other words: for the ankle, an Oura Ring is **unusable**, however good its sensor, because its
+samples are not available. For sleep, a device with a mediocre sensor is **perfectly acceptable** as long as it pushes
+a `SleepSessionRecord` into Health Connect. For the second role, what counts first is
+whether the data reaches Health Connect.
 
 ---
 

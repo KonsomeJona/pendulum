@@ -388,8 +388,8 @@ data class PiResult(
 /**
  * Fundamental rhythm estimated by deconvolution of the harmonics of the inter-movement interval
  * (`SPEC-v2.md` §5). This is the product's **tracking metric**: it has no denominator, hence no
- * circularity, and its published night-to-night variability is twelve times lower than that of
- * the hourly count.
+ * circularity, and its published night-to-night variability is about 3.5 times lower
+ * than that of the hourly count (12.7 % against 44.0 %, PMID 26847989).
  *
  * @param fundamentalSec fundamental period `exp(mu)`, in seconds.
  * @param muLog mean of the log of the fundamental interval, in nats.

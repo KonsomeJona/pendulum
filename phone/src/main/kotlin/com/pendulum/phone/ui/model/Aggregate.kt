@@ -81,11 +81,11 @@ object Aggregate {
      * What the trend plots.
      *
      * `SPEC-v2.md` §5 changed the tracked quantity after the fact: it is no longer the hourly count
-     * but the **fundamental rhythm in seconds**. Three reasons, all measured: twelve times less
-     * night to night variability (log IMI: 3.6 % +/- 3.7 against 43.2 % +/- 37.1); no denominator,
+     * but the **fundamental rhythm in seconds**. Three reasons: about 3.5 times less
+     * night to night variability (12.7 % against 44.0 %, PMID 26847989); no denominator,
      * so the circularity of the accelerometric mask disappears for the tracking; and the 15/h
-     * threshold was not transposable to an ankle measurement anyway, since 39 % of the movements
-     * seen on EMG are mechanically invisible to accelerometry.
+     * threshold was not transposable to an ankle measurement anyway, since part of the movements
+     * seen on EMG are mechanically invisible to accelerometry (39 % at the great toe).
      *
      * The hourly count **stays** — it is the language of sleep physicians — but in second place on
      * screen and in first place in the report for the doctor.
@@ -266,7 +266,7 @@ object Aggregate {
      *
      * It comes from the validation of the PAM-RL — an ankle actigraph, the same mounting as
      * Pendulum's — against polysomnography: 16.0/h on the actigraph corresponds to 15/h on PSG
-     * (Aritake-Okada et al., *Sleep Medicine* 2014, n = 41).
+     * (Kobayashi et al., *Sleep Medicine* 2014, PMID 24269130, n = 41).
      *
      * **This constant drives no branch, and that is deliberate.** A single paper, a single cohort:
      * substituting it for [CLINICAL_THRESHOLD_PER_HOUR] would move every position sentence on the
@@ -284,7 +284,7 @@ object Aggregate {
      * The hard minimum of three nights comes from the night to night variability of the hourly
      * count. But that variability **is not the same on both sides of the threshold**. The PAM-RL
      * validation measures an intraclass correlation >= 0.90 from **3 nights when the PLMI exceeds
-     * 15/h**, and **26 are needed when it is below** (Aritake-Okada 2014).
+     * 15/h**, and **26 are needed when it is below** (Kobayashi 2014).
      *
      * Now [Position.BelowThreshold] — that is, the sentence that reassures — was returned exactly
      * in the regime where three nights give the worst reliability. The application was **more

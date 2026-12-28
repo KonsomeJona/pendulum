@@ -4,6 +4,7 @@ import com.pendulum.phone.ui.text.plural
 import com.pendulum.algo.model.PublicationGate
 import com.pendulum.phone.db.ComparabilityRule
 import com.pendulum.phone.db.ComparableNight
+import com.pendulum.phone.db.NightSessionEntity
 import com.pendulum.phone.R
 import com.pendulum.phone.ui.text.UiText
 import com.pendulum.phone.ui.text.text
@@ -94,12 +95,42 @@ object Mapping {
             state = state,
             reason = reason,
             rhythmSec = rhythmSec(n),
-            plmiCount = n.plmi,
+            plmiCount = publishableCount(n.plmi, n.gate),
             flags = flags,
             startWallMs = n.startWallMs,
             revealedAtMs = n.revealedAtMs,
         )
     }
+
+    /**
+     * The closed or lost sessions that no displayed night represents, in the order received, and
+     * the displayed ones whose last analysis was given up ([givenUp]).
+     */
+    fun unanalysed(
+        sessions: List<NightSessionEntity>,
+        nights: List<NightUi>,
+        givenUp: Set<String> = emptySet(),
+    ): List<UnanalysedNightUi> {
+        val shown = nights.mapTo(HashSet()) { it.sessionHex }
+        return sessions.filter { it.state != "OPEN" && (it.sessionHex !in shown || it.sessionHex in givenUp) }.map {
+            UnanalysedNightUi(
+                sessionHex = it.sessionHex,
+                readableDate = readableDate(it.startWallMs, it.zoneId),
+                start = readableTime(it.startWallMs, it.zoneId),
+                outdatedResult = it.sessionHex in shown,
+            )
+        }
+    }
+
+    /**
+     * An hourly count, or `null` when the analysis forbids publishing it.
+     *
+     * `plm_result.plmi` stays **finite** under `NO_PLMI`: it is NaN only on a zero denominator, and
+     * the gate closes well before, under three hours of analysable sleep. Read raw, forty minutes
+     * of sleep gave a "40/h" with nothing beside it to say that no count can be read from it.
+     */
+    fun publishableCount(perHour: Double?, gate: String): Double? =
+        perHour?.takeIf { gate != PublicationGate.NO_PLMI.name }
 
     /**
      * A night's rhythm, or `null` when there is nothing to show.
@@ -407,8 +438,7 @@ object Mapping {
     /**
      * Below this level at the end of the night, the watch probably stopped measuring before waking.
      * This is information about the night, not an alert: `StopConditions` has already decided the
-     * stop, and movements concentrate in the second half of the night, so the number is most likely
-     * under-estimated.
+     * stop, and movements are not spread evenly over a night, so the number is not that of a full one.
      */
     const val LOW_BATTERY_THRESHOLD_PCT = 10
 

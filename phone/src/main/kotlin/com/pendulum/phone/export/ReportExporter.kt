@@ -42,7 +42,7 @@ import java.util.Locale
  * ### What the report shows, in this order
  *
  * 1. the **fundamental rhythm** in seconds and the periodicity — the follow-up metric, with no
- *    denominator, therefore with no circularity, and twelve times more stable from one night to
+ *    denominator, therefore with no circularity, and about 3.5 times more stable from one night to
  *    the next. It is often **absent**, and the report then says why: the model refuses to fit a
  *    period that the intervals do not identify, and it refuses far more often than it accepts;
  * 2. the **hourly count** with its explicit denominator, its two rule sets and its two masks —
@@ -298,7 +298,8 @@ object ReportExporter {
                 }
                 appendLine("- Periodicity index: ${fmt(primary.periodicityIndex)}" +
                     if (primary.periodicityValid) "" else " (not valid: too few intervals)")
-                appendLine("- Estimated miss rate: ${fmt(primary.missRate)}")
+                // Same gate as `Mapping.missRate`: a refused fit leaves the model's ceiling here.
+                if (primary.rhythmValid) appendLine("- Estimated miss rate: ${fmt(primary.missRate)}")
                 if (primary.alternationSuspect) {
                     appendLine(
                         "- Harmonic profile consistent with **left/right alternation**: a " +
@@ -409,7 +410,10 @@ object ReportExporter {
 
     internal fun row(r: PlmResultEntity): String =
         "| ${r.rule} | ${r.maskSource} | ${r.plmsCount} | ${fmt(r.analysableTstMin)} min | " +
-            "${fmt(r.plmi)} /h | ${fmt(r.plmiRespWorstCase)} /h | ${r.gate} |"
+            "${perHour(r.plmi, r.gate)} | ${perHour(r.plmiRespWorstCase, r.gate)} | ${r.gate} |"
+
+    private fun perHour(value: Double?, gate: String): String =
+        Mapping.publishableCount(value, gate)?.let { "${fmt(it)} /h" } ?: "—"
 
     private fun nightRow(n: NightUi, res: Resources): String = listOf(
         n.readableDate,

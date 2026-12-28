@@ -86,6 +86,23 @@ class PrincipalSessionTest {
         }
     }
 
+    @Test
+    fun aFirstEveningWithoutGain_doesNotExcludeTheNightsThatFollow() {
+        val db = PendulumDatabase.get(ctx)
+        val reference = runBlocking {
+            db.contextDao().seal(context(EVENING, sealedAtMs = FALSE_START.startWallMs - 3_600_000L))
+            db.contextDao().seal(context(NEXT_EVENING, sealedAtMs = NEXT_NIGHT.startWallMs - 3_600_000L))
+            db.nightDao().insertIfAbsent(FALSE_START)
+            db.nightDao().insertIfAbsent(NEXT_NIGHT)
+            db.derivedDao().insertResults(listOf(result(FALSE_START), result(NEXT_NIGHT)))
+            db.nightDao().reference()
+        }
+        val next = runBlocking { db.trendDao().forNight(NEXT_NIGHT.sessionHex, HASH) }.single()
+        if (next.exclusionReason != ComparabilityRule.OK || reference?.sessionHex != NEXT_NIGHT.sessionHex) {
+            error("excluded for ${next.exclusionReason}, reference ${reference?.sessionHex}")
+        }
+    }
+
     private fun startFromAnEmptyDatabase() {
         runBlocking { PendulumDatabase.get(ctx).eraseEverything() }
     }

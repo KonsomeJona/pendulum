@@ -69,7 +69,7 @@
   /* =====================================================================
      1. THE HERO PENDULUM
      Amplitude decays exponentially; the ticks — one per half period —
-     stay evenly spaced. That is the whole argument of the project.
+     stay evenly spaced.
      ===================================================================== */
 
   (function () {
@@ -185,7 +185,7 @@
     if (!slider || !hist) return;
 
     var MU = 21;            // fundamental interval, seconds
-    var SIGMA = 0.3;        // log-normal spread, mid-range of the documented 0.2-0.4
+    var SIGMA = 0.52;       // sd of the log interval during sleep in RLS (Skeba 2016, table 1)
     var TRUE_INDEX = 25.2;  // /h, the nominal synthetic night of the regression suite
     var SCALE_MAX = 45;     // seconds, the shared scale of the two interval bars
     var K = 5;              // harmonics carried by the mixture model
@@ -220,7 +220,7 @@
       return d;
     }
 
-    var peak0 = density(MU, 0);
+    var peak0 = density(MU * Math.exp(-SIGMA * SIGMA), 0);   // the mode of a log-normal sits below its median
 
     function drawHist(p) {
       var f = fitCanvas(hist), ctx = f.ctx, w = f.w, h = f.h;
@@ -359,11 +359,12 @@
               ' %. The raw mean log interval reads ' + raw.toFixed(1) +
               ' s instead of 21.0, because ' + (weights(p)[0] * 100).toFixed(0) +
               ' % of the observed intervals still belong to the fundamental and the rest have ' +
-              'landed on its harmonics. The mixture model assigns each interval to its harmonic and ' +
-              'returns the fundamental unchanged — together with an estimate of the miss rate itself.';
+              'landed on its multiples. A perfect separation of the harmonics would return the ' +
+              'fundamental unchanged; on overlapping distributions like this one, the separation ' +
+              'is an estimate, and it can fail.';
         if (slider.value === '39') {
-          msg += ' This is the mechanically invisible fraction Terrill measured: bias +0.357 nats, ' +
-                 'interval ×1.43, and 3.3 times the night-to-night variability the method relies on.';
+          msg += ' 39 % is the fraction Terrill et al. found invisible to an accelerometer on the ' +
+                 'great toe, in nine people: bias +0.357 nats, interval ×1.43.';
         }
       }
       els.readout.textContent = msg;

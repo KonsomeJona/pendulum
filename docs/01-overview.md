@@ -2,7 +2,7 @@
 
 > **Pendulum** measures periodic limb movements in sleep from a smartwatch worn at the ankle, and
 > tracks the *rhythm* between them rather than their number. It measures; it does not
-> interpret — a real measurement to take to a physician, not a diagnosis and not a medical device — see
+> interpret — figures to take to a physician, not a diagnosis and not a medical device — see
 > [what this is, and what it is not](../README.md#what-this-is-and-what-it-is-not).
 
 Pendulum records raw acceleration from a Wear OS watch worn at the ankle and estimates the rhythm and
@@ -18,7 +18,7 @@ in [`03-algorithm.md`](03-algorithm.md), the software in [`04-architecture.md`](
 ## 1. The problem, in plain terms
 
 Periodic limb movements in sleep are repetitive leg movements, mostly a flexion of the ankle, that
-recur roughly every 20 to 40 seconds in runs lasting minutes to hours. They are the motor sign
+recur most often every 15 to 30 seconds or so, in runs lasting minutes to hours. They are the motor sign
 associated with restless legs syndrome. In a sleep laboratory they are scored from surface EMG of
 *tibialis anterior*, counted, and divided by hours of sleep.
 
@@ -28,39 +28,36 @@ a section on it.
 
 ### Why an ankle
 
-The movement is a movement of the leg. A wrist sensor sees it only when it propagates through the
-body, which it mostly does not. Nothing else about the wrist is preferable; the watch is at the
-ankle because that is where the signal is.
+The movement is a movement of the leg. A sensor at the wrist is far from it, so the watch is at the
+ankle.
 
 ### Why the sensor is an accelerometer and not a gyroscope
 
-A movement lasting 0.5 to 10 seconds is fully described by acceleration. A gyroscope adds nothing to
-that description and costs 3 to 40 times the current, depending on mode. On the BMI270, 210 µA
-against 685 µA in normal mode, 10 µA against 420 µA in low power at 25 Hz. There is no argument for
-paying it.
+The scoring rules need the time and the size of a movement lasting 0.5 to 10 seconds, and acceleration
+gives both. A gyroscope would draw more current: on the BMI270, a common sensor of this class, the
+manufacturer gives 685 µA with both running, and [`references.md`](references.md) §7 says which other
+figures of that comparison are not corroborated.
 
-The consequence matters more than the comparison itself. Because the gyroscope is irrelevant, the
-device-selection criterion is not "which wearable has the better sensor package". It is a much
-cruder question:
+Without a gyroscope to look for, the criterion for choosing a device becomes simpler:
 
 > **Can a third-party application read the raw sensor at all?**
 
-That question rules out Fitbit, Oura, Whoop and Garmin, regardless of the specifications printed on
-their datasheets. They expose aggregated vendor metrics — a sleep score, a movement index, a
-readiness figure — and never the sample stream. Wear OS exposes the sample stream. That is the whole
-reason a Wear OS watch is the device. See [`05-devices.md`](05-devices.md).
+Rings and closed bands publish metrics computed by the vendor — a sleep score, a readiness figure —
+and not the samples. Wear OS gives the samples to an application, which is why a Wear OS watch is the
+device. Other platforms can allow it too (Garmin's Connect IQ has an accelerometer interface); this
+project does not support them. See [`05-devices.md`](05-devices.md).
 
 ### Why a second, independent device
 
 The clinical index is movements per hour of *sleep*. The count is the numerator; sleep time is the
 denominator. If both come from the same accelerometer, the metric becomes circular: signal
 processing that suppresses movements lowers the numerator and, in the same gesture, raises the
-denominator, because fewer movements look like more sleep. A treatment with no effect can then
-display as a clear improvement.
+denominator, because fewer movements look like more sleep. The change shown is then larger than the
+change that took place.
 
 So the sleep period comes from a separate source — a wrist wearable, a ring, a mattress sensor —
-through Health Connect. Consumer devices estimate total sleep time well and sleep *stages* poorly,
-and total sleep time is all the index needs.
+through Health Connect. Consumer devices estimate total sleep time better than sleep *stages*, and
+the index only needs to know when you were asleep.
 
 ```mermaid
 flowchart LR
@@ -169,28 +166,30 @@ last pass is re-analysed rather than stored and ignored.
 ### The metric, in one paragraph
 
 The clinical convention is movements per hour of sleep, and Pendulum computes it and puts it in the
-report a physician would read. But it is not the number tracked over time. Night-to-night
-variability of the hourly count is 43.2 % ± 37.1; of the mean log inter-movement interval,
-3.6 % ± 3.7 — roughly twelve times less. The interval also needs no denominator, so it escapes the
-circularity described above, and it is a property of the rhythm rather than of the amplitude, so it
+report a physician would read. But it is not the number tracked over time. In Skeba et al.
+(2016), from one night to the next, the hourly count varies by 44.0 % ± 36.9 and the mean interval in
+seconds by 12.7 % ± 12.4 — about three and a half times less. (The 3.6 % often quoted from that paper
+is for the logarithm of the interval, another scale.) The interval is not divided by sleep time, so it
+largely escapes the circularity described above, and it is a property of the rhythm rather than of the amplitude, so it
 does not inherit a laboratory threshold that an accelerometer cannot honour. A missed movement
 merges two 21-second intervals into one 42-second interval, which is a harmonic and not noise; the
-mixture model that separates the harmonics also returns the estimated miss rate, which doubles as a
-night-comparability check. The full argument, with the three publications it rests on, is in
+mixture model that tries to separate the harmonics also returns an estimate of the miss rate, which
+helps to see whether two nights are comparable. The full argument, with the three publications it rests on, is in
 [`02-science.md`](02-science.md) §3; the estimator itself is in
 [`03-algorithm.md`](03-algorithm.md) §6.
 
 One correction belongs in the same paragraph rather than in a footnote, because it bears on the
-central claim. **The 3.6 % is a property of the physiological quantity, not of Pendulum's
+central claim. **The 12.7 % is a property of the physiological quantity, not of Pendulum's
 estimator.** It is measured by Skeba et al. on movements scored in a laboratory. Measured on the
-nominal synthetic night, the estimator's own relative error on the fundamental is **11.3 %** —
-roughly three times the effect it is meant to track — and the deconvolution declares only **2 fits
-valid out of 20**, refusing far more often than it answers.
+nominal synthetic night, the estimator's own relative error on the fundamental is **11.3 %** (median, test harness) — as large
+as the night-to-night variation it is meant to follow — and the deconvolution declares only **2 fits
+valid out of 20** there. The chain the application runs, with its own gain, returns a rhythm on **9
+nights out of 20**.
 [`07-validation.md`](07-validation.md) §4.3 is that measurement, and §4.4 traces the cause to a
 single threshold parameter whose best reachable setting still leaves the estimator short. The
-argument for tracking the rhythm rather than the count is unchanged, because it is an argument about
-the quantity: it needs no denominator, it inherits no laboratory threshold, and the physiological
-figure stands. What the measurement establishes is narrower and worse — **the current estimator does
+argument for tracking the rhythm rather than the count is an argument about the quantity, and it
+stands: no sleep time to divide by, no laboratory threshold borrowed, and less variation from night to
+night. What the measurement establishes is narrower and worse — **the current estimator does
 not reach that quantity under the current threshold policy.** The refusal is the part that works: on
 the nights it cannot identify, the product publishes nothing rather than a confident wrong number.
 
@@ -269,7 +268,8 @@ Two orderings in that table were declared not negotiable. **P1 blocks everything
 algorithm written against data that the hardware cannot actually deliver is wasted work, and the
 failure would surface only after months. And **P4 is test-first**: the synthetic generator carries two label sets,
 one for what an EMG would have scored and one for what an accelerometer can mechanically see,
-because roughly 39 % of EMG-scored movements produce no detectable motion at an ankle sensor at all.
+because some EMG-scored movements produce no motion a sensor can detect — 39 % on average at the great
+toe (Terrill et al. 2013, nine people), and probably more at the ankle.
 Without that distinction, a target such as "F1 at or above 0.90" is unreachable for a reason that is
 not the algorithm's fault.
 
@@ -321,9 +321,8 @@ acknowledged, and only then deleted from the watch. That last clause is the prot
 invariant and it has now been observed in both directions rather than argued for. The Health Connect
 read path, which had never been exercised at all, has been and works.
 
-That run lasted thirty-two minutes with the watch on its dock: it establishes the chain and the
-protocol. Eight hours, and **the battery at eight hours — the most discriminating P1 criterion, which
-a charging watch cannot measure —** are read from nights recorded off the charger, in the P1 report.
+That run lasted thirty-two minutes, on the charger: it establishes the chain and the protocol. Eight
+hours, and **the battery at eight hours**, are read from recorded nights, in the P1 report.
 
 [`workings/BENCH-LOG.md`](workings/BENCH-LOG.md) is the record: every command with the output it
 produced, and a §12.6 headed *what this session proves, and what it does not* that is stricter than

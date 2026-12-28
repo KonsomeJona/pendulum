@@ -2,6 +2,7 @@ package com.pendulum.phone.ui
 
 import com.pendulum.phone.db.ComparabilityRule
 import com.pendulum.phone.db.ComparableNight
+import com.pendulum.phone.db.NightSessionEntity
 import com.pendulum.phone.ui.model.Aggregate
 import com.pendulum.phone.ui.model.Mapping
 import com.pendulum.phone.ui.model.NightState
@@ -148,6 +149,41 @@ class MappingTest {
         )
         assertThat(noPlmi.state).isEqualTo(NightState.EXCLUDED)
         assertThat(noPlmi.reason).isEqualTo(text(R.string.nights_reason_gate_no_plmi))
+    }
+
+    @Test
+    fun `no hourly count under a gate that forbids it`() {
+        // `plmi` stays finite under three hours of sleep: 40/h was shown, large, on that night.
+        fun count(gate: String) = Mapping.nightUi(
+            night("a", gate = gate, maskSource = "HEALTH_CONNECT", plmi = 40.0),
+            endWallMs = null,
+            sleepSource = text("Oura"),
+        ).plmiCount
+
+        assertThat(count("NO_PLMI")).isNull()
+        assertThat(count("TRUNCATED_NO_TREND")).isEqualTo(40.0)
+        assertThat(count("FULL")).isEqualTo(40.0)
+    }
+
+    @Test
+    fun `a recording without a result is listed, the one being recorded is not`() {
+        fun session(hex: String, state: String) = NightSessionEntity(
+            sessionHex = hex, nightKey = "2026-03-12", startWallMs = 1_773_356_000_000L,
+            plannedStopWallMs = 1_773_384_800_000L, zoneId = "Europe/Paris", tzOffsetStartMin = 60,
+            tzOffsetEndMin = 60, nominalRateHz = 50, modeFlags = 0, state = state,
+        )
+        val shown = Mapping.nightUi(night("done"), endWallMs = null, sleepSource = text("Oura"))
+
+        val missing = Mapping.unanalysed(
+            listOf(session("live", "OPEN"), session("lost", "STALE"), session("done", "CLOSED"), session("failed", "CLOSED")),
+            listOf(shown),
+        )
+
+        assertThat(missing.map { it.sessionHex }).containsExactly("lost", "failed")
+
+        // A night can keep the result of an earlier analysis when the last one was given up.
+        val outdated = Mapping.unanalysed(listOf(session("done", "CLOSED")), listOf(shown), givenUp = setOf("done"))
+        assertThat(outdated.map { it.sessionHex to it.outdatedResult }).containsExactly("done" to true)
     }
 
     @Test

@@ -2,7 +2,7 @@
 
 > **Pendulum** measures periodic limb movements in sleep from a smartwatch worn at the ankle, and
 > tracks the *rhythm* between them rather than their number. It measures; it does not
-> interpret — a real measurement to take to a physician, not a diagnosis and not a medical device — see
+> interpret — figures to take to a physician, not a diagnosis and not a medical device — see
 > [what this is, and what it is not](../README.md#what-this-is-and-what-it-is-not).
 
 **These are real screenshots.** They were captured with `adb exec-out screencap` from the application
@@ -31,13 +31,14 @@ extensions the production build uses.
 What they are *not*: a recorded night. The plotted signal is the synthetic preview data, and the
 indices are the values that dataset produces. The screens are real; the night is not.
 
-Hand-authored SVG mock-ups of the same screens are kept in [`images/`](images/). Three of them are
-still shown below, for the cases the emulator run did not reach — the first-run warning, the evening
-card, and the trend below three nights. They are drawings, not captures, and they are labelled as
-such where they appear.
+Hand-authored SVG mock-ups of the same screens are kept in [`images/`](images/). One of them is
+still shown below, the trend below three nights (`trend-refused.svg`), redrawn on 2026-12-28 with the
+text the application displays today. It is a drawing, not a capture.
 
-Four more (`trend.svg`, `night-detail.svg`, `waking-provisional.svg`, `watch.svg`) are in that
-directory and are no longer displayed anywhere: a real capture of the same screen replaced each one.
+Six more (`onboarding.svg`, `tonight.svg`, `trend.svg`, `night-detail.svg`, `waking-provisional.svg`,
+`watch.svg`) are in that directory and are no longer displayed anywhere: a real capture of the same
+screen replaced each one. They are in French, from before the interface was in English, and their
+wording and figures are those of the specification, not of the application.
 They are kept rather than deleted because a mock-up and the screen that came out of it are worth
 comparing — three of the defects listed below are visible only in that comparison — but nothing in
 this document should be checked against them.
@@ -60,27 +61,30 @@ drawing cannot expose because the person drawing it lays the text out by hand:
 
 ## The captures
 
-> **The six captures below date from 1 August 2026 and are out of date as a set.** They show a
+> **The trend (both halves) and the list of nights below were retaken on 28 December 2026** on an
+> emulator, on synthetic nights. **The three others date from 1 August 2026 and are out of date.** They show a
 > title bar the application does not draw — it came from the framework's default theme and the bug
 > was fixed on 3 August — and a *Trend / Nights / Settings* navigation bar that has since become
 > *Home / Trend / Settings*. They also predate the switch from preview data to the real database,
-> so they show nights that a fresh installation does not have. They are kept until replaced, and
-> should be read as an archive of that date, not as the current interface. The section below them
+> so they show nights that a fresh installation does not have. They
+> should be read as an archive of that date, not as the current interface: some of their labels have
+> changed since. The section below them
 > holds captures taken on real hardware on 4 August.
 
 | Screen | What it shows |
 |---|---|
 | ![Waking, provisional](images/screenshots/waking-provisional.png) | **Waking, provisional state.** The normal case, not an error: the hypnogram arrives hours after waking because the vendor's sync follows its own battery policy. The card says so and states that the figure will be recomputed with nothing to do. |
 | ![Trend, the numbers](images/screenshots/trend-numbers.png) | **Trend, upper half.** The fundamental rhythm in seconds leads, with its interval and the number of eligible nights on the same line. The hourly count sits below, labelled *estimated, not validated*. The boxed sentence is the one the specification demanded: the interval spans the 15/h threshold, so the application says it cannot tell which side you are on. |
-| ![Trend, the chart](images/screenshots/trend-chart.png) | **Trend, the chart.** Points are not joined — a line between nightly values would assert a continuity the measurement does not have. The dashed band is the minimum detectable change. One night is a hollow circle: excluded, with its reason. The Y axis starts at zero. |
-| ![Nights](images/screenshots/nights-list.png) | **The nights.** Each night carries its state and its quality flags. The excluded night keeps its value visible but struck through, with the criterion that excluded it. The card at the bottom explains why there is no button to exclude a night by hand: a night removed after seeing its figure would manufacture the trend. |
+| ![Trend, the chart](images/screenshots/trend-chart.png) | **Trend, the chart.** Points are not joined — a line between nightly values would assert a continuity the measurement does not have. The dashed band is the minimum detectable change. Two nights are hollow circles: excluded. The Y axis starts at zero. |
+| ![Nights](images/screenshots/nights-list.png) | **The nights.** Each night carries its state and its quality flags. An excluded night stays in the list, with the criterion that excluded it. The card at the bottom explains why there is no button to exclude a night by hand: a night removed after seeing its figure would manufacture the trend. |
 | ![Night detail](images/screenshots/night-detail.png) | **One night.** The envelope on a log₂ axis, the adaptive threshold at ×8, detected events, series bands, and the hypnogram aligned underneath on the same time axis. Below, the counts — including the ones that undermine the headline figure, such as movements discarded for posture. |
 | ![Watch](images/screenshots/watch.png) | **The watch, blocked.** One static screen, no animation. Recording refuses to start until the evening record is sealed on the phone — the guard rail that stops a night being recorded without its context. |
 
 ## On real hardware, 4 August 2026
 
 Taken on a Pixel 10 Pro Fold and a Pixel Watch 3 during the screen-by-screen review recorded in
-[`workings/BENCH-LOG.md`](workings/BENCH-LOG.md) §14. These are the current interface. **The database is
+[`workings/BENCH-LOG.md`](workings/BENCH-LOG.md) §14. They show the interface of that date; several
+texts have been corrected since, and the current screens are in the [README](../README.md#your-first-nights-step-by-step). **The database is
 empty**, as it is on a fresh installation — which is why no screen here shows a night, a trend
 chart or a night detail: those five screens have no door on a new install, and the project
 deliberately refuses to inject fake nights in order to photograph them.
@@ -97,7 +101,7 @@ deliberately refuses to inject fake nights in order to photograph them.
 | ![Trend refused](images/screens/trend-refusal.png) | **Trend, refused under three nights.** Not a warning over a figure — there is no figure. The refusal is carried by the type, not by the display: no branch of code produces an aggregate below three nights. |
 | ![Settings](images/screens/settings.png) | **Settings.** Where the counting rule and the parameter profile live, both shown as values rather than as controls, because neither is adjustable yet. |
 | ![P1 report](images/screens/p1-report.png) | **The P1 report.** The only blocking milestone of the project, instrumented and not yet passed. Each night gets a verdict on three criteria, and *undetermined* is a verdict like the others. |
-| ![Erase everything](images/screens/erasure.png) | **Erase everything.** Local data, local erasure, and a confirmation that has to be typed. The button also clears the replicated store and puts an erase order for the watch, neither of which this screen reports on — see [`04-architecture.md`](04-architecture.md) §4.4, including what is still missing for that order to be delivered. |
+| ![Erase everything](images/screens/erasure.png) | **Erase everything.** Local data, local erasure, and a confirmation that has to be typed. The button also clears the replicated store and puts an erase order for the watch, neither of which this screen reports on — see [`04-architecture.md`](04-architecture.md) §4.4. |
 | ![Watch, at rest](images/screens/watch-idle.png) | **The watch, blocked on an unsealed context.** Amber and not red: this is a step the user has not taken yet, not a fault of the device. |
 
 ## What is faithful, and what is not
@@ -125,11 +129,10 @@ before it.
 
 ## First run — the four limits
 
-![First-run warning screen: the four permanent limits, scrolled, with the continue button disabled](images/onboarding.svg)
+![First-run notice, step 1 of 6: the end of the text, four boxes to tick, one per limit, and the button still disabled](images/screens/walk-01-notice.png)
 
-Step 1 of 5, in a pager that does not swipe. Progression is by button only, and the button is disabled
-until the text has been scrolled to the bottom — which is why the mock-up shows it mid-scroll, greyed,
-with the paragraph above it cut by the top edge and one more paragraph waiting under the fade.
+Step 1 of 6, in a pager that does not swipe. Progression is by button only, and the button is disabled
+until the text has been scrolled to the bottom and the four limits ticked one by one.
 
 The mechanism matters more than the words. A warning you can dismiss with a thumb-flick has been
 dismissed by everyone within a week; a warning that costs a scroll and a deliberate tap has at least been
@@ -142,29 +145,29 @@ a later version. No amount of signal processing gives an ankle accelerometer a r
 
 ## The bedtime ritual — "Tonight", and the seal
 
-![Tonight card showing watch battery, strap and sleep source, above the evening-record form and its seal button](images/tonight.svg)
+![The evening form: leg, strap and hole, alone in bed, coffee, exercise, alcohol, medication](images/screens/walk-07-evening-form.png)
 
 Two hands: the watch starts the recording, the phone holds the record of the evening. The top card is the
 one the specification draws — watch battery and free space, the strap marker and which leg, whether the
 sleep source is active — and the specification had it exist only between 20:00 and 04:00, absent rather
 than greyed outside that window, so that nothing useless is on the screen at 07:00.
 
-*The mock-up predates the code on this point.* The application no longer shows and hides that card:
+The application no longer shows and hides that card:
 Home carries three fixed cards whose order and position never change, and a card with nothing to do is
 disabled with its reason rather than removed. A card that appears and disappears shifts everything below
 it twice a day, and a hard-coded time window is wrong for shift work and for anyone who changes time
 zone. The state comes from a persisted state machine; the clock only breaks ties. See
 [`06-interface.md`](06-interface.md) §2.2.
 
-The battery line is advice: below 85 % it turns amber and says `98% recommended — one night draws
-40 to 70%.`, and it blocks nothing. The thing that does block is the second card. **The watch refuses to
+The battery line is advice: below 85 % it turns amber and says `98% recommended — one night
+is estimated to draw 40 to 70%.`, and it blocks nothing. The thing that does block is the second card. **The watch refuses to
 start until the evening record is sealed**, append-only, not editable afterwards — the first guard rail
 in [`01-overview.md`](01-overview.md) §4. Its purpose is narrow and worth stating: it prevents the
 context from being adjusted after the result is known. Someone who sees a bad night and then remembers
 they had a drink is not being dishonest; they are being human, and the only place that can be made
 structurally difficult is in the code, before the number exists.
 
-*The fields of this card are written for the mock-up.* `01-overview.md` names them — dose, context, which
+`01-overview.md` names the fields — dose, context, which
 leg, which strap, alone in the bed — but `workings/UX.md` predates the decision and never wrote the screen.
 
 ## Waking — the provisional state
@@ -191,7 +194,7 @@ mock-up*; the guard rail is specified, its wording is not.
 
 ## The trend — the screen everything else is a detail beside
 
-![Trend screen: fundamental rhythm 21 seconds, CI band, minimum-detectable-change band, eight nights as unjoined points, one excluded](images/screenshots/trend-chart.png)
+![Trend screen: nightly values as unjoined points around a line at 23 seconds, the minimum-detectable-change band, two hollow points for excluded nights](images/screenshots/trend-chart.png)
 
 Read it from the top, because the order is the argument.
 
@@ -200,9 +203,9 @@ night-to-night variability; the figure follows. Reverse those two and the number
 is not. The words *improvement*, *worsening*, *effective* exist nowhere in the string resources, and a
 unit test asserts that on the resource file itself.
 
-**The number is a rhythm in seconds, not an hourly count.** Night-to-night variability of the mean log
-inter-movement interval is 3.6 % against 43.2 % for the hourly count (Skeba et al. 2016) — twelve times
-more stable, and it needs no denominator. The hourly count stays, one line down, in tertiary type,
+**The number is a rhythm in seconds, not an hourly count.** From one night to the next the mean interval
+varies by 12.7 % in seconds, against 44.0 % for the hourly count (Skeba et al. 2016, polysomnography),
+and it is not divided by sleep time. The hourly count stays, one line down, in tertiary type,
 labelled *for the physician*, because that is the language sleep physicians read.
 
 **The uncertainty is measured, not decorative.** The CI band is a percentile bootstrap over the user's
@@ -236,7 +239,7 @@ for the fundamental rhythm has not been written yet. *The two captions under the
 
 ![Trend screen with two nights: no plot, no median, the quantified reason for refusing, export disabled](images/trend-refused.svg)
 
-This screen matters as much as the previous one, and it is the one that would be cut first by anyone
+*This one is a drawing.* The screen matters as much as the previous one, and it is the one that would be cut first by anyone
 optimising for a demo.
 
 Below three eligible nights, Pendulum does not compute a median, does not store one, does not export one,
@@ -248,9 +251,8 @@ Three details are load-bearing:
 
 - **Dots, not a progress bar.** A bar suggests a score that is rising and rewards the user for filling
   it. Two filled discs and one empty one state a fact about how many nights exist.
-- **The reason is given in figures.** *The threshold of 15 movements per hour is passed on about one
-  night in three* — even in people whose disorder is confirmed. The intended user is technical, and a
-  quantified reason persuades where an instruction irritates.
+- **The reason is given in figures.** *In one study, the hourly count of the same person varied by
+  43 percent on average between nights* (Skeba et al. 2016). A reason given in figures can be checked.
 - **The export button stays visible and disabled, with its reason written on the button itself.** Never
   an enabled button that fails, and never a silently missing one.
 
@@ -316,7 +318,7 @@ by looking at a screen. Five of them can be checked on these files as they stand
 
 | # | Constraint | Where to check it |
 |---|---|---|
-| **P1** | No aggregation below three eligible nights | [`images/trend-refused.svg`](images/trend-refused.svg), and the real capture [`images/screens/trend-refusal.png`](images/screens/trend-refusal.png) — no plot, no median, no category, export disabled with its reason |
+| **P1** | No aggregation below three eligible nights | [`images/trend-refused.svg`](images/trend-refused.svg), and an older capture [`images/screens/trend-refusal.png`](images/screens/trend-refusal.png) — no plot, no median, no category, export disabled with its reason |
 | **P2** | Every aggregate figure carries its uncertainty in the same line | [`images/screenshots/trend-numbers.png`](images/screenshots/trend-numbers.png) — the interval and the eligible-night count sit on the figure's own line, and the hourly count carries its own |
 | **P4** | At most three pieces of information above the fold on waking, at most one action | [`images/screenshots/waking-provisional.png`](images/screenshots/waking-provisional.png) — status, hidden aggregate, one button |
 | **P5** | No truncated scale, no mean hiding an extremum | [`images/screenshots/night-detail.png`](images/screenshots/night-detail.png) — min/max decimation; and the trend's zero-anchor exception, argued above rather than assumed |
@@ -327,10 +329,7 @@ P3 — a variation indistinguishable from noise is named as such before it is qu
 [`images/screenshots/trend-numbers.png`](images/screenshots/trend-numbers.png), where the statement
 precedes the figure, but its real test is a unit test on the strings file, not a picture.
 
-*This table used to cite `trend.svg`, `waking-provisional.svg` and `night-detail.svg`. Those
-drawings are still in [`images/`](images/) but this document stopped showing them when the real
-captures replaced them, so the table was pointing at artefacts the reader could not see. A check you
-cannot perform is not a check.*
+
 
 The one thing a mock-up cannot check is the thing most likely to go wrong: whether these screens survive
 a font scale of 1.3, a night with no data, a period containing four nights, and a physician who wants the

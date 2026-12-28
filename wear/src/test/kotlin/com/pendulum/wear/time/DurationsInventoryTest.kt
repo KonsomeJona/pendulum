@@ -57,6 +57,8 @@ class DurationsInventoryTest {
             "one-second bucket of sensor time, not of wall-clock time",
         "StopConditions.kt:30_000_000_000L" to
             "30 s epoch of WakeDetector, in SensorEvent nanoseconds",
+        "SensorSilence.kt:5L * SensorStrategy.MAX_LATENCY_US" to
+            "five FIFO latencies: hardware time, which the bench does not compress",
     )
 
     @Test

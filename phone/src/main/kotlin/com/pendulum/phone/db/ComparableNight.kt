@@ -20,7 +20,9 @@ import androidx.room.DatabaseView
  * ### The reference night
  *
  * "Same leg" and "same strap" presuppose a frame of reference. It is defined as **the first night
- * whose context was sealed** (`MIN(sealedAtMs)`).
+ * whose context was sealed and whose gain is usable**, or the first sealed one while none has a gain
+ * ([PrincipalSessionSql.REFERENCE_ORDER_BY]). It can therefore change once: when a night sealed
+ * earlier receives its gain late.
  *
  * Alternative set aside: the majority value of the campaign. It looks more robust, but it
  * **moves** — adding a night can tip the majority and retroactively make incomparable nights that
@@ -234,6 +236,19 @@ data class ComparableNight(
 internal object PrincipalSessionSql {
     const val ORDER_BY = "analysableMin DESC, startWallMs ASC, sessionHex ASC"
 
+    /**
+     * Which night of the campaign the others are compared with: the first sealed evening **whose
+     * gain is usable**, or the first sealed one as long as none has any. The first evening alone
+     * decided before: calibration failing on it left every later night `CAL_GAIN_UNKNOWN`, for
+     * good.
+     */
+    const val REFERENCE_ORDER_BY = "COALESCE(gainCalG, 0) > 0 DESC, sealedAtMs ASC, " + ORDER_BY
+
+    /** `NightDao.reference`: the same session as the `ref` subquery of [ComparableNightSql.SQL]. */
+    const val REFERENCE =
+        "SELECT ns.* FROM night_context nc JOIN night_session ns ON ns.nightKey = nc.nightKey ORDER BY " +
+            REFERENCE_ORDER_BY + " LIMIT 1"
+
     /** `NightDao.findByNightKey`: the principal session of one evening, or nothing. */
     const val OF_EVENING =
         "SELECT * FROM night_session WHERE nightKey = :nightKey ORDER BY " + ORDER_BY + " LIMIT 1"
@@ -252,8 +267,8 @@ internal object ComparableNightSql {
      * read a Kotlin constant. It is the only duplication in the file, and it is the one
      * `ComparableNightPredicateTest` watches over.
      *
-     * The `ref` subquery orders by `sealedAtMs` first — the reference *evening* is the first one
-     * sealed — and then by [PrincipalSessionSql.ORDER_BY], which picks the reference *session*
+     * The `ref` subquery takes the evenings with a usable gain first, then orders by `sealedAtMs`,
+     * and then by [PrincipalSessionSql.ORDER_BY], which picks the reference *session*
      * among those of that evening. Without the second half, `LIMIT 1` fell on either.
      *
      * `sourcePackage` is an aggregate (`MAX`) over the windows of the same `(night, hash, mask)`
@@ -321,7 +336,7 @@ internal object ComparableNightSql {
                 SELECT nc.leg AS refLeg, nc.strapId AS refStrapId, ns.gainCalG AS refGainCalG
                 FROM night_context nc
                 JOIN night_session ns ON ns.nightKey = nc.nightKey
-                ORDER BY nc.sealedAtMs ASC, """ + PrincipalSessionSql.ORDER_BY + """
+                ORDER BY """ + PrincipalSessionSql.REFERENCE_ORDER_BY + """
                 LIMIT 1
             ) ref ON 1 = 1
     """

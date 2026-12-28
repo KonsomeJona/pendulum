@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test
  * policy. That would not invalidate Pendulum if `aPLM-i` were a secondary quantity: the follow-up
  * metric announced is the **fundamental rhythm in seconds**, recovered by harmonic deconvolution
  * (`Rhythm`), and its whole interest lies in the fact that it has **no** denominator and varies
- * twelve times less from one night to the next than the hourly count.
+ * about 3.5 times less from one night to the next than the hourly count.
  *
  * But the deconvolution has an identifiability limit that its own KDoc states: the components of the
  * mixture are separated by `ln 2` nats, and the weight of the fundamental is `1 - p`. At `p = 0.39`

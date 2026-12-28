@@ -1,18 +1,18 @@
-Pendulum vous dit si vos jambes bougent périodiquement pendant votre sommeil et, quand il le peut, à quel rythme, à partir d'une montre connectée portée à la cheville. L'application elle-même est en anglais.
+Pendulum estime si vos jambes bougent périodiquement pendant votre sommeil et, quand il le peut, à quel rythme, avec une montre Wear OS portée à la cheville. Il faut les deux applications, téléphone et montre. L'application elle-même est en anglais.
 
-UNE MESURE, PAS UNE INTERPRÉTATION. Pendulum vous donne une vraie mesure, aux faiblesses mesurées. Les seuils de détection sont propres au projet. Sur des nuits synthétiques, l'app retrouve environ la moitié de l'index réel (48 %), et 15 % quand les mouvements sont amples. Un chiffre élevé sur plusieurs nuits justifie de montrer ces nuits à un médecin du sommeil ; un chiffre bas ne prouve pas que tout va bien.
+UNE MESURE, PAS UNE INTERPRÉTATION. Pendulum applique les règles publiées de durée et de série aux relevés de l'accéléromètre ; les seuils de détection sont propres au projet. Sur des nuits synthétiques, l'app retrouve environ la moitié de l'index réel (48 %), et 15 % quand les mouvements sont amples. Un chiffre élevé sur plusieurs nuits justifie de montrer ces nuits à un médecin du sommeil ; un chiffre bas ne prouve pas que tout va bien.
 
 Ce qu'elle n'est pas : un dispositif médical, une application de santé officielle, ni un diagnostic. Elle n'a été examinée ni approuvée par aucune autorité de santé, et n'a jamais été validée contre un examen du sommeil. Portez le résultat à un médecin ; n'en tirez aucune décision de traitement, et ne laissez pas un chiffre rassurant vous dissuader de consulter si vous avez des symptômes.
 
 CE QU'ELLE MESURE
 
-Les mouvements périodiques des jambes sont involontaires et reviennent à intervalles réguliers pendant la nuit. Ils sont le signe moteur associé au syndrome des jambes sans repos et au trouble des mouvements périodiques des membres ; la plupart des personnes concernées les ignorent.
+Les mouvements périodiques des jambes sont involontaires et reviennent à intervalles réguliers, par séries, pendant le sommeil. Ils sont le signe moteur associé au syndrome des jambes sans repos et au trouble des mouvements périodiques des membres.
 
 La mesure conventionnelle est un nombre par heure de sommeil. Pendulum le calcule pour le rapport destiné au médecin, mais ce n'est pas la grandeur qu'il suit dans le temps.
 
 POURQUOI LE RYTHME PLUTÔT QUE LE NOMBRE
 
-La période d'un pendule ne dépend pas de l'amplitude de son balancement. Il en va de même ici. Dans une étude publiée sur deux nuits, le compte horaire variait d'environ 43 % d'une nuit à l'autre et l'intervalle moyen (en log) entre deux mouvements de 3,6 % : douze fois moins. Cette stabilité est celle de la grandeur physiologique, pas de son estimation par l'application. Dans le banc de test, l'estimation s'en écarte de 11 % en médiane ; la chaîne de l'application ne rend un rythme que sur 9 nuits synthétiques sur 20. Cet intervalle n'a pas non plus besoin de dénominateur.
+Dans une étude publiée (29 patients, deux nuits en laboratoire), le compte horaire variait en moyenne de 44 % d'une nuit à l'autre et l'intervalle moyen entre deux mouvements, en secondes, d'environ 13 % : trois fois et demie moins. Cette stabilité est celle de la mesure en laboratoire, pas de son estimation par l'application. Dans le banc de test, l'estimation s'en écarte de 11 % en médiane ; la chaîne de l'application ne rend un rythme que sur 9 nuits synthétiques sur 20. Cet intervalle n'est pas divisé par une durée de sommeil, elle-même estimée.
 
 Pendulum suit donc le rythme fondamental, en secondes, et rapporte le compte à part.
 

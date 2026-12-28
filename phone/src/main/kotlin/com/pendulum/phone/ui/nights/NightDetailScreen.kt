@@ -77,8 +77,9 @@ data class NightDetailUi(
     val plms: Int,
     val plmw: Int,
     val postureExcluded: Int,
-    val durationExcluded: Int,
-    val imiMedianSec: Double,
+    val truncatedExcluded: Int,
+    /** `null` under two movements kept: there is no interval, and "0.0 s" would be one. */
+    val imiMedianSec: Double?,
     val checks: List<Check>,
     val appliedRule: UiText,
     /**
@@ -189,6 +190,7 @@ fun NightDetailScreen(
                     style = PendulumType.caption,
                     color = c.textTertiary,
                 )
+                detail.night.reason?.let { Paragraph(it.resolve()) }
                 Spacer(Modifier.height(Spacing.s.dp))
                 Paragraph(stringResource(R.string.nights_single_value_long))
                 Spacer(Modifier.height(Spacing.s.dp))
@@ -268,12 +270,12 @@ fun NightDetailScreen(
             InlineValue(stringResource(R.string.night_detail_of_which_sleep), detail.plms.toString())
             InlineValue(stringResource(R.string.night_detail_of_which_awake), detail.plmw.toString())
             InlineValue(stringResource(R.string.night_detail_excluded_posture), detail.postureExcluded.toString())
-            InlineValue(stringResource(R.string.night_detail_excluded_duration), detail.durationExcluded.toString())
+            InlineValue(stringResource(R.string.night_detail_excluded_duration), detail.truncatedExcluded.toString())
             // No "Series" row. It counted `clm_event.inSeriesAasm`, which `AnalysisRunner` never
             // fills — `SeriesBuilder`'s series do not leave `NightAnalyzer` — so it read 0 on every
             // night, next to a PLMS count that is not 0 (revue Neon n°25). The movements kept in a
             // series are the PLMS row above, which `:algo` does compute.
-            InlineValue(stringResource(R.string.night_detail_median_ioi), "%.1f s".format(detail.imiMedianSec))
+            InlineValue(stringResource(R.string.night_detail_median_ioi), detail.imiMedianSec?.let { "%.1f s".format(it) } ?: Mapping.DASH)
             // The note changes with the value: when the fit was refused, explaining the harmonic
             // deconvolution would answer a question the row no longer asks. What must be said then
             // is **why there is nothing**, and that it is intended.

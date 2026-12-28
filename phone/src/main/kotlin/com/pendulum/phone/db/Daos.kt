@@ -45,6 +45,10 @@ interface NightDao {
     @Query(PrincipalSessionSql.OF_EVENING)
     suspend fun findByNightKey(nightKey: String): NightSessionEntity?
 
+    /** See [PrincipalSessionSql.REFERENCE]. */
+    @Query(PrincipalSessionSql.REFERENCE)
+    suspend fun reference(): NightSessionEntity?
+
     @Query("SELECT * FROM night_session ORDER BY startWallMs DESC")
     fun observeAll(): Flow<List<NightSessionEntity>>
 
@@ -315,9 +319,6 @@ interface ContextDao {
     @Query("SELECT * FROM night_context WHERE nightKey = :nightKey")
     fun observe(nightKey: String): Flow<NightContextEntity?>
 
-    @Query("SELECT * FROM night_context ORDER BY sealedAtMs ASC LIMIT 1")
-    suspend fun reference(): NightContextEntity?
-
     @Query("SELECT * FROM night_context ORDER BY sealedAtMs DESC")
     suspend fun all(): List<NightContextEntity>
 }
@@ -393,6 +394,10 @@ interface QuestionnaireDao {
 
     @Query("SELECT * FROM questionnaire_response WHERE sessionHex = :hex ORDER BY answeredAtMs")
     suspend fun ofSession(hex: String): List<QuestionnaireResponseEntity>
+
+    /** The date of the last answers, or `null` when the questionnaire was never filled in. */
+    @Query("SELECT MAX(answeredAtMs) FROM questionnaire_response")
+    fun observeLatestAnswerMs(): Flow<Long?>
 
     @Query("SELECT * FROM questionnaire_response ORDER BY answeredAtMs DESC")
     suspend fun all(): List<QuestionnaireResponseEntity>

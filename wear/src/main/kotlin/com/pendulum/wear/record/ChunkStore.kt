@@ -130,6 +130,8 @@ class ChunkStore(
      * replay. The rule in one sentence: **compress wall time exactly as much as the replay
      * compresses sensor time, otherwise the rotation being tested is no longer the same one.**
      *
+     * @param firstArrivalNs boot clock at the **reception** of the first sample of the block. A
+     *   block the sensor left unfinished waits in memory until samples come back.
      * @return the index of the chunk closed by this write, or `null` if no rotation took place.
      */
     fun writeBlock(
@@ -141,6 +143,7 @@ class ChunkStore(
         tLastNs: Long,
         flags: Int,
         nowMs: Long,
+        firstArrivalNs: Long = elapsedNs(),
     ): Int? {
         var closed: Int? = null
         val w = writer
@@ -153,7 +156,7 @@ class ChunkStore(
                 closed = close()
             }
         }
-        if (writer == null) open(tFirstNs, nowMs)
+        if (writer == null) open(tFirstNs, firstArrivalNs, nowMs)
         val w2 = writer!!
         w2.writeBlock(x, y, z, count, tFirstNs, tLastNs, flags)
         // The writer's clipping counter is cumulative *per chunk*; the telemetry point, for its
@@ -263,7 +266,7 @@ class ChunkStore(
         return idx
     }
 
-    private fun open(firstEventTsNs: Long, nowMs: Long) {
+    private fun open(firstEventTsNs: Long, firstArrivalNs: Long, nowMs: Long) {
         val idx = nextIndex
         val file = chunkFile(idx)
         val fos = FileOutputStream(file)
@@ -294,8 +297,11 @@ class ChunkStore(
         // raw — the anchor merely late, as before, and the raw triplet still visible to the phone
         // for what the format calls drift detection — rather than moved by hours.
         val openedElapsedNs = elapsedNs()
-        val ageNs = openedElapsedNs - firstEventTsNs
-        val burstAgeNs = if (ageNs in 0..MAX_BURST_AGE_NS) ageNs else 0L
+        // The time the block then waited here is measured on the boot clock alone, so it needs no
+        // such bound: a silent sensor can hold an unfinished block for minutes.
+        val heldNs = (openedElapsedNs - firstArrivalNs).coerceAtLeast(0L)
+        val ageNs = openedElapsedNs - heldNs - firstEventTsNs
+        val burstAgeNs = heldNs + if (ageNs in 0..MAX_BURST_AGE_NS) ageNs else 0L
         val header = ChunkHeader(
             sessionUuid = sessionUuid,
             chunkIndex = idx,

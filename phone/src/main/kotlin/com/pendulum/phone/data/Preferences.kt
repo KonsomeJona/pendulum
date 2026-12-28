@@ -1,17 +1,20 @@
 package com.pendulum.phone.data
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pendulum.format.wire.StopTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 /**
  * The four things the application must remember from one launch to the next and which are not
@@ -124,7 +127,29 @@ class PendulumPreferences(private val context: Context) {
     suspend fun lastErasedAtMs(): Long? = context.dataStore.data.first()[KEY_LAST_ERASED]
 
     suspend fun markErased(atMs: Long) {
-        context.dataStore.edit { it[KEY_LAST_ERASED] = atMs }
+        context.dataStore.edit {
+            it[KEY_LAST_ERASED] = atMs
+            it.remove(KEY_ANALYSIS_GIVEN_UP)
+        }
+    }
+
+    /**
+     * The nights whose last analysis was given up after its attempts. A night can keep the result
+     * of an earlier, shorter analysis: without this trace, nothing would say that it is out of date.
+     */
+    val analysisGivenUp: Flow<Set<String>>
+        get() = context.dataStore.data.map { it[KEY_ANALYSIS_GIVEN_UP].orEmpty() }
+
+    /** Never throws on a full disk: this trace must not turn a finished analysis into a failure. */
+    suspend fun setAnalysisGivenUp(sessionHex: String, givenUp: Boolean) {
+        try {
+            context.dataStore.edit {
+                val before = it[KEY_ANALYSIS_GIVEN_UP].orEmpty()
+                it[KEY_ANALYSIS_GIVEN_UP] = if (givenUp) before + sessionHex else before - sessionHex
+            }
+        } catch (e: IOException) {
+            Log.w("PendulumPreferences", "$sessionHex: analysis trace not written", e)
+        }
     }
 
     companion object {
@@ -142,6 +167,7 @@ class PendulumPreferences(private val context: Context) {
         private val KEY_THEME = stringPreferencesKey("theme")
         private val KEY_STOP_AT = intPreferencesKey("stop_at_minutes")
         private val KEY_LAST_ERASED = longPreferencesKey("derniere_suppression_ms")
+        private val KEY_ANALYSIS_GIVEN_UP = stringSetPreferencesKey("analysis_given_up")
     }
 }
 

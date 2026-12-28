@@ -1,6 +1,7 @@
 package com.pendulum.phone.ui
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -553,7 +555,13 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
             composable(ROUTE_NIGHTS) {
                 val vm: NightsViewModel = viewModel()
                 val nights by vm.nights.collectAsStateWithLifecycle()
-                NightListScreen(nights, onNight = { nav.navigate("night/$it") })
+                val unanalysed by vm.unanalysed.collectAsStateWithLifecycle()
+                NightListScreen(
+                    nights,
+                    onNight = { nav.navigate("night/$it") },
+                    unanalysed = unanalysed,
+                    onRetry = vm::retry,
+                )
             }
             composable(Destination.SETTINGS.route) {
                 val vm: SettingsViewModel = viewModel()
@@ -605,7 +613,17 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                 val creator = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.CreateDocument("text/csv"),
                 ) { uri ->
-                    uri?.let { scope.launch { P1GateExporter.exportTo(context, it) } }
+                    uri?.let {
+                        scope.launch {
+                            val written = P1GateExporter.exportTo(context, it)
+                            val message = if (written) {
+                                context.getString(R.string.export_written, FileNames.P1_REPORT)
+                            } else {
+                                context.getString(R.string.export_failed)
+                            }
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
                 }
 
                 // Nothing until the read has completed: a verdict displayed before it is computed
@@ -688,7 +706,7 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                 // The proposed name is held until the picker returns: it is the one the feedback
                 // displays afterwards. Same reason as on the export screen — recomputing it in the
                 // callback would give a different name if choosing the location crossed midnight.
-                var proposedName by remember { mutableStateOf("") }
+                var proposedName by rememberSaveable { mutableStateOf("") }
                 val reportCreator = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.CreateDocument("text/markdown"),
                 ) { uri -> uri?.let { vm.exportReport(hex, it, proposedName) } }
@@ -767,7 +785,7 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                 // The proposed name is held until the picker returns: it is the one the screen
                 // displays afterwards. Recomputing it in the callback would give a different name
                 // if choosing the location crossed midnight.
-                var proposedName by remember { mutableStateOf("") }
+                var proposedName by rememberSaveable { mutableStateOf("") }
                 val creator = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.CreateDocument("text/markdown"),
                 ) { uri -> uri?.let { vm.save(it, proposedName) } }

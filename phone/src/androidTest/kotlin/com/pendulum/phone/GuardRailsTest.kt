@@ -106,7 +106,7 @@ class GuardRailsTest {
     /**
      * The hierarchy of the quantities, which is a decision and not a layout preference: the
      * fundamental rhythm in seconds is the quantity being **followed** — its night to night
-     * variability is twelve times smaller and it requires no denominator — whereas the hourly count
+     * variability is about 3.5 times smaller and it requires no denominator — whereas the hourly count
      * is present but in second place, because that is what a sleep physician knows how to read.
      *
      * What the test checks above all is the sentence saying that no published threshold applies to
@@ -158,6 +158,13 @@ class GuardRailsTest {
         // necessarily fit in the height — on a Pixel 10 Pro Fold unfolded (551 dp) they do not. The
         // bare assertion was therefore measuring the height of the device as much as the content of
         // the screen; it had never been able to show it because Espresso failed earlier.
+        //
+        // The home screen is empty until the database has answered, and `waitForIdle` does not wait
+        // for that read.
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText(text(R.string.home_history_empty), substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onAllNodesWithText(text(R.string.home_history_empty), substring = true)
             .onFirst().performScrollTo().assertIsDisplayed()
 

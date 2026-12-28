@@ -75,10 +75,12 @@ object P1GateExporter {
         "verdict",
     )
 
-    suspend fun exportTo(context: Context, uri: Uri) {
-        withContext(Dispatchers.IO) {
-            context.contentResolver.openOutputStream(uri)?.use { exportCsv(context, it) }
-        }
+    /** @return `false` when the provider opened no stream or the write failed. */
+    suspend fun exportTo(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val stream = context.contentResolver.openOutputStream(uri) ?: error("no stream for $uri")
+            stream.use { exportCsv(context, it) }
+        }.isSuccess
     }
 
     suspend fun exportCsv(context: Context, out: OutputStream) {

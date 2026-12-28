@@ -109,6 +109,7 @@ class RecordingService : Service() {
 
     private var startElapsedMs = 0L
     private var schedule: TickSchedule? = null
+    private var silence: SensorSilence? = null
     private var closedChunks = 0
     private var lastClosedIdx = -1
 
@@ -458,6 +459,7 @@ class RecordingService : Service() {
         lastClosedIdx = current.lastChunkIndex
         startElapsedMs = SystemClock.elapsedRealtime()
         schedule = TickSchedule(TICK_MS, startElapsedMs)
+        silence = SensorSilence(startElapsedMs)
         stopping = false
 
         if (resume) {
@@ -493,6 +495,7 @@ class RecordingService : Service() {
 
     /** Samples, wherever they come from, go here and nowhere else. */
     private val sink = SampleSink { x, y, z, tsNs, arrivalNs, nowMs ->
+        silence?.onSample(nowMs)
         pipeline?.onEvent(x, y, z, tsNs, arrivalNs, nowMs)
         // `nowMs` is `SystemClock.elapsedRealtime()`: the one clock that advances while the SoC
         // is suspended. Deciding the periods here, in the wake of a wake-up that draining the
@@ -588,6 +591,15 @@ class RecordingService : Service() {
             Log.i(TAG, "automatic stop: $reason")
             finalizeSession(reason)
             return
+        }
+        if (silence?.due(SystemClock.elapsedRealtime()) == true) {
+            val m = mode
+            val src = source
+            if (m != null && src != null) {
+                Log.w(TAG, "no sample for ${SensorSilence.LIMIT_MS} ms: registering the sensor again")
+                src.stop()
+                src.start(m, handler, sink)
+            }
         }
         // The notification is only rewritten once a minute: it is the only way to check at a
         // glance that the night is running, but every rewrite is work.

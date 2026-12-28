@@ -354,3 +354,15 @@ sealed interface TrendUiState {
             }
     }
 }
+
+/**
+ * A recording without a result: its date, and the gesture that runs the analysis again.
+ *
+ * @property outdatedResult the night does have a result, but its last analysis was given up.
+ */
+data class UnanalysedNightUi(
+    val sessionHex: String,
+    val readableDate: String,
+    val start: String,
+    val outdatedResult: Boolean = false,
+)

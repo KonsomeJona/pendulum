@@ -6,7 +6,7 @@ import java.io.File
 
 /**
  * What the publication on Google Play changes in the texts around it (revue publication, revue
- * finaux, 2026-12-18): the Console declarations, the two signatures, the users of the old package,
+ * finaux, 2026-12-18): the Console declarations, the signatures, the users of the old package,
  * the questionnaire's outcome, the privacy rights and the release workflow's own manifest check.
  *
  * Every assertion on an absence is paired with one on the sentence that replaced it, so that an
@@ -51,7 +51,10 @@ class PublicationTextsTest {
         val workflow = flat(textOf(".github/workflows/release.yml"))
         assertThat(workflow).contains("https://play.google.com/store/apps/details?id=me.takohi.pendulum")
         assertThat(workflow).contains("PolyForm Noncommercial 1.0.0")
-        assertThat(workflow).contains("signed with a different key")
+        assertThat(workflow).doesNotContain("signed with a different key")
+        assertThat(workflow).contains("signed by Google Play").contains("uninstall")
+        // The page is read before and after the listing goes online: it must be true both times.
+        assertThat(workflow).containsIgnoringCase("when the listing is live")
         assertThat(workflow).doesNotContainIgnoringCase("open source")
     }
 
@@ -66,13 +69,43 @@ class PublicationTextsTest {
     }
 
     @Test
-    fun `the two sources carry two signatures, and the texts say so`() {
+    fun `from 0_3_2 both sources carry one signature, and 0_3_0 and 0_3_1 are told to uninstall`() {
         val site = flat(textOf("docs-site/index.html"))
         assertThat(site).doesNotContain("need not be signed with the same key")
-        assertThat(site).contains("Google Play signs its copies with a key of its own")
+        assertThat(site).doesNotContain("Google Play signs its copies with a key of its own")
+        assertThat(site).contains("From 0.3.2, the APK files on GitHub are the ones signed by Google Play")
+        assertThat(site).contains("Coming from version 0.3.0 or 0.3.1?")
         val release = flat(textOf("docs/09-release.md"))
         assertThat(release).doesNotContain("Play may sign with its own key")
-        assertThat(release).contains("Google Play signs its copies with a key of its own")
+        assertThat(release).doesNotContain("Google Play signs its copies with a key of its own")
+        assertThat(release).contains("Coming from 0.3.0 or 0.3.1").contains("signed by Google Play")
+    }
+
+        @Test
+    fun `the public texts quote the sources as they were read`() {
+        // Skeba 2016 gives 3.6 % for the logarithm of the interval: in seconds it is 12.7 % against
+        // 44.0 %, not twelve times less. Terrill 2013 measured at the great toe. The study of the
+        // 16/h cut-off is Kobayashi's.
+        val public = listOf(
+            "README.md", "docs/01-overview.md", "docs/02-science.md", "docs/06-interface.md",
+            "docs/08-screens.md", "docs-site/index.html", "docs-site/app.js",
+            "phone/src/main/res/values/strings.xml",
+            "fastlane/metadata/android/en-US/full_description.txt",
+            "fastlane/metadata/android/fr-FR/full_description.txt",
+        )
+        for (path in public) {
+            val text = flat(textOf(path))
+            for (old in listOf("twelve times", "Twelve times", "douze fois", "Aritake", "Many physicians are not concerned below it")) {
+                assertThat(text).describedAs("$path: $old").doesNotContain(old)
+            }
+        }
+        for (path in listOf("README.md", "docs/01-overview.md", "docs/02-science.md", "docs-site/index.html")) {
+            val text = flat(textOf(path))
+            assertThat(text).describedAs(path).contains("12.7 %").contains("great toe")
+        }
+        assertThat(flat(textOf("docs/06-interface.md"))).contains("Kobayashi")
+        assertThat(flat(textOf("fastlane/metadata/android/en-US/full_description.txt"))).contains("three and a half times less")
+        assertThat(flat(textOf("fastlane/metadata/android/fr-FR/full_description.txt"))).contains("trois fois et demie moins")
     }
 
     @Test

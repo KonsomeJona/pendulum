@@ -49,6 +49,7 @@ class SensorPipeline(
     private val bz = FloatArray(ChunkFormat.MAX_SAMPLES_PER_BLOCK)
     private var count = 0
     private var tFirstNs = 0L
+    private var firstArrivalNs = 0L
     private var tLastNs = 0L
     private var pendingFlags = 0
     private var lastArrivalNs = 0L
@@ -96,6 +97,7 @@ class SensorPipeline(
 
         if (count == 0) {
             tFirstNs = tsNs
+            firstArrivalNs = arrivalNs
             if (offBody()) pendingFlags = pendingFlags or ChunkFormat.FLAG_OFF_BODY
         }
         bx[count] = x
@@ -108,7 +110,7 @@ class SensorPipeline(
     /** Writes the block in progress, if there is one. To be called before any session close. */
     fun flushBlock(nowMs: Long) {
         if (count == 0) return
-        val closed = store.writeBlock(bx, by, bz, count, tFirstNs, tLastNs, pendingFlags, nowMs)
+        val closed = store.writeBlock(bx, by, bz, count, tFirstNs, tLastNs, pendingFlags, nowMs, firstArrivalNs)
         count = 0
         pendingFlags = 0
         closed?.let(onChunkClosed)

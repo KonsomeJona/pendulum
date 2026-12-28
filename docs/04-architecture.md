@@ -2,7 +2,7 @@
 
 > **Pendulum** measures periodic limb movements in sleep from a smartwatch worn at the ankle, and
 > tracks the *rhythm* between them rather than their number. It measures; it does not
-> interpret — a real measurement to take to a physician, not a diagnosis and not a medical device — see
+> interpret — figures to take to a physician, not a diagnosis and not a medical device — see
 > [what this is, and what it is not](../README.md#what-this-is-and-what-it-is-not).
 
 How Pendulum is put together: which code lives where and why, how eight hours of 50 Hz accelerometry
@@ -12,8 +12,8 @@ reach the phone without either losing a night or spending the battery that was m
 
 This document describes decisions and their reasoning. Where a figure is an engineering estimate
 rather than a measurement, that is stated in the same sentence. The `wear` and `phone` modules described
-here are now implemented, build, and run on emulators; **every runtime figure below remains an
-estimate**. The byte layout in §3 is read from the code, not from the design notes.
+here are implemented and have run on emulators and on real devices; **the energy figures below remain
+estimates** unless a sentence says otherwise. The byte layout in §3 is read from the code, not from the design notes.
 
 Two companions, both carrying what this file compresses.
 [`workings/CAPTURE-ARCHITECTURE.md`](workings/CAPTURE-ARCHITECTURE.md) holds the energy arithmetic worked out in
@@ -335,8 +335,8 @@ Non-negotiable details:
   is a pure class that takes the clock as a parameter and hands back the duration actually covered, so
   the off-body counter accumulates real seconds. The tick itself stays a `Handler` and stays free:
   the decision runs in the wake of a flush the FIFO causes anyway, and wakes nothing.
-- The wake lock is acquired **without a timeout**. This is a sideloaded personal application, so
-  there is no store constraint, and a timeout that expires at 4 a.m. is a silent bug.
+- The wake lock is acquired **without a timeout**. A timeout that expires at 4 a.m. is a
+  silent bug; the lock is released by the stop path instead.
 - The notification uses an `IMPORTANCE_LOW` channel: no sound, no vibration, `setOngoing(true)`,
   `setSilent(true)`.
 
@@ -880,8 +880,8 @@ energy trade-off — the 2 mAh gap is smaller than the error bars — but a prud
 while the battery budget was an estimate; the P1 report measures it per night. `PUSH_EVERY_N_CHUNKS` is exposed as a developer
 setting so it can be moved to 1 after the first measurement campaign.
 
-Continuous streaming is the genuinely ruinous option, and not because of the bytes: 115 KB over a
-night is nothing. It is ruinous because of the **service rate of the link**. One message per second
+Continuous streaming is the expensive option, and not because of the bytes: 115 KB over a
+night is nothing. The cost comes from the **service rate of the link**. One message per second
 forbids the Bluetooth link from dropping back to sniff mode and the application processor from
 suspending: 20 mA × 8 h = 160 mAh, 52 % of the battery, up to 100 % once the AP never suspends. A
 30 s heartbeat variant costs about 16 mAh (5.2 %) and is bearable — but it still does not carry the
@@ -928,7 +928,7 @@ when a key is renamed, whereas here a layout change is rejected at the first byt
 | `/pendulum/live/<hex>` | watch → phone, urgent | `LivePreview`: counters, battery, gaps, `syncBacklogged`, 900-byte envelope. **Replaced** each burst, never accumulated |
 | `/pendulum/ack/<hex>` | phone → watch, urgent | `Ack`: `ackedUpTo`, `bitmapBase`, `ackedBitmap`, `needResend` |
 | `/pendulum/erase` | phone → watch, urgent | `Erasure`: the instant of the erasure, and the nights the phone held then. Not per session — see below |
-| `/pendulum/sweep/<hex>` | watch → phone (channel) | bulk catch-up stream, specified but not yet implemented in `format` |
+| `/pendulum/sweep/<hex>` | watch → phone (channel) | bulk catch-up stream (§4.5), not implemented: the catch-up goes through the chunk items |
 
 The chunk index is zero-padded to five digits because lexicographic path order must coincide with
 chunk order; otherwise a sorted listing hands over chunk 10 before chunk 2.
@@ -981,12 +981,10 @@ every path family of the protocol from the replicated store at that moment, whic
 "before T" precise, and it never lets the watch side block the local erasure: a watch that cannot be
 told is reported, not obeyed.
 
-**One line is missing for that order to arrive.** The watch's `AckObserver` handles the item, but the
-service is declared in the manifest with a `DATA_CHANGED` filter on `/pendulum/ack` alone, and an
-intent filter that does not match a path does not deliver it. Until `/pendulum/erase` is added there,
-the phone puts an order that the watch never reads — and, this being the Data Layer, nothing says so:
-the failure mode is silence, which is what the manifest fix has to be checked against on a device
-rather than in a unit test.
+**The order arrives only if the manifest says so.** The watch's `AckObserver` handles the item, and the
+service declares a `DATA_CHANGED` filter on `/pendulum/erase` as well as on `/pendulum/ack`. An intent
+filter that does not match a path does not deliver it, and nothing says so: until that line was added,
+the phone put an order that the watch never read.
 
 The chunk index is also the acknowledgement's order of work. `reconcileAck` walks the session's files
 by index, and it stops deleting *items* at the first failure — this runs inside a GMS callback, where
@@ -1090,8 +1088,8 @@ that counts for less.
 ### 4.7 The night that arrives intact and then disappears
 
 Everything above is about losing samples. This one loses a night that was never damaged, and it is
-worth its own section because every check upstream of it passes. *Found 12 August 2026; the
-correction below was being applied as this was written.*
+worth its own section because every check upstream of it passes. *Found 12 August 2026 and corrected
+since; the description is kept because the shape of the failure is instructive.*
 
 A night with **no analysable sleep** — the watch ran, the chunks arrived, the CRCs matched, but the
 sleep mask leaves zero analysable minutes — divides by zero. The index is defined as movements over
@@ -1107,7 +1105,7 @@ events and the results together, so the abort rolls back all three, `analyzedAtM
 the worker catches the exception and asks to be retried — which fails again, identically, for as long
 as it is retried.
 
-**What the user sees is nothing at all.** The night is recorded, transferred in full, acknowledged,
+**What the user saw was nothing at all.** The night is recorded, transferred in full, acknowledged,
 and deleted from the watch, exactly as designed. It is simply absent from the trend and from the
 night list afterwards, because the `comparable_night` view joins the results table and there is no
 result row. No error is raised, no flag is set, and the one state that would have carried the
@@ -1119,7 +1117,7 @@ number, but a silence produced by a guard rail firing in a place that could not 
 
 **The correction, stated so that it is not confused with the defect.** A refusal must survive
 storage. The columns that can legitimately hold *no answer* — the index in each of its variants, the
-fundamental period, the miss rate — become nullable, and the write path maps a non-finite value to
+fundamental period, the miss rate — are nullable, and the write path maps a non-finite value to
 `NULL` at the boundary rather than letting it arrive there by accident. The idiom already existed one
 field away in the same function, where the calibration gain is written as
 `gainCalG.takeIf { it.isFinite() }`; what was missing was applying it to the fields that decide

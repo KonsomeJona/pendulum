@@ -160,8 +160,8 @@ object Situations {
             )
         }
 
-        // 2. Watch discharged during the night. The number stays, but it is most likely
-        //    under-estimated: movements concentrate in the second half of the night.
+        // 2. Watch discharged during the night. The number stays, but it is not
+        //    comparable with that of a full night: movements are not spread evenly over it.
         val battery = session?.batteryPctLast
         if (battery != null && battery < Mapping.LOW_BATTERY_THRESHOLD_PCT) {
             return PendulumError(

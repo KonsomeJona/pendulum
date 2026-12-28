@@ -1,18 +1,18 @@
-Pendulum tells you whether your legs move periodically while you sleep, and, when it can, at what rhythm, using a smartwatch worn at the ankle.
+Pendulum estimates whether your legs move periodically while you sleep, and, when it can, at what rhythm, using a Wear OS watch worn at the ankle. It is two applications, phone and watch: both are needed.
 
-A MEASUREMENT, NOT AN INTERPRETATION. Pendulum gives you a real measurement, with its weaknesses measured rather than hidden. The accelerometer readings are real; the published duration and series rules are applied to them, with detection thresholds of the project's own choosing. On synthetic nights the app keeps about half of the true index, and 15% when leg movements are strong. A high figure over several nights is a reason to show these nights to a sleep physician; a low figure is not a reason not to worry.
+A MEASUREMENT, NOT AN INTERPRETATION. Pendulum applies the published duration and series rules to the watch's accelerometer readings, with detection thresholds of the project's own choosing. On synthetic nights the app keeps about half of the true index, and 15% when leg movements are strong. A high figure over several nights is a reason to show these nights to a sleep physician; a low figure is not a reason not to worry.
 
 What it is not: a medical device, an official health application, or a diagnosis. It has not been reviewed or approved by any health authority and has never been validated against a sleep study. Take the result to a physician; do not take a treatment decision from it, and do not let a reassuring number stop you from seeing someone if you have symptoms.
 
 WHAT IT MEASURES
 
-Periodic limb movements are involuntary leg movements that recur at regular intervals through the night. They are the motor sign associated with restless legs syndrome and periodic limb movement disorder, and most people who have them are unaware of them, because they happen during sleep.
+Periodic limb movements are involuntary leg movements that recur at regular intervals, in runs, during sleep. They are the motor sign associated with restless legs syndrome and periodic limb movement disorder.
 
 The conventional measure is a count per hour of sleep. Pendulum computes it and puts it in the report for a physician, because that is what a sleep specialist reads; it is not the number the application follows over time.
 
 WHY THE RHYTHM RATHER THAN THE COUNT
 
-A pendulum's period does not depend on how far it swings. The same split applies here. In a published two-night study, the hourly count varied by about 43% from one night to the next and the mean (log) interval between movements by 3.6%: twelve times less. That stability belongs to the physiological quantity, not to this application's estimate of it. In the test harness the estimate is off by a median of 11%; the chain the application runs returns a rhythm on 9 synthetic nights out of 20, and nothing on the others. The interval also needs no denominator: it comes from the movement times alone.
+For small swings, a pendulum's period hardly depends on how far it swings: hence the name. In a published study of 29 people with restless legs, recorded two nights in a sleep laboratory, the hourly count varied by 44% on average from one night to the next, and the mean interval between movements, in seconds, by about 13%: roughly three and a half times less. That stability belongs to the laboratory measurement, not to this application's estimate. In the test harness the estimate is off by a median of 11%; the chain the application runs returns a rhythm on 9 synthetic nights out of 20, and nothing on the others. The interval is not divided by hours of sleep, which are themselves an estimate.
 
 So Pendulum tracks the fundamental rhythm, in seconds, and reports the count separately.
 

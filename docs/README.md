@@ -2,7 +2,7 @@
 
 > **Pendulum** measures periodic limb movements in sleep from a smartwatch worn at the ankle, and
 > tracks the *rhythm* between them rather than their number. It measures; it does not
-> interpret — a real measurement to take to a physician, not a diagnosis and not a medical device — see
+> interpret — figures to take to a physician, not a diagnosis and not a medical device — see
 > [what this is, and what it is not](../README.md#what-this-is-and-what-it-is-not).
 
 **This page is the entrance.** Every other file in this directory answers one question well and
@@ -32,7 +32,7 @@ substance:
 
 1. [`02-science.md`](02-science.md) — what these movements are, how a sleep laboratory scores them,
    and why this application tracks the interval between them instead of counting them per hour. It
-   ends with a section headed *what is genuinely unknown*, which is the honest part.
+   has a section headed *what is genuinely unknown*.
 2. [`09-release.md`](09-release.md) §1 — what to install, and the **second device** you will need
    for sleep timing. One sensor cannot honestly measure both the movements and the sleep they happen
    in, and [`05-devices.md`](05-devices.md) §5 ranks the options, including the one that costs
@@ -50,8 +50,8 @@ defect to be fixed in a later version.
    *which numbers in this project are inferences rather than citations* is the one to check first.
 2. [`07-validation.md`](07-validation.md) — the adversarial account of the testing. Its §4.3 is the
    one that matters: the rhythm estimator, measured under the miss rate the detector actually
-   produces, is wrong by 11 % where it answers at all and refuses to answer on 18 synthetic nights
-   out of 20. **Nothing here has been validated against polysomnography.**
+   produces, is wrong by 11 % (median) and refuses to answer on 18 synthetic nights out of 20 in
+   the test harness; the chain the application runs answers on 9 out of 20. **Nothing here has been validated against polysomnography.**
 3. [`references.md`](references.md) — every source with its access status: read in full, abstract
    only, or known second-hand. Entries marked *none* are where this project is weakest.
 
@@ -69,9 +69,8 @@ defect to be fixed in a later version.
 4. [`06-interface.md`](06-interface.md) and [`08-screens.md`](08-screens.md) as the work requires —
    the first for the rules the interface obeys, the second for what it currently looks like on real
    hardware.
-5. [`../CONTRIBUTING.md`](../CONTRIBUTING.md) before opening a pull request. It carries the
-   licensing terms of contributions and the DCO sign-off, the three rules that are not negotiable in `algo`, and a short list
-   of changes that will be refused whatever their quality.
+5. [`../CONTRIBUTING.md`](../CONTRIBUTING.md) before spending time on a change: outside code is not
+   accepted for now, and that file says why. It also carries the ground rules of the code.
 
 ### You want to judge whether the method holds
 
@@ -106,7 +105,7 @@ condenses it. Its §9 and §12.7 hold the commands, reusable as they stand.
 | [`06-interface.md`](06-interface.md) | Anyone working on the phone application. Interface principles, screens, data visualisation, and the rules that keep uncertainty legible rather than compressed into one large coloured number. |
 | [`07-validation.md`](07-validation.md) | Anyone evaluating whether the method is sound. The adversarial review: the defects found, the ways the number can be wrong while looking credible, and what would have to be measured to trust it. |
 | [`08-screens.md`](08-screens.md) | Anyone who wants to see what the interface actually looks like. Screenshots from emulators and from real devices, with the defects that only a real render exposed — and the reasoning behind each screen's shape. |
-| [`09-release.md`](09-release.md) | Anyone installing a build, or cutting the next release. What is in a release, why both halves must come from the same one, and the signing setup. |
+| [`09-release.md`](09-release.md) | Anyone installing a build, or cutting the next release. What is in a release, why both applications are needed and must carry the same signature, and the signing setup. |
 | [`references.md`](references.md) | Full bibliography, with the access status of each source — read in full, abstract only, or cited second-hand. |
 
 ---
@@ -196,8 +195,8 @@ came to be published with two different volume numbers. **One authority table** 
 
 Stated so that silence is not read as coverage.
 
-- **The runtime figures are estimates.** Every one of them in
-  [`04-architecture.md`](04-architecture.md) is an engineering estimate; the measured ones come from
+- **The runtime figures are estimates.** The energy figures in
+  [`04-architecture.md`](04-architecture.md) are engineering estimates; the measured ones come from
   the P1 report, which the application computes from recorded nights.
   [`01-overview.md`](01-overview.md) §5 says how.
 - **There is no user manual.** [`09-release.md`](09-release.md) §1 covers installation and first run;

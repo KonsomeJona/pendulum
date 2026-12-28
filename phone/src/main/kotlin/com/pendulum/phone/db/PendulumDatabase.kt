@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
@@ -24,7 +25,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * the schema is exported into `phone/schemas/` (the Room Gradle plugin, `phone/build.gradle.kts`)
  * so that the migration is verifiable rather than taken on trust. The v1 export is committed there,
  * `SchemaExportTest` fails without it and CI fails when a build changes it. `exportSchema = true`
- * stays true **even now that the database is at v1 and there is not a single migration left**: it
+ * stays true: it
  * is today's export that will make tomorrow's migration verifiable, and it cannot be produced after
  * the fact.
  *
@@ -114,8 +115,20 @@ abstract class PendulumDatabase : RoomDatabase() {
     abstract fun maintenanceDao(): MaintenanceDao
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val NAME = "pendulum.db"
+
+        /** v2 changes the reference night of `comparable_night`, and no table. */
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP VIEW IF EXISTS `comparable_night`")
+                db.execSQL(CREATE_COMPARABLE_NIGHT)
+            }
+        }
+
+        /** Room compares this text with its own, character for character: see rule 2 above. */
+        internal val CREATE_COMPARABLE_NIGHT =
+            "CREATE VIEW `comparable_night` AS " + ComparableNightSql.SQL.trim()
 
         @Volatile
         private var instance: PendulumDatabase? = null
@@ -130,8 +143,7 @@ abstract class PendulumDatabase : RoomDatabase() {
                 // `onDelete = CASCADE` is decorative and deleting a night would leave its chunks
                 // and its results in the database, attached to nothing.
                 .addCallback(Callback)
-                // No `.addMigrations(...)`: the database is at v1 and no earlier version exists on
-                // any device. The line will come back with the first migration.
+                .addMigrations(MIGRATION_1_2)
                 // Deliberately absent: .fallbackToDestructiveMigration()
                 .build()
 

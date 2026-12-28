@@ -45,7 +45,7 @@
         "name": "Why do my legs jerk or twitch while I sleep?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Involuntary leg movements during sleep are common, and when they recur at regular intervals — typically every 20 to 40 seconds, in runs — sleep physicians call them periodic limb movements. Most people who have them do not know: they happen during sleep, and a bed partner is usually the only witness. Pendulum measures whether yours follow that rhythm and how regular it is. What the rhythm means for you is a question for a physician."
+          "text": "Involuntary leg movements during sleep are common. When they recur at regular intervals, often some 15 to 30 seconds apart and in runs, sleep physicians call them periodic limb movements. They happen during sleep, so it is often a bed partner who notices them. Pendulum estimates whether yours follow such a rhythm and how regular it is. What the rhythm means for you is a question for a physician."
         }
       },
       {
@@ -61,7 +61,7 @@
         "name": "Can a smartwatch measure restless legs syndrome?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "It can measure the leg movements associated with it, which is not the same thing. Restless legs syndrome is diagnosed clinically, from what you feel while awake — an urge to move, worse at rest, worse in the evening, relieved by movement. The night-time movements are a supporting sign, not the diagnosis. So a watch can give a physician a measurement they would otherwise have to take on trust, and it cannot replace the consultation."
+          "text": "It can measure the leg movements associated with it, which is not the same thing. Restless legs syndrome is diagnosed clinically, from what you feel while awake — an urge to move, worse at rest, worse in the evening, relieved by movement. The night-time movements are a supporting sign, not the diagnosis. A watch can add an estimate of those movements to what you describe to a physician; it cannot replace the consultation."
         }
       },
       {
@@ -69,7 +69,7 @@
         "name": "My partner says I kick in my sleep. How can I know how often?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "That is exactly the observation this was built around, and the honest answer is that one night tells you very little: in people whose disorder is confirmed, the hourly count varies by about 43 % on average from one night to the next. Pendulum therefore refuses to show any trend before three eligible nights, and reports every figure with the uncertainty around it."
+          "text": "By recording several nights. One night tells you very little: in people with restless legs syndrome recorded in a laboratory, the hourly count varies by about 43 % on average from one night to the next. Pendulum therefore refuses to show any trend before three eligible nights, and reports every figure with the uncertainty around it."
         }
       },
       {
@@ -77,7 +77,7 @@
         "name": "What is the difference between restless legs syndrome and PLMD?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Restless legs syndrome is about sensations while you are awake. Periodic limb movement disorder is about movements while you are asleep, and it is diagnosed when those movements disturb sleep and nothing else explains them. The two overlap — most people with restless legs also have the night-time movements — but they are separate diagnoses. Pendulum measures movement, so it only ever sees one half of that picture."
+          "text": "Restless legs syndrome is about sensations while you are awake. Periodic limb movement disorder is about movements while you are asleep, and it is diagnosed when those movements disturb sleep and nothing else explains them. The two overlap — in a study of 133 people with restless legs, 80 % had more than 5 periodic movements per hour of sleep (Montplaisir et al., 1997) — but they are separate diagnoses. Pendulum measures movement, so it only ever sees one half of that picture."
         }
       },
       {
@@ -93,7 +93,7 @@
         "name": "Which watch do I need?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "A Wear OS watch, worn at the ankle. It is the only class of consumer device whose raw accelerometer a third-party app can read all night — Fitbit, Oura, Whoop and Garmin expose processed vendor metrics instead. You also need a second source of sleep timing that writes to Health Connect, because one sensor cannot honestly measure both the movements and the sleep they happen in."
+          "text": "A Wear OS watch, worn at the ankle: Wear OS lets an application read the raw accelerometer all night, which rings and closed bands do not. Other platforms may allow it too, but Pendulum is written for Wear OS. You also need a second source of sleep timing that writes to Health Connect, because one sensor cannot honestly measure both the movements and the sleep they happen in."
         }
       }
     ]
@@ -138,16 +138,16 @@
       <canvas id="swingCanvas" class="swing-canvas" role="img"
         aria-label="Animation of a pendulum whose swing decays while the tick marks recording each crossing stay evenly spaced."></canvas>
       <figcaption class="swing-cap">
-        Huygens, 1656: a pendulum's period does not depend on how far it swings. The swing above
-        decays; the tick marks below it — one per crossing — stay evenly spaced. The same split runs
-        through this project.
+        For small swings, a pendulum's period hardly depends on how far it swings. The swing above
+        decays; the tick marks below it — one per crossing — stay evenly spaced. Pendulum takes its
+        name from that: it follows the interval, not the number.
       </figcaption>
     </figure>
 
     <div class="isnot">
       <div class="isnot-card isnot-is">
         <p class="isnot-tag">What this is</p>
-        <p>A <strong>real measurement</strong>, with weaknesses that are measured rather than hidden.
+        <p>A <strong>measurement</strong>, with weaknesses stated in figures.
         The accelerometer readings are real. The published rules for the duration of a movement and
         for what makes a series are applied to them; the detection thresholds are this project's own,
         because the published ones are defined on muscle activity, not acceleration. On synthetic
@@ -174,7 +174,8 @@
       <span class="pill">Pre-alpha</span>
       <span class="status-txt">All five modules build; the signal chain is covered by unit tests on the two pure-JVM modules.</span>
     </p>
-    <p class="status-txt">On Google Play for the phone and the watch, or as APK files from GitHub:
+    <p class="status-txt">Two applications, phone and watch, both needed. As APK files from GitHub, and
+    from Google Play when the listing is live:
     <a href="#install">the installation guide, step by step</a>.</p>
   </div>
 </section>
@@ -193,9 +194,9 @@
       <div class="device">
         <p class="device-where">Ankle</p>
         <p class="device-what">A Wear OS watch</p>
-        <p class="device-why">The only class of consumer device whose <strong>raw</strong>
-        accelerometer a third-party app can read at 50 Hz for eight hours. Fitbit, Oura, Whoop and
-        Garmin expose aggregated vendor metrics, never the sample stream.</p>
+        <p class="device-why">Pendulum needs the <strong>raw</strong> accelerometer samples at
+        50 Hz, all night, and Wear OS gives them to an application. Rings and closed bands publish
+        scores computed by the vendor instead.</p>
       </div>
       <div class="device">
         <p class="device-where">Wrist, finger, or under the mattress</p>
@@ -210,12 +211,13 @@
       sleep session commonly runs on for hours after the watch has stopped — a watch whose battery
       died at 3 a.m. does not stop the phone that scores the night — and that sleep contributes
       nothing to the numerator, since no movement can be detected where nothing was recorded.
-      Left in the denominator it would divide the index by as much as two: an error in the
-      reassuring direction, which is the one direction this project cannot afford.
+      Left in the denominator it would lower the index, by as much as half: an error in the
+      reassuring direction.
     </p>
     <p class="note measure">
-      An accelerometer does the work, not a gyroscope. A movement lasting 0.5 to 10 seconds is fully
-      described by acceleration, and a gyroscope costs 3 to 40 times the current for nothing.
+      The application reads the accelerometer and not the gyroscope: the scoring rules it applies need
+      the timing and the size of a movement, which acceleration gives, and a gyroscope draws more
+      current.
     </p>
   </div>
 </section>
@@ -235,40 +237,43 @@
     <div class="reasons">
       <div class="reason">
         <p class="reason-tag">Stability</p>
-        <p>Night-to-night variability of the hourly count is <strong>43.2 % ± 37.1</strong>; of the
-        mean log inter-movement interval, <strong>3.6 % ± 3.7</strong>. Significantly more stable
-        (p &lt; 0.001). Note the spreads: ±37.1 is of the same order as the value it accompanies.
-        <span class="cite">Skeba et al., <em>Sleep Med</em> 2016, PMID 26847989 — measured on
-        untreated RLS patients, by polysomnography</span></p>
-        <p class="reason-caveat"><strong>What this figure is not.</strong> Those 3.6 % are what
-        polysomnography achieves. This application does not: its own estimator carries about
-        <strong>11.3 %</strong> in the test harness, and the chain it runs declines to publish a
-        rhythm on 11 simulated nights out of 20 rather than publish a fit it does not trust. The stability above is the reason for
-        following the interval rather than the count; it is not a performance this software has
-        demonstrated.</p>
+        <p>From one night to the next, the hourly count varied by <strong>44.0 % ± 36.9</strong> on
+        average, and the mean interval between movements, in seconds, by
+        <strong>12.7 % ± 12.4</strong>: about three and a half times less. The spreads are as large
+        as the averages: some people vary little, others a great deal.
+        <span class="cite">Skeba et al., <em>Sleep Med</em> 2016, PMID 26847989, table 2, movements
+        during sleep — 29 people with RLS off medication, two consecutive nights of
+        polysomnography. The abstract gives 3.6 % for the <em>logarithm</em> of the interval, which
+        is another scale and not a twelvefold gain.</span></p>
+        <p class="reason-caveat"><strong>What this figure is not.</strong> It is measured by polysomnography, not by
+        this application, whose own estimate adds an error: a median of <strong>11.3 %</strong> on
+        simulated nights in the test harness. The chain the application runs returns no rhythm on 11
+        simulated nights out of 20. The figure above is the reason for following the interval rather
+        than the count; it is not a performance of this software.</p>
         <div class="varbars">
           <div class="varbar">
             <span class="varbar-lab">Hourly count</span>
             <span class="varbar-track"><span class="varbar-fill varbar-rose" style="--w:100%"></span></span>
-            <span class="varbar-num">43.2 %</span>
+            <span class="varbar-num">44.0 %</span>
           </div>
           <div class="varbar">
-            <span class="varbar-lab">Mean log interval</span>
-            <span class="varbar-track"><span class="varbar-fill varbar-brass" style="--w:8.3%"></span></span>
-            <span class="varbar-num">3.6 %</span>
+            <span class="varbar-lab">Mean interval, in seconds</span>
+            <span class="varbar-track"><span class="varbar-fill varbar-brass" style="--w:28.9%"></span></span>
+            <span class="varbar-num">12.7 %</span>
           </div>
         </div>
       </div>
       <div class="reason">
         <p class="reason-tag">No denominator</p>
-        <p>The inter-movement interval and the periodicity index are computed from the movement
-        onsets alone. The hourly count needs hours of sleep — and when that estimate comes from the
-        same accelerometer that supplies the movements, the metric is circular and self-amplifying.</p>
+        <p>The inter-movement interval and the periodicity index are computed from the times of the
+        movements; the sleep estimate only says which ones count as asleep. The hourly count needs hours of sleep — and when that estimate comes from the
+        same accelerometer that supplies the movements, the count becomes circular.</p>
       </div>
       <div class="reason">
         <p class="reason-tag">Scale</p>
-        <p><strong>39 %</strong> of movements scored on EMG produce no detectable motion at an
-        ankle-worn sensor. An accelerometric count is a different quantity, not a noisy estimate of
+        <p>In nine people, <strong>39 %</strong> of the movements scored on EMG (4.8 % to 69.6 %
+        depending on the person) produced no movement detectable by an accelerometer on the
+        <strong>great toe</strong>. No published figure for the ankle was found; geometry suggests a higher one. An accelerometric count is a different quantity, not a noisy estimate of
         the EMG one, so the 15/h clinical threshold does not transfer. The application still names
         it, as a sleep-laboratory threshold, because it is the number a physician will ask
         about — and says that a figure below it is not reassuring.
@@ -285,9 +290,10 @@
           Suppose the detector misses a fraction <span class="mono">p</span> of the movements,
           independently. The count falls in direct proportion. The rhythm does not: a missed movement
           merges two 21 s intervals into one 42 s interval, which is a <strong>harmonic of the
-          fundamental, not noise</strong>. The information is displaced, not destroyed — and the
-          mixture model that separates the harmonics recovers the fundamental and measures
-          <span class="mono">p</span> at the same time.
+          fundamental, not noise</strong>. A mixture model can in principle separate the harmonics,
+          recover the fundamental and estimate <span class="mono">p</span> at the same time. This
+          demonstration shows the principle, with a model that is exactly right; it is not a
+          measurement of what the application achieves.
         </p>
       </div>
 
@@ -298,7 +304,7 @@
         <output class="demo-value mono" id="missValue" for="missRate">0 %</output>
         <div class="demo-ticks" aria-hidden="true">
           <span class="demo-tick" style="--at:0%"><span>0</span></span>
-          <span class="demo-tick demo-tick-mark" style="--at:65%"><span>39 % — Terrill</span></span>
+          <span class="demo-tick demo-tick-mark" style="--at:65%"><span>39 % — Terrill, great toe</span></span>
           <span class="demo-tick" style="--at:100%"><span>60</span></span>
         </div>
       </div>
@@ -316,25 +322,26 @@
           <p class="metric-val mono"><span id="rawVal">21.0</span> <span class="metric-unit">s</span></p>
           <span class="metric-track"><span class="metric-fill metric-fill-blue" id="rawBar"></span></span>
           <p class="metric-foot">Bias <span class="mono" id="biasVal">+0.000</span> nats ·
-          interval <span class="mono" id="multVal">×1.00</span>. Published night-to-night variability
-          is 0.11 nats at a 21 s interval.</p>
+          interval <span class="mono" id="multVal">×1.00</span>. 1 nat is a factor of 2.7.</p>
         </div>
         <div class="metric metric-brass">
-          <p class="metric-tag">Fundamental, deconvolved · <span class="metric-fate">holds</span></p>
+          <p class="metric-tag">Fundamental, ideal model · <span class="metric-fate">unchanged</span></p>
           <p class="metric-val mono">21.0 <span class="metric-unit">s</span></p>
           <span class="metric-track"><span class="metric-fill metric-fill-brass" id="funBar"></span></span>
-          <p class="metric-foot">Recovered by the harmonic mixture model, together with an estimate
-          of <span class="mono">p</span> itself — which doubles as a night-comparability check.</p>
+          <p class="metric-foot">What a perfect separation would return. On simulated nights the
+          application returns a rhythm on 9 nights out of 20, and nothing on the others.</p>
         </div>
       </div>
 
       <figure class="hist">
         <canvas id="histCanvas" class="hist-canvas" role="img"
-          aria-label="Distribution of observed intervals. As the miss rate rises, mass moves from the 21 second peak onto harmonics at 42, 63 and 84 seconds; the fundamental centroid stays at 21 seconds while the raw mean of the distribution moves to the right."></canvas>
+          aria-label="Distribution of observed intervals. As the miss rate rises, mass moves from around 21 seconds towards its multiples at 42, 63 and 84 seconds, without forming separate peaks; the fundamental stays marked at 21 seconds while the raw mean of the distribution moves to the right."></canvas>
         <figcaption class="hist-cap">
-          <span class="key"><span class="key-swatch key-blue"></span>Observed distribution of intervals
-          (synthetic, log-normal with σ = 0.3, mixed over harmonics with weights
-          <span class="mono">w<sub>k</sub> ∝ p<sup>k−1</sup>(1−p)</span>)</span>
+          <span class="key"><span class="key-swatch key-blue"></span><span>Observed distribution of intervals
+          (synthetic: log-normal with σ = 0.52, the spread Skeba et al. report during sleep in RLS, around a median of 21 s, mixed over
+          harmonics with weights <span class="mono">w<sub>k</sub> ∝ p<sup>k−1</sup>(1−p)</span>). At
+          that spread the harmonics overlap instead of forming separate peaks, which is what makes
+          the separation difficult.</span></span>
           <span class="key"><span class="key-line key-line-brass"></span>Fundamental μ — solid, stays at 21 s</span>
           <span class="key"><span class="key-line key-line-rose"></span>Raw mean of the log distribution — dashed, drifts right</span>
         </figcaption>
@@ -351,8 +358,9 @@
       <span class="mono">E[ln N] = Σ p<sup>k−1</sup>(1−p)·ln k</span> for the bias, and a proportional
       fall for the count. At <span class="mono">p = 0.39</span> the bias is
       <strong>+0.357 nats</strong>, an interval multiplied by <strong>1.43</strong> — a true 21 s
-      rhythm reads as 30.0 s. That is 3.3 times the night-to-night variability the whole method rests
-      on, which is why deconvolution is not a refinement but the condition for the metric to exist.
+      rhythm reads as 30.0 s. A shift of 43 % is more than three times the 12.7 % by which the interval
+      varies from one night to the next, so the raw mean cannot be used as it is, and the harmonics
+      have to be separated first.
     </p>
   </div>
 </section>
@@ -437,7 +445,7 @@
         <p class="aside-tag">From ĝ · off-chain</p>
         <p class="aside-h">Posture detector</p>
         <p class="aside-b">A change of more than 20° over ±2 s, held within 10° for 10 s. A turn moves
-        gravity by up to 1 g — fifty times a real movement — and rings for the exact duration that
+        gravity by up to 1 g — 5 to 30 times what a small or medium leg movement produces — and rings for the exact duration that
         would be counted.</p>
         <p class="aside-edge">↓ cuts the floor windows · guards detection</p>
       </div>
@@ -474,8 +482,7 @@
       <div class="aside" style="--row:7;--col:2">
         <p class="aside-tag">Three layers · off-chain</p>
         <p class="aside-h">Sleep mask</p>
-        <p class="aside-b">A sustained-inactivity rule of the van Hees type — the only family showing
-        no significant wrist-versus-ankle difference. Blind to periodic movements by construction, a
+        <p class="aside-b">A sustained-inactivity rule of the van Hees type. Blind to periodic movements by construction, a
         bounded fixed point of exactly two iterations, then fused with Health Connect where it exists.</p>
         <p class="aside-edge">↓ supplies the denominator and its independence level</p>
       </div>
@@ -510,45 +517,43 @@
     <p class="eyebrow">Real screenshots, from emulators</p>
     <h2>The application</h2>
     <p class="measure">
-      Every number on these screens was produced by the application's own preview dataset flowing
-      through the real Compose code, and every chart was drawn by the same routines the production
-      build uses. What they are <em>not</em> is a recorded night: the plotted signal is synthetic
-      preview data. The screens are real; the night is not.
+      These are captures of the application running on an emulator, on 28 December 2026 for the phone and
+      1 August for the watch. The nights are <em>synthetic</em>: a debug build generates the
+      movements and the sleep, and the application computes its figures from them. The screens are real; the nights are not.
     </p>
 
     <div class="shots">
       <figure class="shot">
-        <img src="img/waking-provisional.png" width="1080" height="2400" loading="lazy"
-          alt="Phone screen titled Night of 12 March, provisional result, explaining that sleep stages have not reached Health Connect yet, with a Try again now button, above a card showing 21 s with a 95 % confidence interval of 18 to 25 over 6 eligible nights.">
+        <img src="img/home-morning.png" width="1080" height="2400" loading="lazy"
+          alt="Home screen in the morning: a card to prepare the next night, then a card saying the night of 26 December was recorded and its quality checked, with a button reading Show the result.">
         <figcaption>
-          <span class="shot-t">Waking, provisional</span>
-          The hypnogram arrives hours after waking because the vendor's sync follows its own battery
-          policy. This is the normal case, so nothing on the screen is red and there is no error code:
-          if a missing hypnogram were presented as an anomaly, the user would conclude the application
-          was broken every single morning and stop believing the one flag that means something. The
-          retry ladder — 30 min, 1 h, 2 h, 4 h, 8 h — runs whether the button is pressed or not.
+          <span class="shot-t">The morning</span>
+          The figure of a single night is not put in front of you at waking. The screen says that the
+          night was recorded and its quality checked; showing the result is a deliberate tap, and the
+          time of that tap is written into the report for the physician.
         </figcaption>
       </figure>
 
       <figure class="shot">
         <img src="img/trend-numbers.png" width="1080" height="2400" loading="lazy"
-          alt="Trend screen: a boxed sentence saying the interval spans the 15 per hour threshold, above a chart of seven nights plotted as unjoined points with a dashed minimum-detectable-change band around a 21 second line.">
+          alt="Trend screen: 23 seconds with a 95 % confidence interval of 20 to 24 over 11 nights, the hourly count underneath, then a boxed sentence saying the interval spans the 15 per hour threshold.">
         <figcaption>
           <span class="shot-t">The trend, and its refusals</span>
-          Points are not joined: a line between nightly values would assert a continuity the
-          measurement does not have. The dashed band is the minimum detectable change — below it, a
-          difference is not a difference. One night is a hollow circle: excluded, still visible, with
-          its reason. The boxed sentence is the one the specification demanded — the interval spans
+          The interval between movements leads, with its confidence interval and the number of nights it
+          rests on. The hourly count comes second, marked as estimated and unvalidated. The boxed
+          sentence is the one the specification demanded — the interval spans
           the 15/h threshold, so the application says it cannot tell which side you are on.
         </figcaption>
       </figure>
 
       <figure class="shot">
         <img src="img/trend-chart.png" width="1080" height="2400" loading="lazy"
-          alt="Lower half of the trend screen listing counting rule AASM v3, sleep mask Health Connect on five of six nights, movements while awake nine per hour, high periodicity, and an estimated missed rate of 31 percent.">
+          alt="Lower half of the trend screen: nightly values as separate points around a line at 23 seconds with a dashed band, then the counting rule AASM v3, the Health Connect sleep mask, high periodicity and an estimated missed rate of 35 percent.">
         <figcaption>
           <span class="shot-t">What produced the number</span>
-          Which counting rule, which sleep mask and on how many nights, and the estimated missed rate
+          Points are not joined: a line between nightly values would assert a continuity the
+          measurement does not have. The dashed band is the minimum detectable change, and a hollow
+          circle is an excluded night. Below: which counting rule, which sleep mask, and the estimated missed rate
           — the by-product of the mixture model, shown because a rate that jumps between nights is
           precisely the non-comparability flag. Periodicity is described in words rather than as its
           index: a bare 0.58 compares to nothing you can picture.
@@ -557,26 +562,25 @@
 
       <figure class="shot">
         <img src="img/nights-list.png" width="1080" height="2400" loading="lazy"
-          alt="List of recorded nights, each with its state and quality flags; one night is struck through with the criterion that excluded it, and a card at the bottom explains why no manual exclusion button exists.">
+          alt="List of recorded nights, each with its state and quality flags; two are marked excluded, one because the recording was cut short and one because the person was not alone in bed, and a card at the bottom explains why no manual exclusion button exists.">
         <figcaption>
           <span class="shot-t">The nights</span>
-          Each night carries its state and its quality flags. The excluded night keeps its value
-          visible but struck through, with the criterion that excluded it. There is no button to
+          Each night carries its state and its quality flags. An excluded night stays in the list,
+          with the criterion that excluded it. There is no button to
           exclude a night by hand, and the card at the bottom says why: a night removed after its
           figure has been seen would manufacture the trend.
         </figcaption>
       </figure>
 
       <figure class="shot">
-        <img src="img/night-detail.png" width="1080" height="2400" loading="lazy"
-          alt="One night in detail: envelope on a log-2 axis with event markers and series bands, a hypnogram aligned below on the same time axis, then counts including 412 movements detected, 278 in sleep, 57 excluded for posture, and an estimated fundamental rhythm of 19 seconds.">
+        <img src="img/night-result.png" width="1080" height="2400" loading="lazy"
+          alt="One night in detail: 163 movements detected, 59 of them in sleep, none excluded for posture, a median interval of 34.3 seconds and an estimated fundamental rhythm of 23 seconds, then what the hourly count was computed from.">
           <figcaption>
           <span class="shot-t">One night, in detail</span>
-          The envelope on a log₂ axis with the adaptive threshold, event markers on their own band
-          rather than overlaid on the curve, series bars underneath, and the hypnogram aligned below
-          on the same time axis with a lane of hatching where the two disagree. Below it, the counts —
-          including the ones that undermine the headline figure, such as the 57 movements discarded
-          for posture.
+          The counts of one night, including the movements left out and why. The median interval and the
+          estimated rhythm differ because a sensor on one leg misses movements: 34 seconds between those
+          it saw, 23 seconds once the missing ones are accounted for. Below, everything the hourly count
+          rests on: hours of sleep, counting rule, sleep mask.
         </figcaption>
       </figure>
 
@@ -623,9 +627,8 @@
         <p class="limit-h">No respiratory channel</p>
         <p>Respiratory-related leg movements cannot be excluded, because both published exclusion
         rules require a respiratory signal. In the presence of sleep apnoea the index is structurally
-        <strong>overestimated</strong>. Periodicity does not rescue this: the movement interval mode
-        is 22–26 s and the apnoeic cycle is typically 25–45 s, and respiratory-related movements are
-        themselves periodic.</p>
+        <strong>overestimated</strong>. Periodicity does not settle it: respiratory-related movements
+        are themselves periodic, at intervals that overlap those of the others.</p>
       </li>
       <li class="limit">
         <p class="limit-h">One leg only</p>
@@ -664,10 +667,9 @@
       </a>
       <a class="nextcard" href="https://github.com/KonsomeJona/pendulum/releases/latest">
         <p class="nextcard-h">The latest release</p>
-        <p class="nextcard-b">Phone and watch, as APK for sideloading and AAB for the store, with
-        SHA-256 sums. Take <strong>both halves from the same release</strong>: the Wearable Data Layer
-        only exchanges between applications sharing an id and a signature, and the failure mode is
-        silence. How to put them on a phone and a watch is in the installation guide below.</p>
+        <p class="nextcard-b">Phone and watch, as APK files, with SHA-256 sums. Install
+        <strong>both, from the same release</strong>: the Wearable Data Layer only exchanges between
+        applications sharing an id and a signature, and when they do not, nothing says so. How to put them on a phone and a watch is in the installation guide below.</p>
         <p class="nextcard-go mono">releases/latest →</p>
       </a>
       <a class="nextcard" href="https://github.com/KonsomeJona/pendulum/tree/main/docs">
@@ -687,55 +689,66 @@
 <!--
   Ecrit pour quelqu'un qui n'est pas ingenieur. Les etapes de la montre suivent la documentation
   officielle Android (developer.android.com : tools/adb, studio/debug/dev-options,
-  training/wearables/get-started/debug-wifi), lue le 2026-12-17. La voie Google Play vient en
-  tete (decision du 2026-12-18 : Play ET guide adb) ; les deux moities doivent venir de la meme
-  source, sinon leurs signatures different et elles ne se voient pas.
+  training/wearables/get-started/debug-wifi), lue le 2026-12-17. La voie GitHub vient en
+  tete tant que la fiche Google Play n'est pas en ligne, et le texte reste vrai apres. A partir de la
+  0.3.2 les APK de GitHub sont ceux que Google Play signe : meme signature des deux cotes.
 -->
 <section class="band band-alt" id="install">
   <div class="wrap">
     <p class="eyebrow">Installing it</p>
-    <h2>From the store to your ankle, step by step</h2>
+    <h2>From the download to your ankle, step by step</h2>
     <p class="measure">
-      <strong>From Google Play, recommended.</strong> Install
-      <a href="https://play.google.com/store/apps/details?id=me.takohi.pendulum">Pendulum from Google
-      Play</a> on the phone (Android 11 or later). Then open the Play Store on the watch (Wear OS,
-      API 33 or later; the project was developed on a Pixel Watch 3), search for Pendulum and install
-      it there; the phone application&rsquo;s setup also has a button that opens that page on the
-      watch. The watch must already be paired with the phone in its companion app, and you need a
-      second device that writes your sleep into Health Connect. Then continue at
-      <a href="#install-setup">Set up on the phone</a> below.
+      <strong>Pendulum is two applications, and both are needed</strong>: the one on the watch records,
+      the one on the phone analyses. You need an Android phone (Android 11 or later), a Wear OS watch
+      (API 33 or later; the project was developed on a Pixel Watch 3) already paired with the phone in
+      its companion app, and preferably a second device that writes your sleep into Health Connect.
     </p>
     <p class="measure">
-      <strong>Both halves must come from the same source</strong>: both from Google Play, or both
-      from the same GitHub release. The two applications only see each other when they carry the
-      same signature, and Google Play signs its copies with a key of its own, so a Play build and a
-      GitHub build do not carry the same signature. Mixed, they install and run, and the phone never
-      finds the watch.
+      <strong>From a GitHub release.</strong> This is what the steps below describe. The phone half is
+      an ordinary file you open on the phone. The watch half has to be sent to the watch from a
+      computer on the same Wi-Fi network, with Google&rsquo;s own tool for developers.
+    </p>
+    <p class="measure">
+      <strong>From Google Play, when the listing is live.</strong> Install
+      <a href="https://play.google.com/store/apps/details?id=me.takohi.pendulum">Pendulum from Google
+      Play</a> on the phone, then open the Play Store on the watch, search for Pendulum and install it
+      there; the phone application&rsquo;s setup then has a button that opens that page on the watch.
+      Continue at <a href="#install-setup">Set up on the phone</a> below. If the link answers
+      &ldquo;not found&rdquo;, the listing is not online yet.
+    </p>
+    <p class="measure">
+      <strong>From one source to the other.</strong> The two applications only see each other when they
+      carry the same signature. From 0.3.2, the APK files on GitHub are the ones signed by Google Play,
+      so both sources carry the same signature and you can go from one to the other without
+      uninstalling.
+    </p>
+    <p class="measure">
+      <strong>Coming from version 0.3.0 or 0.3.1?</strong> Those two were signed with an older key, and
+      Android refuses to update them. Uninstalling erases what was recorded, so
+      save each night first: open it, choose <strong>Export this night</strong>, then
+      <strong>Raw bundle</strong>, and check that the file is there. Then uninstall Pendulum on the
+      phone <em>and</em> on the watch, install the new version on both, and bring the files back with
+      <strong>Settings</strong>, <strong>Import a night bundle</strong>. The reports, in Markdown or
+      CSV, cannot be imported.
     </p>
     <p class="measure">
       <strong>Coming from version 0.1.0 or 0.2.0?</strong> Those releases used the application id
       <span class="mono">com.pendulum</span>; from 0.3.0 it is
       <span class="mono">me.takohi.pendulum</span>, which Android treats as another application.
-      Export your nights from the old application first, then uninstall
+      Save the raw bundle of each night from the old application first, then uninstall
       <span class="mono">com.pendulum</span> on the phone <em>and</em> on the watch, and install
       <span class="mono">me.takohi.pendulum</span> on both. Left side by side, the old watch
       application goes on sending to the old phone application, and the new one receives nothing.
     </p>
-    <p class="measure">
-      <strong>From a GitHub release, for those who prefer the APK files.</strong> The phone half is
-      an ordinary file you open on the phone. The watch half has to be sent to the watch from a
-      computer, over Wi-Fi, with Google&rsquo;s own tool for developers. It is done once, and takes
-      about twenty minutes the first time. You need, besides the phone, the watch and the sleep
-      source above, a computer on the same Wi-Fi network as the watch.
-    </p>
+    
 
     <ol class="limits">
       <li class="limit">
         <p class="limit-h">Download the two files</p>
         <p>On the <a href="https://github.com/KonsomeJona/pendulum/releases/latest">latest release</a>,
         take <span class="mono">pendulum-phone-&lt;version&gt;.apk</span> and
-        <span class="mono">pendulum-watch-&lt;version&gt;.apk</span>, both from the same release. The
-        <span class="mono">.aab</span> files are not installable. Checking the files against
+        <span class="mono">pendulum-watch-&lt;version&gt;.apk</span>, both from the same release. If
+        there are <span class="mono">.aab</span> files, they are not installable. Checking the files against
         <span class="mono">SHA256SUMS.txt</span> is described in
         <a href="https://github.com/KonsomeJona/pendulum/blob/main/docs/09-release.md">docs/09-release.md</a>.</p>
       </li>
@@ -784,8 +797,9 @@
         <p><span class="mono">adb -s &lt;ip-address&gt;:&lt;port&gt; install pendulum-watch-&lt;version&gt;.apk</span>
         — the computer answers <span class="mono">Success</span>. If it answers
         <span class="mono">INSTALL_FAILED_UPDATE_INCOMPATIBLE</span>, a copy signed with another key
-        is already on the watch; docs/09-release.md says what to do. Wireless debugging can then be
-        turned off again on the watch.</p>
+        (0.3.0 or 0.3.1, or a build of your own) is already on the watch: save the raw bundle of each night,
+        uninstall Pendulum on both devices, then install it again on the phone and on the watch. Once the
+        watch has answered <span class="mono">Success</span>, wireless debugging can be turned off again.</p>
       </li>
       <li class="limit" id="install-setup">
         <p class="limit-h">Set up on the phone</p>
@@ -804,7 +818,7 @@
       </li>
       <li class="limit">
         <p class="limit-h">Each evening</p>
-        <p>Start with the watch charged — one night uses roughly 40 to 70 % of the battery. Fill in
+        <p>Start with the watch charged — one night is estimated to use 40 to 70 % of the battery; this is a calculation, not a measurement. Fill in
         and seal the evening form on the phone; the watch will not start before that. Then take the
         watch off its charger, strap it on, and press START on the watch. A recording started on the
         charger stops about a minute later.</p>
@@ -848,11 +862,7 @@
     <div class="faq">
       <details>
         <summary>Why do my legs jerk or twitch while I sleep?</summary>
-        <p>Involuntary leg movements during sleep are common, and when they recur at regular
-        intervals — typically every 20 to 40 seconds, in runs — sleep physicians call them periodic
-        limb movements. Most people who have them do not know: they happen during sleep, and a bed
-        partner is usually the only witness. Pendulum measures whether yours follow that rhythm and
-        how regular it is. What the rhythm means for you is a question for a physician.</p>
+        <p>Involuntary leg movements during sleep are common. When they recur at regular intervals, often some 15 to 30 seconds apart and in runs, sleep physicians call them periodic limb movements. They happen during sleep, so it is often a bed partner who notices them. Pendulum estimates whether yours follow such a rhythm and how regular it is. What the rhythm means for you is a question for a physician.</p>
       </details>
 
       <details>
@@ -868,15 +878,12 @@
         <p>It can measure the leg movements associated with it, which is not the same thing.
         Restless legs syndrome is diagnosed clinically, from what you feel while awake — an urge to
         move, worse at rest, worse in the evening, relieved by movement. The night-time movements
-        are a supporting sign, not the diagnosis. So a watch can give a physician a measurement they
-        would otherwise have to take on trust, and it cannot replace the consultation.</p>
+        are a supporting sign, not the diagnosis. A watch can add an estimate of those movements to what you describe to a physician; it cannot replace the consultation.</p>
       </details>
 
       <details>
         <summary>My partner says I kick in my sleep. How can I know how often?</summary>
-        <p>That is exactly the observation this was built around, and the honest answer is that one
-        night tells you very little: in people whose disorder is confirmed, the hourly count varies by
-        about 43 % on average from one night to the next. Pendulum therefore
+        <p>By recording several nights. One night tells you very little: in people with restless legs syndrome recorded in a laboratory, the hourly count varies by about 43 % on average from one night to the next. Pendulum therefore
         refuses to show any trend before three eligible nights, and reports every figure with the
         uncertainty around it.</p>
       </details>
@@ -885,8 +892,7 @@
         <summary>What is the difference between restless legs syndrome and PLMD?</summary>
         <p>Restless legs syndrome is about sensations while you are awake. Periodic limb movement
         disorder is about movements while you are asleep, and it is diagnosed when those movements
-        disturb sleep and nothing else explains them. The two overlap — most people with restless
-        legs also have the night-time movements — but they are separate diagnoses. Pendulum measures
+        disturb sleep and nothing else explains them. The two overlap — in a study of 133 people with restless legs, 80 % had more than 5 periodic movements per hour of sleep (Montplaisir et al., 1997) — but they are separate diagnoses. Pendulum measures
         movement, so it only ever sees one half of that picture.</p>
       </details>
 
@@ -903,11 +909,7 @@
 
       <details>
         <summary>Which watch do I need?</summary>
-        <p>A Wear OS watch, worn at the ankle. It is the only class of consumer device whose raw
-        accelerometer a third-party app can read all night — Fitbit, Oura, Whoop and Garmin expose
-        processed vendor metrics instead. You also need a second source of sleep timing that writes
-        to Health Connect, because one sensor cannot honestly measure both the movements and the
-        sleep they happen in.</p>
+        <p>A Wear OS watch, worn at the ankle: Wear OS lets an application read the raw accelerometer all night, which rings and closed bands do not. Other platforms may allow it too, but Pendulum is written for Wear OS. You also need a second source of sleep timing that writes to Health Connect, because one sensor cannot honestly measure both the movements and the sleep they happen in.</p>
       </details>
     </div>
   </div>

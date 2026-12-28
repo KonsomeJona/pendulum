@@ -68,7 +68,7 @@ import java.time.ZoneId
  *
  * 1. The waking status strip — where last night has got to.
  * 2. The **fundamental rhythm in seconds**, with its interval and its `n` on the following line.
- *    It is the quantity tracked since `SPEC-v2.md` §5: twelve times more stable from night
+ *    It is the quantity tracked since `SPEC-v2.md` §5: about 3.5 times more stable from night
  *    to night than the hourly count, and without a denominator.
  * 3. The **hourly count in second place**, with its position sentence and its 15/h threshold.
  *    It stays because it is the language of sleep physicians, but it no longer drives the tracking.

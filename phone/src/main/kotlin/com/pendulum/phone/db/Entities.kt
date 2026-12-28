@@ -319,7 +319,7 @@ data class ClmEventEntity(
  * @param gate what the analysis **authorises** to publish (`FULL | TRUNCATED_NO_TREND | NO_PLMI`).
  *   Evaluated by the code, never bypassable from the interface.
  * @param fundamentalSec the follow-up metric (`SPEC-v2.md` section 5): fundamental rhythm in
- *   seconds, without a denominator, hence without circularity, and twelve times more stable from
+ *   seconds, without a denominator, hence without circularity, and about 3.5 times more stable from
  *   one night to the next than the hourly count.
  * @param missRate estimated miss rate. **To be read next to `fundamentalSec` and never without
  *   it**: a rate that jumps from one night to the next signals two nights that are not comparable,

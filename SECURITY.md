@@ -49,10 +49,11 @@ Particularly worth reporting:
   [`docs/07-validation.md`](docs/07-validation.md), including the measurements that still fall
   short of what the product needs (§4.1, §4.3 and §4.4). Wrong numbers are a correctness problem —
   open a normal issue.
-- **That sideloading is unsafe.** It is a deliberate choice, and its consequences are in
-  [`fastlane/README.md`](fastlane/README.md).
-- **That releases are signed with a self-managed key.** They are, and losing it would be a real
-  problem, but that is a continuity risk rather than a vulnerability.
+- **That sideloading is unsafe.** It is one of the two ways to install the application, and
+  [`docs/09-release.md`](docs/09-release.md) says what it involves.
+- **Which key signs a release.** Up to 0.3.1 the files on GitHub carry a key held by the author; from
+  0.3.2 they are the ones signed by Google Play. A file that claims to be a release and carries another
+  signature is worth reporting.
 
 ## Dependencies
 

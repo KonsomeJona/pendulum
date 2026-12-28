@@ -29,6 +29,16 @@ class SchemaExportTest {
         assertThat(build).doesNotContain("room.schemaLocation")
     }
 
+    /** A view that differs by one space makes every installed database impossible to open. */
+    @Test
+    fun `the migration recreates the view exactly as Room exports it`() {
+        val exported = File(moduleDir(), "schemas/com.pendulum.phone.db.PendulumDatabase/${PendulumDatabase.VERSION}.json")
+            .readText().lines().single { it.contains("CREATE VIEW") }
+            .substringAfter("\"createSql\": \"").substringBeforeLast('"')
+            .replace("\\n", "\n").replace("\${VIEW_NAME}", "comparable_night")
+        assertThat(PendulumDatabase.CREATE_COMPARABLE_NIGHT).isEqualTo(exported)
+    }
+
     private fun moduleDir(): File {
         var d: File? = File(System.getProperty("user.dir")).absoluteFile
         while (d != null) {

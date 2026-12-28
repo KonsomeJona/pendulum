@@ -151,7 +151,7 @@ object ComputationPath {
             add(
                 Line(
                     label = text(R.string.night_why_resp_bracket),
-                    value = result.plmiRespWorstCase?.let { bound ->
+                    value = Mapping.publishableCount(result.plmiRespWorstCase, result.gate)?.let { bound ->
                         text(
                             R.string.night_why_worst_bound,
                             "%.1f ".format(Locale.UK, bound),
@@ -169,7 +169,7 @@ object ComputationPath {
         // shown: its rows then say where the computation stopped, which a removed block would not
         // say.
         return Block(
-            title = result.plmi?.let { index ->
+            title = Mapping.publishableCount(result.plmi, result.gate)?.let { index ->
                 text(
                     R.string.night_why_title,
                     text(

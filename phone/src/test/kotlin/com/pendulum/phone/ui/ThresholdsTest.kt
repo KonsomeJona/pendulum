@@ -28,12 +28,13 @@ class ThresholdsTest {
     @Test
     fun `the threshold is presented with its provenance and its actigraphic equivalent`() {
         val legend = Resources.read(R.string.chart_threshold_15_legend)
-        // The nuisance reference point: it is this wording that brings the request for urgent
-        // contact down from 55.8 % to 34.7 % (Zikmund-Fisher, JMIR 2018).
-        assertThat(legend).contains("Many physicians are not concerned below it")
+                // No reassurance below the threshold: the sentence had no source, and the figure is too low.
+        assertThat(legend).doesNotContain("Many physicians")
+        assertThat(legend).contains("a figure below 15/h is not reassuring")
+
         // And the PSG / ankle actigraphy gap, written down rather than passed over in silence.
         assertThat(legend).contains("16/h")
-        assertThat(legend).contains("Aritake-Okada 2014")
+        assertThat(legend).contains("Kobayashi 2014")
     }
 
     @Test

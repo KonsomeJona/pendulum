@@ -14,7 +14,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,18 +29,21 @@ import androidx.compose.ui.unit.dp
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import com.pendulum.phone.R
+import com.pendulum.phone.time.Durations
 import com.pendulum.phone.ui.common.Paragraph
 import com.pendulum.phone.ui.common.PendulumCard
 import com.pendulum.phone.ui.common.QualityChip
 import com.pendulum.phone.ui.model.Mapping
 import com.pendulum.phone.ui.model.NightState
 import com.pendulum.phone.ui.model.NightUi
+import com.pendulum.phone.ui.model.UnanalysedNightUi
 import com.pendulum.phone.ui.text.resolve
 import com.pendulum.phone.ui.theme.LocalPendulumColors
 import com.pendulum.phone.ui.theme.PendulumShapes
 import com.pendulum.phone.ui.theme.PendulumTheme
 import com.pendulum.phone.ui.theme.PendulumType
 import com.pendulum.phone.ui.theme.Spacing
+import kotlinx.coroutines.delay
 
 /**
  * The list of nights, in reverse chronological order.
@@ -64,6 +69,8 @@ fun NightListScreen(
     nights: List<NightUi>,
     onNight: (String) -> Unit,
     modifier: Modifier = Modifier,
+    unanalysed: List<UnanalysedNightUi> = emptyList(),
+    onRetry: (String) -> Unit = {},
 ) {
     var filter by remember { mutableStateOf(NightFilter.ALL) }
     val shown = remember(nights, filter) { filter.filter(nights) }
@@ -84,6 +91,41 @@ fun NightListScreen(
         }
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.s.dp)) {
+            if (filter == NightFilter.ALL) {
+                // Its own key space: the two lists come from two flows, and for one frame a night that
+                // has just received its result can be in both. The same key twice is a crash.
+                items(unanalysed, key = { "unanalysed-${it.sessionHex}" }) { night ->
+                    var asked by remember { mutableStateOf(false) }
+                    // The request can end without a result: the button comes back.
+                    LaunchedEffect(asked) {
+                        if (asked) {
+                            delay(Durations.ACTIVE.analysisAskedMs)
+                            asked = false
+                        }
+                    }
+                    PendulumCard {
+                        Text("${night.readableDate}  ·  ${night.start}", style = PendulumType.bodyEmph)
+                        Paragraph(
+                            stringResource(
+                                if (night.outdatedResult) R.string.nights_outdated else R.string.nights_unanalysed,
+                            ),
+                        )
+                        TextButton(
+                            enabled = !asked,
+                            onClick = {
+                                asked = true
+                                onRetry(night.sessionHex)
+                            },
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (asked) R.string.nights_unanalysed_asked else R.string.nights_unanalysed_retry,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
             items(shown, key = { it.sessionHex }) { NightRow(it, onNight) }
             item {
                 Spacer(Modifier.height(Spacing.m.dp))

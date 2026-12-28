@@ -54,6 +54,12 @@ class VerifierManifestesTest(unittest.TestCase):
         self.assertIn("phone", result.stdout)
         self.assertIn("wear", result.stdout)
 
+    def test_health_history_fails(self) -> None:
+        history = "android.permission.health.READ_HEALTH_DATA_HISTORY"
+        result = run(self.write("phone", CLEAN.replace("android.permission.WAKE_LOCK", history)))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(history, result.stderr)
+
     def test_internet_fails(self) -> None:
         with_internet = CLEAN.replace(
             "<uses-permission android:name=\"android.permission.WAKE_LOCK\" />",

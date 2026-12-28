@@ -93,6 +93,24 @@ class ChunkStoreAnchorTest {
     }
 
     @Test
+    @DisplayName("a block held in memory by a silent sensor is still dated by its first sample")
+    fun `the time spent waiting in memory is pulled back whole`() {
+        // The sample is taken at 100 s and received at 130 s; the sensor then goes quiet, and the
+        // block is only written when samples come back, six minutes after its reception.
+        val cs = store(wallMs = WALL_MS, elapsedNs = 490_000_000_000L)
+        val n = 512
+        cs.writeBlock(
+            FloatArray(n), FloatArray(n), FloatArray(n),
+            n, 100_000_000_000L, 100_000_000_000L + (n - 1) * STEP_NS, 0, 0L,
+            firstArrivalNs = 130_000_000_000L,
+        )
+        cs.close()
+
+        assertThat(header().startWallMs).isEqualTo(WALL_MS - 390_000L)
+        assertThat(header().startElapsedRealtimeNs).isEqualTo(100_000_000_000L)
+    }
+
+    @Test
     @DisplayName("a sensor clock ahead of the boot clock is left alone, as on the bench")
     fun `a negative age is not subtracted`() {
         // The bench replays sensor time 250 times faster than wall time: after the first burst

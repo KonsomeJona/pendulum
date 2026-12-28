@@ -98,7 +98,7 @@
       of the method.
     -->
     <string name="notice_title">What Pendulum cannot do</string>
-    <string name="notice_body">Pendulum estimates leg movements during sleep from the accelerometer of a watch worn at the ankle.\n\nThis is not an official health application. This is not a medical device. Pendulum makes no diagnosis, and no treatment decision should rest on what it displays. If a figure in this application worries or reassures you, the only useful next step is to discuss it with a sleep physician.\n\nFour limits that will never go away, whatever the quality of your nights:\n\n• Pendulum cannot diagnose restless legs syndrome. That diagnosis is clinical: it rests on the symptoms you feel while awake, not on a sensor. Movements during sleep are only a supporting criterion.\n\n• Pendulum does not measure your breathing. It therefore cannot tell a periodic movement apart from one caused by an apnoea. If you have sleep apnoea, the figure is overstated, and the gap can reach several tens of movements per hour.\n\n• Pendulum measures one leg only. Movements of the other leg are missed. This bias pulls the figure downwards. It does not offset the previous one: the two errors do not cancel out, they add to the uncertainty.\n\n• The American Academy of Sleep Medicine explicitly recommends against replacing electromyography with actigraphy to diagnose periodic limb movement disorder.\n\nWhat Pendulum does usefully: follow a rhythm across several nights, under stable conditions, and produce a document you can take to a sleep physician.</string>
+    <string name="notice_body">Pendulum estimates leg movements during sleep from the accelerometer of a watch worn at the ankle.\n\nThis is not an official health application. This is not a medical device. Pendulum makes no diagnosis, and no treatment decision should rest on what it displays. If a figure in this application worries or reassures you, the only useful next step is to discuss it with a sleep physician.\n\nFour limits that will never go away, whatever the quality of your nights:\n\n• Pendulum cannot diagnose restless legs syndrome. That diagnosis is clinical: it rests on the symptoms you feel while awake, not on a sensor. Movements during sleep are only a supporting criterion.\n\n• Pendulum does not measure your breathing. It therefore cannot tell a periodic movement apart from one caused by an apnoea. If you have sleep apnoea, the figure is overstated, by an amount Pendulum cannot estimate.\n\n• Pendulum measures one leg only. Movements of the other leg are missed. This bias pulls the figure downwards. It does not offset the previous one: the two errors do not cancel out, they add to the uncertainty.\n\n• The American Academy of Sleep Medicine explicitly recommends against replacing electromyography with actigraphy to diagnose periodic limb movement disorder.\n\nWhat Pendulum does usefully: follow a rhythm across several nights, under stable conditions, and produce a document you can take to a sleep physician.</string>
     <string name="notice_button">I have read and understood</string>
     <string name="notice_button_scroll_first">Scroll to the bottom</string>
     <string name="notice_button_confirm_first">Confirm the four limits above</string>
@@ -159,11 +159,11 @@
     <string name="onboarding_needs_title">What Pendulum needs</string>
     <string name="onboarding_needs_watch_title">A Wear OS watch at the ankle</string>
     <!-- formatted="false": the two literal percentages are not substitutions. -->
-    <string name="onboarding_needs_watch_body" formatted="false">It records the accelerometer all night at 50 Hz. It is the watch that measures the movements. It must be charged to 100% at bedtime: one night draws between 40 and 70% of the battery. The recording stops on its own when the watch goes back on its charger, when you are up and walking about, after 10 hours, or at 10:00 in the morning once it has run for more than an hour. 10:00 is the default; you can set another time between 05:00 and 12:00 in Settings.</string>
+    <string name="onboarding_needs_watch_body" formatted="false">It records the accelerometer all night at 50 Hz. It is the watch that measures the movements. It must be charged to 100% at bedtime: one night is estimated to draw between 40 and 70% of the battery. The recording stops on its own when the watch goes back on its charger, when you are up and walking about, after 10 hours, or at 10:00 in the morning once it has run for more than an hour. 10:00 is the default; you can set another time between 05:00 and 12:00 in Settings.</string>
     <string name="onboarding_needs_sleep_title">A source of sleep stages</string>
     <string name="onboarding_needs_sleep_body">A second watch on the wrist (Samsung Health), or Sleep as Android, writing the hypnogram into Health Connect. Without one, Pendulum knows when you move but not when you sleep: it then falls back on its own immobility mask, which is less reliable, and flags this on every night concerned.</string>
     <string name="onboarding_needs_nights_title">Three nights minimum, five to seven preferably</string>
-    <string name="onboarding_needs_nights_body">Pendulum refuses to compute a trend below three nights. This is not decorative caution: on a single night, the result is dominated by chance.</string>
+    <string name="onboarding_needs_nights_body">Pendulum refuses to compute a trend below three nights. On a single night, the result can be far from the one of the next night.</string>
     <string name="onboarding_needs_button">Continue</string>
 
     <!--
@@ -192,13 +192,13 @@
       Store opens the watch's Play listing (`install_` texts below); if no watch can be reached, it
       opens the same listing on this phone (`install_opened_on_phone`). Every other build, the GitHub
       releases included, takes the `guide_` route: the installation guide of the site, which
-      describes both ways. Play signs its copies with a key of its own and the GitHub files carry the
-      release key, and two applications with different signatures never see each other over the
-      Data Layer: the two halves must come from the same source.
+      describes both ways. From 0.3.2 the GitHub APKs are the ones signed by Google Play, so both
+      ways give the same signature. Versions 0.3.0 and 0.3.1 carried another key, and two
+      applications with different signatures never see each other over the Data Layer.
     -->
     <string name="onboarding_pairing_open_guide">Open the installation guide</string>
-    <string name="onboarding_pairing_guide_opened">The installation guide was opened in the browser. It describes both ways to install the watch application: from the Play Store on the watch, or from the pendulum-watch APK of a GitHub release, with a computer. Take it from the same source as this phone application, or the two will not see each other.</string>
-    <string name="onboarding_pairing_guide_failed">No browser could open the installation guide. It is at konsomejona.github.io/pendulum, under Install. Take the watch application from the same source as this phone application — the Play Store on the watch, or the same GitHub release — or the two will not see each other.</string>
+    <string name="onboarding_pairing_guide_opened">The installation guide was opened in the browser. It describes both ways to install the watch application: from the Play Store on the watch, or from the pendulum-watch APK of a GitHub release, with a computer. Install the same version as this phone application: an older one, or one built elsewhere, may carry another signature, and the two would not see each other.</string>
+    <string name="onboarding_pairing_guide_failed">No browser could open the installation guide. It is at konsomejona.github.io/pendulum, under Install. Install the same version as this phone application, from the Play Store on the watch or from the same GitHub release: with another signature, the two would not see each other.</string>
     <string name="onboarding_pairing_install_on_watch">Install on the watch</string>
     <string name="onboarding_pairing_install_opened">The Pendulum page of the Play Store was opened on the watch: finish the installation there.</string>
     <string name="onboarding_pairing_install_opened_on_phone">The watch could not be reached, so the Pendulum page of the Play Store was opened on this phone instead. Install it on the watch from there, or open the Play Store on the watch and search for Pendulum.</string>
@@ -409,7 +409,7 @@
     </plurals>
 
     <!-- formatted="false": three literal percentages, no substitution. -->
-    <string name="tonight_low_battery" formatted="false">98% recommended — one night draws 40 to 70%.</string>
+    <string name="tonight_low_battery" formatted="false">98% recommended — one night is estimated to draw 40 to 70%.</string>
 
     <!--
       The evening context is the only real gate in the product: the watch refuses to start until it
@@ -428,7 +428,7 @@
     <string name="tonight_section_dose">Medication</string>
 
     <string name="tonight_field_strap">Strap and hole</string>
-    <string name="tonight_field_strap_help">The same strap at the same hole every night. Play in the strap changes the recorded amplitude by a factor of 2 to 3, which makes two nights incomparable without anything else showing it.</string>
+    <string name="tonight_field_strap_help">The same strap at the same hole every night. A looser or tighter strap changes the recorded amplitude, which can make two nights incomparable without anything else showing it.</string>
     <string name="tonight_field_strap_missing">Strap and hole required</string>
 
     <string name="tonight_field_alone">Alone in bed</string>
@@ -589,7 +589,7 @@
         <item quantity="one">Hourly count: %1$d/h · interval %2$d–%3$d · %4$d night · not a calibrated 95%% interval</item>
         <item quantity="other">Hourly count: %1$d/h · interval %2$d–%3$d · %4$d nights · not a calibrated 95%% interval</item>
     </plurals>
-    <string name="trend_count_note">The hourly count appears here and in the report for the physician, because that is what a sleep specialist reads. It is not the quantity Pendulum follows from one night to the next: it varies twelve times as much.</string>
+    <string name="trend_count_note">The hourly count appears here and in the report for the physician, because that is what a sleep specialist reads. It is not the quantity Pendulum follows from one night to the next: in a sleep-laboratory study, the count varied by 44 percent on average between two nights, and the mean interval in seconds by 13 percent.</string>
 
     <!--
       Periodicity is never shown bare between 0 and 1. An interval in seconds can be pictured, a
@@ -715,6 +715,10 @@
       much as what is present: an exclusion decided after seeing the figure is a complete
       self-deception mechanism on its own.
     -->
+    <string name="nights_unanalysed">No result yet for this night. It may still be transferring or being analysed; if it stays here, the analysis could not be completed.</string>
+    <string name="nights_outdated">The last analysis of this night could not be completed. The result shown further down is an earlier one, and may not cover the whole recording.</string>
+    <string name="nights_unanalysed_retry">Run the analysis again</string>
+    <string name="nights_unanalysed_asked">Asked: this card disappears when the result is ready</string>
     <string name="nights_no_exclude_button">Nights are excluded by criteria set before the computation: same leg, same strap, alone in bed, stable calibration, and at least 4 h of analysable data. Pendulum offers no way to exclude a night manually — removing a night after seeing its figure would skew the trend.</string>
 
     <!-- %1$s: the readable date of the night. -->
@@ -724,7 +728,7 @@
     <string name="night_detail_of_which_sleep">of which in sleep (PLMS)</string>
     <string name="night_detail_of_which_awake">of which awake (PLMW)</string>
     <string name="night_detail_excluded_posture">excluded — posture</string>
-    <string name="night_detail_excluded_duration">excluded — duration outside 0.5–10 s</string>
+    <string name="night_detail_excluded_duration">excluded — cut by a gap or by the end of the recording</string>
     <string name="night_detail_median_ioi">Median onset-to-onset interval</string>
     <string name="night_detail_fundamental_rhythm">Estimated fundamental rhythm</string>
 
@@ -948,7 +952,9 @@
       it says is what is verifiable — nothing was written — and the gesture that works for certain,
       choosing another location.
     -->
-    <string name="export_failed">Nothing was written. The chosen location refused the file. Try again and pick another folder, on this phone rather than in a cloud folder.</string>
+    <!-- %1$s: the file; %2$d: how many pieces of the recording the phone no longer has. -->
+    <string name="export_written_incomplete">Written: %1$s. Pieces of the recording missing from this phone, and from the file: %2$d.</string>
+    <string name="export_failed">The export failed. An incomplete file may remain at the chosen location. Try again and pick another folder, on this phone rather than in a cloud folder.</string>
     <!-- %1$d: the minimum number of eligible nights. -->
     <plurals name="export_unavailable">
         <item quantity="one">Export unavailable — %1$d night minimum</item>
@@ -1369,7 +1375,7 @@
 
     <!--
       The fundamental rhythm has **no** equivalent position sentence, and we do not manufacture
-      one. The published threshold on periodicity (~ 0.5, Ferri 2016) is on another scale, with
+      one. The published threshold on periodicity (~ 0.5, Ferri 2016, PMID 26922620: RLS patients against controls, by polysomnography) is on another scale, with
       other evidence behind it, and it does not transpose mechanically. Saying that we do not know
       is more honest than inventing a fifth sentence. `androidTest/GuardRailsTest.kt` looks for
       this sentence on screen.
@@ -1394,7 +1400,7 @@
       The three reasons for the number of nights asked for. `ui/ThresholdsTest.kt` checks that the
       low-regime one quotes "26 nights" and names the compromise.
     -->
-    <string name="trend_nights_required_high">Three nights are asked for here. Above 15/h, a study of a different ankle actigraph, the PAM-RL, found that its index agreed with itself from one night to the next at an intraclass correlation of 0.90 from three nights (Aritake-Okada 2014, against polysomnography, 41 participants). That was measured on that device, not on Pendulum.</string>
+    <string name="trend_nights_required_high">Three nights are asked for here. Above 15/h, a study of a different ankle actigraph, the PAM-RL, found that its index agreed with itself from one night to the next at an intraclass correlation of 0.90 from three nights recorded at home (Kobayashi 2014, 41 participants). That was measured on that device, not on Pendulum.</string>
     <string name="trend_nights_required_low">Fourteen nights are asked for here, and that figure is a compromise Pendulum does not hide. Below 15/h the same study, on that other device, measures far weaker night-to-night agreement: 26 nights would be needed to reach the intraclass correlation of 0.90 that three nights give above the threshold. Twenty-six is what the measurement says. Fourteen is what this application asks for, and nothing published supports that number — asking for 26 would make the screen unusable, asking for 3 would make it confident exactly where it has the least reason to be.</string>
     <string name="trend_nights_required_straddling">Seven nights are asked for here. The interval spans 15/h, so it has to narrow before it can fall on one side or the other.</string>
 
@@ -1650,6 +1656,8 @@
     <!-- === questionnaire ================================================================ -->
 
     <string name="quiz_not_filled">not filled in</string>
+    <!-- %1$s: the date of the last answers. -->
+    <string name="quiz_filled_on">filled in on %1$s</string>
     <!-- **No caller**: the six-month reminder is not wired. %1$d months. -->
     <plurals name="quiz_filled_months_ago">
         <item quantity="one">filled in %1$d month ago — due again</item>
@@ -1773,7 +1781,7 @@
 
     <string name="error_night_03_title">recording interrupted</string>
     <string name="error_night_03_cause">The watch stopped for want of battery before the end of the night.</string>
-    <string name="error_night_03_action" formatted="false">As movements tend to cluster in the second half of the night, the figure is probably underestimated. Charge the watch to 100% before bedtime.</string>
+    <string name="error_night_03_action" formatted="false">The rest of the night is missing, and movements are not spread evenly over a night: this figure cannot be compared with that of a full night. Charge the watch to 100% before bedtime.</string>
 
     <string name="error_night_04_title">signal interrupted</string>
     <string name="error_night_04_cause">The sensor stopped sending data for several minutes. This happens when the system suspends the watch more deeply than expected.</string>
@@ -1891,28 +1899,24 @@
     <!--
       The 15/h threshold, **labelled**, and not laid down bare.
 
-      ### Why the label changes something measurable
+            It used to say that many physicians are not concerned below 15/h. The sentence had no source
+      for periodic limb movements, and it reassured on a figure known to be too low: removed on
+      2026-12-28.
 
-      On 1,618 adults shown a laboratory result barely outside the normal range, adding a mention
-      of the kind "many physicians are not concerned below this value" drops the request for urgent
-      contact from 55.8% to 34.7% on ALT and from 56.7% to 35.2% on creatinine, p &lt; .001
-      (Zikmund-Fisher et al., JMIR 2018). A bare line at 15 on a chart is exactly the same device
-      as a bare reference bound on a biology report.
-
-      ### And why the second clause exists
+      ### Why the last clause exists
 
       `Aggregate.CLINICAL_THRESHOLD_PER_HOUR` transposes a polysomnography threshold onto an ankle
       accelerometer, which is not the same measurement. The validation of the PAM-RL — an ankle
       actigraph, a placement close to Pendulum's but a different device and a different detection
       chain — against PSG gives an actigraphic equivalent of 16.0/h for the polysomnographic 15/h
-      (Aritake-Okada et al., *Sleep Medicine* 2014, n = 41). One article, one cohort, another
+      (Kobayashi et al., *Sleep Medicine* 2014, PMID 24269130, n = 41). One article, one cohort, another
       device: we **document** the gap as that device's, we do not substitute the value, and the
       legend must not present it as Pendulum's own.
 
-      `ui/ThresholdsTest.kt` checks word for word that the nuisance reference and the actigraphic
-      gap are there: these are content assertions.
+      `ui/ThresholdsTest.kt` checks that the actigraphic gap is there and that the reassuring sentence
+      is not: these are content assertions.
     -->
-    <string name="chart_threshold_15_legend">15/h — above this, periodic limb movements are usually counted as frequent in polysomnography (ICSD-3). Many physicians are not concerned below it. That threshold belongs to a sleep-laboratory measurement, not to this one: Pendulum detects only a fraction of the movements a laboratory scores, so its figure sits well below a laboratory index, and a figure below 15/h is not reassuring. For a different ankle actigraph, the PAM-RL, one study found a matching threshold closer to 16/h (Aritake-Okada 2014, against polysomnography, 41 participants); that was measured on that device and has not been established for Pendulum.</string>
+    <string name="chart_threshold_15_legend">15/h — above this, periodic limb movements are usually counted as frequent in polysomnography (ICSD-3). That threshold belongs to a sleep-laboratory measurement, not to this one: Pendulum detects only a fraction of the movements a laboratory scores, so its figure sits well below a laboratory index, and a figure below 15/h is not reassuring. For a different ankle actigraph, the PAM-RL, one study found a matching threshold of 16/h (Kobayashi 2014, against polysomnography, 41 participants); that was measured on that device and has not been established for Pendulum.</string>
 
     <string name="chart_hypnogram_unavailable">Hypnogram unavailable — accelerometer immobility mask used.</string>
 

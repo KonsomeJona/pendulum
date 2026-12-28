@@ -17,9 +17,9 @@ import kotlin.math.sqrt
  *
  * # Why the raw mean of the log is unusable
  *
- * The IMI follows a log-normal law (Skeba 2016), and the mean of its log has a night-to-night
- * variability of **3.6 %** against **43.2 %** for the hourly count — twelve times less. That is
- * what justifies changing the primary metric. But a rate of missed movements destroys this
+ * The IMI follows a log-normal law (Skeba 2016), and the mean interval in seconds has a
+ * night-to-night variability of **12.7 %** against **44.0 %** for the hourly count (PMID 26847989),
+ * about 3.5 times less; the 3.6 % of the log is a percentage on another scale. That is what justifies changing the primary metric. But a rate of missed movements destroys this
  * quantity:
  *
  * if each movement is missed independently with a probability `p`, an observed interval covers

@@ -6,6 +6,7 @@ import com.pendulum.algo.model.ClmFlags
 import com.pendulum.algo.model.DiaryWindow
 import com.pendulum.algo.model.MaskSource
 import com.pendulum.algo.model.SleepWindow
+import com.pendulum.phone.data.PendulumPreferences
 import com.pendulum.phone.db.ClmEventEntity
 import com.pendulum.phone.db.HcSnapshotEntity
 import com.pendulum.phone.db.NightSessionEntity
@@ -17,6 +18,8 @@ import com.pendulum.phone.health.Hypnogram
 import com.pendulum.phone.ingest.ChunkStore
 import com.pendulum.phone.ingest.SessionReassembler
 import com.pendulum.phone.ingest.TimeAnchor
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Analysis of a night, from the database to the database. This is the only place that writes into
@@ -43,7 +46,20 @@ object AnalysisRunner {
         context: Context,
         sessionHex: String,
         params: AnalysisParams = AnalysisParams.DEFAULT,
-    ): Boolean {
+    ): Boolean = oneAtATime.withLock {
+        analyseNow(context, sessionHex, params).also {
+            PendulumPreferences(context).setAnalysisGivenUp(sessionHex, false)
+        }
+    }
+
+    /**
+     * A ten-hour night needs about 150 MB. The night's chain and the button's chain have different
+     * unique names, and a replaced worker runs its computation to the end: two at once would need
+     * twice the memory the phone may already have refused.
+     */
+    private val oneAtATime = Mutex()
+
+    private suspend fun analyseNow(context: Context, sessionHex: String, params: AnalysisParams): Boolean {
         val db = PendulumDatabase.get(context)
         val store = ChunkStore(context)
         val session = db.nightDao().find(sessionHex) ?: return false
@@ -153,17 +169,13 @@ object AnalysisRunner {
     }
 
     /**
-     * The gain reference of the **reference night** — the first one whose context was sealed, the
+     * The gain reference of the **reference night** — the first sealed one with a usable gain, the
      * same one that serves as the reference for the `comparable_night` view. Using the campaign
      * average would move the reference at every night added, and a night comparable yesterday
      * could stop being comparable today without anything having changed in the sleeper.
      */
     private suspend fun baselineGainOf(db: PendulumDatabase, sessionHex: String): Float? {
-        val ref = db.contextDao().reference() ?: return null
-        // The reference context is keyed by the evening, not by the session: it is the night
-        // recorded under that evening that carries the gain reference. It may not exist — a form
-        // sealed on an evening where the watch did not, in the end, start.
-        val refSession = db.nightDao().findByNightKey(ref.nightKey) ?: return null
+        val refSession = db.nightDao().reference() ?: return null
         if (refSession.sessionHex == sessionHex) return null
         return refSession.gainCalG?.toFloat()
     }

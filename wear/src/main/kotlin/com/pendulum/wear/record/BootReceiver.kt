@@ -52,11 +52,16 @@ class BootReceiver : BroadcastReceiver() {
 
         if (shouldResume(context, marker, System.currentTimeMillis())) {
             Log.i(TAG, "resuming session ${marker.sessionHex}")
-            ContextCompat.startForegroundService(
-                context,
-                Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_RESUME),
-            )
+            // Before the start: refused, it is the watchdog that tries again.
             Watchdog.start(context)
+            try {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_RESUME),
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "resume refused", e)
+            }
         } else {
             Log.i(TAG, "no resume: finalising ${marker.sessionHex}")
             SyncWorker.enqueue(context, marker.sessionHex)

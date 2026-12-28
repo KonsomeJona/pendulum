@@ -6,6 +6,7 @@ import com.pendulum.algo.detect.SeriesBuilder
 import com.pendulum.algo.detect.SeriesConfig
 import com.pendulum.algo.dsp.Calibration
 import com.pendulum.algo.dsp.Preprocess
+import com.pendulum.algo.dsp.PreprocessConfig
 import com.pendulum.algo.indices.Periodicity
 import com.pendulum.algo.indices.Plmi
 import com.pendulum.algo.indices.Rhythm
@@ -110,37 +111,14 @@ object NightAnalyzer {
         val preprocess = params.preprocess.copy(
             timeline = params.preprocess.timeline.forSensorResolution(sensorResolutionMs2),
         )
-        // --- Pass 0: only to obtain gravity ------------------------------------------------
-        val pass0 = Preprocess.run(
-            blocks, nominalRateHz.toDouble(), preprocess,
-            sessionClosedCleanly = sessionClosedCleanly,
-        )
-        val postures = PostureDetector.detect(pass0.gravity, pass0.timeline.segments, params.posture)
+        // Passes 0 and 1 each live in their own function, so that their arrays can be collected
+        // before the next one: about 115 MB per pass on a ten-hour night. Kept as locals here, the
+        // three needed more than 320 MB, above the heap many phones give an application.
+        val postures = posturesOf(blocks, nominalRateHz, preprocess, sessionClosedCleanly, params)
         val postureBoundaries = postures.map { it.atIdx }.toIntArray()
-
-        // --- Pass 1: noise floor cut at the posture boundaries -----------------------------
-        val pass1 = Preprocess.run(
-            blocks, nominalRateHz.toDouble(), preprocess, postureBoundaries,
-            calibration = null, sessionClosedCleanly = sessionClosedCleanly,
+        val calibration = calibrationOf(
+            blocks, nominalRateHz, preprocess, sessionClosedCleanly, params, postures, postureBoundaries, baselineGainG,
         )
-
-        // Provisional detection, only to measure the gain reference. `gainCalG = NaN` disables
-        // the third term of the threshold: the detector then works on the adaptive floor alone,
-        // which is amply enough to spot a gross body movement.
-        val noCalibration = NightCalibration(
-            sensor = null,
-            gainCalG = Float.NaN,
-            floorCalG = Float.NaN,
-            snrCal = Float.NaN,
-            gainSource = GainSource.NONE,
-            outlierVsBaseline = false,
-        )
-        val provisional = ClmDetector.detect(
-            pass1.envelope, pass1.floor, pass1.floorExtrapolated, pass1.gravity,
-            pass1.timeline.segments, pass1.timeline.blindZones, postures,
-            noCalibration, params.clm, params.posture,
-        )
-        val calibration = Calibration.fromGrossBodyMovements(provisional, baselineGainG)
 
         // --- Pass 2: calibrated thresholds --------------------------------------------------
         val pre = Preprocess.run(
@@ -253,6 +231,56 @@ object NightAnalyzer {
             paramsHash = params.paramsHash,
             algoVersion = params.algoVersion,
         )
+    }
+
+    /** Pass 0: only to obtain gravity. */
+    private fun posturesOf(
+        blocks: List<SampleBlock>,
+        nominalRateHz: Int,
+        preprocess: PreprocessConfig,
+        sessionClosedCleanly: Boolean,
+        params: AnalysisParams,
+    ): List<PostureChange> {
+        val pass0 = Preprocess.run(
+            blocks, nominalRateHz.toDouble(), preprocess,
+            sessionClosedCleanly = sessionClosedCleanly,
+        )
+        return PostureDetector.detect(pass0.gravity, pass0.timeline.segments, params.posture)
+    }
+
+    /** Pass 1: noise floor cut at the posture boundaries, for the gain reference of the night. */
+    private fun calibrationOf(
+        blocks: List<SampleBlock>,
+        nominalRateHz: Int,
+        preprocess: PreprocessConfig,
+        sessionClosedCleanly: Boolean,
+        params: AnalysisParams,
+        postures: List<PostureChange>,
+        postureBoundaries: IntArray,
+        baselineGainG: Float?,
+    ): NightCalibration {
+        val pass1 = Preprocess.run(
+            blocks, nominalRateHz.toDouble(), preprocess, postureBoundaries,
+            calibration = null, sessionClosedCleanly = sessionClosedCleanly,
+        )
+
+        // Provisional detection, only to measure the gain reference. `gainCalG = NaN` disables
+        // the third term of the threshold: the detector then works on the adaptive floor alone,
+        // which is amply enough to spot a gross body movement.
+        val noCalibration = NightCalibration(
+            sensor = null,
+            gainCalG = Float.NaN,
+            floorCalG = Float.NaN,
+            snrCal = Float.NaN,
+            gainSource = GainSource.NONE,
+            outlierVsBaseline = false,
+        )
+        val provisional = ClmDetector.detect(
+            pass1.envelope, pass1.floor, pass1.floorExtrapolated, pass1.gravity,
+            pass1.timeline.segments, pass1.timeline.blindZones, postures,
+            noCalibration, params.clm, params.posture,
+        )
+        return Calibration.fromGrossBodyMovements(provisional, baselineGainG)
     }
 
     /**

@@ -2,7 +2,7 @@
 
 > **Pendulum** measures periodic limb movements in sleep from a smartwatch worn at the ankle, and
 > tracks the *rhythm* between them rather than their number. It measures; it does not
-> interpret — a real measurement to take to a physician, not a diagnosis and not a medical device — see
+> interpret — figures to take to a physician, not a diagnosis and not a medical device — see
 > [what this is, and what it is not](../README.md#what-this-is-and-what-it-is-not).
 
 The design problem in Pendulum is not decorative. It is this: **display an uncertain measurement without
@@ -123,7 +123,7 @@ Sleep        Samsung Health, active        ok
 Press START on the watch.
 ```
 
-Below 85 % battery the line turns amber with `98 % recommended — a night costs 40 to 70 %`. It does
+Below 85 % battery the line turns amber with `98% recommended — one night is estimated to draw 40 to 70%.`. It does
 not block: it is advice, not a gate. The one thing that *is* a gate is the evening record — the watch
 refuses to start until the context has been sealed on the phone (see
 [`01-overview.md`](01-overview.md) §4).
@@ -470,19 +470,20 @@ check.
 
 **The 15/h line now carries a sentence saying where it comes from and where it does not apply.**
 The chart legend states that above 15/h periodic limb movements are usually counted as frequent in
-polysomnography (ICSD-3), that many physicians are unconcerned below it, and — the part that was
-missing — that **measured at the ankle by actigraphy, which is what Pendulum does, the matching
-threshold is closer to 16/h** (Aritake-Okada et al., *Sleep Medicine* 2014, ankle actigraph against
-polysomnography, n = 41). The 16/h figure is a named constant in the code and **drives no branch at
-all.** One paper, one cohort: substituting it for 15/h would move all five position sentences on the
-strength of a single source, where 15/h has ICSD-3 and clinical usage behind it. The constant exists
-so that the gap is written rather than left unsaid, and a unit test asserts that the legend mentions
-it.
+polysomnography (ICSD-3), that this threshold belongs to a laboratory measurement and not to this
+one, that a figure below it is not reassuring, and that **for another ankle actigraph, the PAM-RL, one
+study found a matching threshold of 16/h** (Kobayashi et al., *Sleep Medicine* 2014, PMID 24269130,
+against polysomnography, n = 41), which has not been established for Pendulum. The 16/h figure is a
+named constant in the code and **drives no branch at all.** One paper, one cohort, another device.
+
+The legend used to add that many physicians are not concerned below 15/h. That sentence is gone: it
+had no source, and it reassured exactly where the application knows its figure is too low.
 
 **The number of nights the screen asks for depends on where the interval sits.** This is the one
 place in the product where a rule adds severity instead of removing it, and it comes from the same
-study: the index agrees with itself night to night at an intraclass correlation of 0.90 from **three
-nights above 15/h**, and needs **26 nights below it**. So `nuitsRequises` returns 3 when the interval
+study, on nights recorded at home with the PAM-RL: the index of that device agrees with itself at an
+intraclass correlation of 0.90 from **three nights above 15/h**, and needs **26 nights below it**. So
+`requiredNights` returns 3 when the interval
 is entirely above the threshold, **7** when it spans it, and **14** when it is entirely below.
 Fourteen is not measured and the text says so in as many words: 26 would make the screen unusable,
 3 would make it confident exactly where it has the least reason to be. The banner never shows a bare
@@ -496,8 +497,8 @@ values, so any bootstrap interval is trapped inside the sample's own range, and
 `P(min < θ < max) = 1 − 2·2⁻ⁿ` — 75 % at n = 3, 87.5 % at 4, 93.75 % at 5, 96.9 % at 6. Six is the
 first `n` whose ceiling clears 95 %. The screen therefore changes the wording rather than widening
 the interval by an invented amount, and the explanatory panel gives both the measurement and the
-arithmetic. An interval that lies about its own coverage would undermine the one element the whole
-product rests on.
+arithmetic. An interval that misstates its own coverage would undermine everything else on the
+screen.
 
 ### 4.5 What changed with the metric, and what is still open
 
@@ -506,7 +507,7 @@ display logic above is unaffected; the plotted quantity is not.
 
 | Use | Quantity | Why |
 |---|---|---|
-| Night-after-night tracking — the trend plot, the main screen | **Fundamental period in seconds**, and the periodicity index | Twelve times more stable night to night, needs no denominator, and carries no threshold borrowed from a laboratory instrument |
+| Night-after-night tracking — the trend plot, the main screen | **Fundamental period in seconds**, and the periodicity index | About three and a half times less variable night to night in seconds (Skeba et al. 2016, polysomnography), is not divided by sleep time, and carries no threshold borrowed from a laboratory instrument |
 | The report for a physician — the export | Hourly count, with its denominator stated, its error bars and the estimated miss rate | That is what a sleep physician reads |
 | The result screen | `Fundamental rhythm: 21 seconds · high periodicity`, with the count in second rank | A stable figure in front, a familiar figure behind |
 
@@ -746,7 +747,7 @@ him.
 |---|---|---|
 | `E-NIGHT-01` | No sleep data after 36 h | The accelerometric mask was used; the result is kept and counts, flagged `accel mask`; sleep time is estimated, not measured |
 | `E-NIGHT-02` | Night too short | Under four hours of sleep the index explodes on a handful of clustered movements; the night stays inspectable but out of the trend; nothing to do |
-| `E-NIGHT-03` | Watch discharged mid-night | How much was recorded, whether it still clears the four-hour minimum, and that movements concentrate in the second half of the night so the figure is probably under-stated |
+| `E-NIGHT-03` | Watch discharged mid-night | How much was recorded, whether it still clears the four-hour minimum, and that the figure cannot be compared with a full night's, because movements are not spread evenly over a night |
 | `E-NIGHT-04` | Gaps in the signal | Total and largest gap, the coverage percentage against its threshold, and the option to force continuous mode at a battery cost |
 | `E-NIGHT-05` | Watch left on the table | Off-body fraction, flat signal, a noise floor ten times below the user's other nights; excluded, with an explicit `keep as a control` option — that night is exactly the negative control the validation protocol calls for |
 | `E-NIGHT-06` | Loose strap / saturated signal | Noise floor four times the usual and the movement count several times higher: a loose strap produces exactly this signature. The adaptive threshold adapts to noise, not to a change of mechanics |

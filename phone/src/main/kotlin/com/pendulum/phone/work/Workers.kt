@@ -16,6 +16,7 @@ import com.pendulum.phone.db.PendulumDatabase
 import com.pendulum.phone.health.Hypnogram
 import com.pendulum.phone.health.SleepReader
 import com.pendulum.phone.ingest.AckPublisher
+import com.pendulum.phone.ingest.ChunkCatchUp
 import com.pendulum.phone.ingest.ChunkIngestor
 import com.pendulum.phone.ingest.ChunkStore
 import com.pendulum.phone.ingest.ErasureGuard
@@ -26,6 +27,16 @@ import java.time.ZoneId
 import kotlin.coroutines.coroutineContext
 
 internal const val KEY_SESSION = "sessionHex"
+
+/** With WorkManager's 30 s exponential back-off, the third attempt comes about 90 s later. */
+private const val MAX_ANALYSIS_ATTEMPTS = 3
+
+/** `success` at the end of the attempts, so as not to block the chain, but the night is marked. */
+private suspend fun CoroutineWorker.retryOrGiveUp(sessionHex: String): ListenableWorker.Result {
+    if (runAttemptCount + 1 < MAX_ANALYSIS_ATTEMPTS) return ListenableWorker.Result.retry()
+    PendulumPreferences(applicationContext).setAnalysisGivenUp(sessionHex, true)
+    return ListenableWorker.Result.success()
+}
 
 /**
  * Marks a Health Connect read triggered **outside the ladder** — charger plugged in, return to the
@@ -96,6 +107,17 @@ class IngestWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) 
             return Result.success(workDataOf(KEY_SESSION to hex))
         }
 
+        // Before the disk: what the store still holds becomes files, and the files become rows. A
+        // failure is logged and not retried, like the acknowledgement below — the analysis runs on
+        // what the disk holds whatever the state of the link.
+        try {
+            ChunkCatchUp.pull(applicationContext, store, hex)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "$hex: Data Layer store not read back", e)
+        }
+
         ChunkIngestor.reconcileDisk(db, store, hex)
 
         // The chunks of a night the erasure refused, written before it was known to be refused
@@ -145,8 +167,10 @@ class AnalyzeWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p)
         } catch (t: Throwable) {
             Log.e(TAG, "analysis of $hex failed", t)
             // `retry` and not `failure`: an analysis that fails on a lack of memory may well
-            // succeed when the phone is quiet. The chunks, for their part, are there.
-            Result.retry()
+            // succeed when the phone is quiet. The chunks, for their part, are there. Not for
+            // ever: the Health Connect read waits behind this worker, and the night, left without
+            // a result, is listed as such with the button that runs it again.
+            retryOrGiveUp(hex)
         }
     }
 }
@@ -414,7 +438,9 @@ class RescoreWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p)
             Result.success()
         } catch (t: Throwable) {
             Log.e(TAG, "rescore of $hex failed", t)
-            Result.retry()
+            // Same bound as [AnalyzeWorker]: this chain is unique per night, and one that never
+            // ends blocks every rescore appended behind it.
+            retryOrGiveUp(hex)
         }
     }
 }

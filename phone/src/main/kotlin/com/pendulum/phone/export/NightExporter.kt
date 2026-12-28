@@ -32,8 +32,10 @@ object NightExporter {
      * with a figure recomputed by a later version, without going through a rescore — that is,
      * comparing two algorithms while believing one is comparing two nights. The bundle carries
      * what allows a recomputation, not what was computed.
+     *
+     * @return how many chunks are not in the file, and the screen has to say so. See [missingChunks].
      */
-    suspend fun exportBundle(context: Context, sessionHex: String, out: OutputStream) {
+    suspend fun exportBundle(context: Context, sessionHex: String, out: OutputStream): Int {
         val db = PendulumDatabase.get(context)
         val store = ChunkStore(context)
         val session = db.nightDao().find(sessionHex)
@@ -46,11 +48,12 @@ object NightExporter {
         // phone restored from it scored the night without its mask. The same row feeds the manifest
         // and the CSV, so the two stay consistent with each other.
         val snapshot = db.hcSnapshotDao().latestWithSession(sessionHex)
-        val reference = db.contextDao().reference()
+        val reference = db.nightDao().reference()
         val params = WorkScheduler.activeParams(context)
 
         val chunks = LinkedHashMap<Int, ByteArray>()
-        for (row in db.chunkDao().ofSession(sessionHex)) {
+        val rows = db.chunkDao().ofSession(sessionHex)
+        for (row in rows) {
             val f = store.fileFor(sessionHex, row.idx)
             if (f.exists()) chunks[row.idx] = f.readBytes()
         }
@@ -62,14 +65,24 @@ object NightExporter {
                 context = contextOf(nightContext),
                 baseline = baselineOf(
                     db,
-                    reference?.nightKey?.let { db.nightDao().findByNightKey(it)?.sessionHex },
+                    reference?.sessionHex,
                     params,
                 ),
                 hypnogramCsv = snapshot?.selectedStagesCsv.orEmpty(),
                 chunks = chunks,
             ),
         )
+        return missingChunks(session.totalChunks, rows.size, chunks.size)
     }
+
+    /**
+     * The chunks the watch announced and that never arrived count as much as those whose file is
+     * gone: someone about to erase their data reads "written" as "saved whole".
+     *
+     * @param declared `night_session.totalChunks`, null until the watch closes the night.
+     */
+    internal fun missingChunks(declared: Int?, received: Int, written: Int): Int =
+        (maxOf(declared ?: 0, received) - written).coerceAtLeast(0)
 
     /**
      * Reimport. Rebuilds the night **identically**: same chunk bytes, same context, same retained

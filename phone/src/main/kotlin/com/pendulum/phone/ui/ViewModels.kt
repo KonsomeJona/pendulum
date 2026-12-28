@@ -34,6 +34,7 @@ import com.pendulum.phone.ui.model.NightState
 import com.pendulum.phone.ui.model.WakingMachine
 import com.pendulum.phone.ui.model.Mapping
 import com.pendulum.phone.ui.model.NightUi
+import com.pendulum.phone.ui.model.UnanalysedNightUi
 import com.pendulum.phone.ui.model.Situations
 import com.pendulum.phone.ui.nights.NightDetailUi
 import com.pendulum.phone.ui.model.TrendUiState
@@ -48,6 +49,8 @@ import com.pendulum.phone.ui.text.FileNames
 import com.pendulum.phone.ui.text.UiText
 import com.pendulum.phone.ui.text.text
 import com.pendulum.phone.work.WorkScheduler
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -119,13 +122,15 @@ class TrendViewModel(app: Application) : AndroidViewModel(app) {
         repo.observeTrend(),
         _healthAvailability,
         _recentSources,
-    ) { trend, availability, sources ->
-        trend.toUiState(availability, sources)
+        repo.observeQuestionnaireMs(),
+    ) { trend, availability, sources, questionnaireMs ->
+        trend.toUiState(availability, sources, questionnaireMs)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrendUiState.Loading)
 
     private fun TrendState.toUiState(
         availability: SleepReader.Availability?,
         recentSources: Int?,
+        questionnaireMs: Long?,
     ): TrendUiState {
         val r = rhythm
         val c = count
@@ -190,7 +195,9 @@ class TrendViewModel(app: Application) : AndroidViewModel(app) {
             wakingSession = wakingFacts?.sessionHex,
             customProfile = customProfile,
             mixedHashes = mixedHashes,
-            questionnaireState = text(R.string.quiz_not_filled),
+            questionnaireState = questionnaireMs?.let {
+                text(R.string.quiz_filled_on, Mapping.readableDate(it, java.time.ZoneId.systemDefault().id))
+            } ?: text(R.string.quiz_not_filled),
             exportPossible = eligibleNights >= Aggregate.MIN_NIGHTS_AGGREGATE,
             sleepSituation = situation,
         )
@@ -332,13 +339,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
      * on the way out.
      */
     fun rereadHealth() {
+        openedAtMs.value = clock()
         viewModelScope.launch { _healthAvailability.value = reader.availability() }
     }
 
+    /**
+     * The instant the evening is read from, taken again on every resume. Taken once, an activity
+     * alive since the morning still showed the previous evening's context as sealed at bedtime,
+     * and offered a start the watch then refused.
+     */
+    private val openedAtMs = MutableStateFlow(clock())
+
     init { rereadHealth() }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<HomeUi?> = combine(
-        repo.observeHome(clock()),
+        openedAtMs.flatMapLatest { repo.observeHome(it) },
         _healthAvailability,
     ) { source, health ->
         HomeMachine.of(source, localHour())
@@ -554,7 +570,11 @@ class NightDetailViewModel(app: Application) : AndroidViewModel(app) {
     /** A night's raw bundle, same SAF path. See [exportReport]. */
     fun exportBundle(sessionHex: String, uri: android.net.Uri, name: String) {
         viewModelScope.launch {
-            write(uri, name) { NightExporter.exportBundle(getApplication(), sessionHex, it) }
+            var missing = 0
+            write(uri, name) { missing = NightExporter.exportBundle(getApplication(), sessionHex, it) }
+            if (missing > 0 && _feedback.value?.failed == false) {
+                _feedback.value = Feedback(text(R.string.export_written_incomplete, name, missing), failed = true)
+            }
         }
     }
 
@@ -603,6 +623,17 @@ class NightsViewModel(app: Application) : AndroidViewModel(app) {
 
     val nights: StateFlow<List<NightUi>> = repo.observeNights()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val unanalysed: StateFlow<List<UnanalysedNightUi>> = repo.observeUnanalysed()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The same gesture as the waking strip's: ask the watch for what it holds, then analyse. */
+    fun retry(sessionHex: String) {
+        viewModelScope.launch {
+            WatchCommands.requestSweep(getApplication())
+            WorkScheduler.enqueueEndOfNight(getApplication(), sessionHex)
+        }
+    }
 }
 
 /**
