@@ -84,13 +84,6 @@ The sections you want are the ones headed *what is genuinely unknown*, *confiden
 of all this*. They exist because burying uncertainty in a footnote is how a plausible number becomes
 a wrong decision.
 
-### You are trying to reproduce a measurement on real devices
-
-[`workings/BENCH-LOG.md`](workings/BENCH-LOG.md) is the bench log: every command run on real
-hardware with the output it produced, dated, including the several occasions on which a proposed fix
-turned out to be wrong. It is the most frequently changed document in the repository and nothing
-condenses it. Its §9 and §12.7 hold the commands, reusable as they stand.
-
 ---
 
 ## The documents, one line each
@@ -130,9 +123,6 @@ A document that was wrong in French is wrong in English.
 | [`workings/CAPTURE-ARCHITECTURE.md`](workings/CAPTURE-ARCHITECTURE.md) | Watch capture, transfer protocol, energy budget, Wear OS traps | `04-architecture.md` |
 | [`workings/SLEEP-SOURCES.md`](workings/SLEEP-SOURCES.md) | Choosing and verifying the sleep source; Health Connect integration | `05-devices.md` |
 | [`workings/UX.md`](workings/UX.md) | Interface design: principles, screen-by-screen reasoning, the exact copy | `06-interface.md` |
-| [`workings/CRITICAL-REVIEW.md`](workings/CRITICAL-REVIEW.md) | The adversarial review of v1: 38 defects, 9 paths to self-deception | `07-validation.md` |
-| [`workings/BENCH-LOG.md`](workings/BENCH-LOG.md) | The bench log on emulators and on real devices, with §14 the screen-by-screen review | **Nothing.** No condensed counterpart, and the most frequently updated file here |
-| [`workings/SPEC-v1.md`](workings/SPEC-v1.md) | **Historical.** The initial plan, kept as a trace of the starting point | None. Superseded throughout; it carries a warning at its head |
 
 ### Which document makes the decision, and on what
 
@@ -160,7 +150,6 @@ precisely the failure this project has paid for more than once.
 | Interface copy, palette, spacing, chart conventions | [`workings/UX.md`](workings/UX.md) §4, §5, §7 | The exact strings and hex values exist nowhere else |
 | Scope, guard rails, roadmap, status | [`01-overview.md`](01-overview.md) | `workings/SPEC-v2.md` §4 still presents the plan as followed; §5 here records that it was not |
 | Sleep source, Health Connect integration | [`workings/SLEEP-SOURCES.md`](workings/SLEEP-SOURCES.md) §6 | 13 explicitly unverified items, tracked one by one in its §7 |
-| Bench, real hardware, screen review | [`workings/BENCH-LOG.md`](workings/BENCH-LOG.md) | Only document; nothing condenses it |
 | Bibliography | [`references.md`](references.md) | Single list. Nothing else may keep a parallel one |
 
 ---
@@ -183,7 +172,6 @@ who lands there from a search engine has to be warned there, not here.
 | `workings/UX.md` §2.6 and §7 quote quality thresholds (97 %, 5 s, 120 s) that the adversarial review showed to be mutually inconsistent | [`01-overview.md`](01-overview.md) §5, phase P1 |
 | `workings/SLEEP-SOURCES.md` §4 concluded that the absence of Health Connect "is not blocking"; `workings/SPEC-v2.md` §2.3 adjudicated the point and the ruling had never been carried back. *Now quoted in place* | `workings/SPEC-v2.md` §2.3 |
 | `workings/ALGO-v2.md` §3.5 proposed gating the report behind an apnoea screen. Apnoea screening was removed from the project, and the reason is worth reading. *Flagged in place* | [`02-science.md`](02-science.md), *Pendulum does not screen for sleep apnoea* |
-| `workings/BENCH-LOG.md` §14.7 is a dated list of twelve screen defects. Five are fixed; one looks fixed from its commit messages and is not | `workings/BENCH-LOG.md` §14.9 |
 
 Two rules keep this list from growing back. **One bibliography** — a source goes in
 [`references.md`](references.md) and nowhere else, because two lists is how the Ferri 2016 citation

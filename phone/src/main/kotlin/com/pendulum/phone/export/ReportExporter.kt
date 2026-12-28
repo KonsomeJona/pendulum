@@ -33,7 +33,8 @@ import java.util.Locale
  *
  * ### The framing, written into the report itself and not only into the documentation
  *
- * The report does not know whether the person is treated: nothing the user enters says so, so the report does not state it. What holds either way is written instead: **if** the
+ * The report does not know whether the person is treated: nothing the user enters says so. What
+ * holds either way is written: **if** the
  * person is under treatment, this device cannot measure its effect without a reference period
  * without it; it measures the night-to-night variability. The only defensible objective is to
  * **obtain a real examination**, not to replace one, and no dose is adjusted from this figure.

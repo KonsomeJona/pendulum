@@ -40,7 +40,7 @@ import java.time.ZonedDateTime
  * for a user's campaign to hold nights that never took place — and nothing, neither on screen nor
  * in the export, tells them apart from the real ones. That is exactly the defect that moving
  * `PreviewData` to `src/debug` had corrected, and the reason why the bench
- * (`docs/workings/BENCH-LOG.md` §14.6) had **refused** to manufacture nights in order to
+ * had **refused** to manufacture nights in order to
  * photograph the five screens with no gate.
  *
  * The guarantee is therefore not an `if (BuildConfig.DEBUG)` guard, which would leave the class

@@ -44,8 +44,8 @@ import kotlin.math.sqrt
  *     packets" of v1 are wrong and are not generated: a generator that produced them would validate
  *     the detector against a signal that does not exist.
  *  2. **The distractors are generated with the same care as the useful signal.** A docile generator
- *     produces a detector that only works on it — this is defect F-21 of
- *     `docs/workings/CRITICAL-REVIEW.md`, "circular validation". The twelve families of §5.2 are therefore
+ *     produces a detector that only works on it — this is
+ *     "circular validation". The twelve families of §5.2 are therefore
  *     all rendered physically, including those that hurt (posture at 120 degrees, mattress ringing
  *     right at the morphology threshold, gain step in the middle of the night).
  */

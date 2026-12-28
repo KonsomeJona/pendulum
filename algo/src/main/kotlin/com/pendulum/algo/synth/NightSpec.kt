@@ -6,7 +6,7 @@ package com.pendulum.algo.synth
  *
  * Everything is parameterisable and nothing has a hidden value: the generator is what serves as the
  * **reference** for the whole algorithm, and a generator in which a distractor cannot be made harder
- * proves nothing (defect F-21 of `docs/workings/CRITICAL-REVIEW.md`, "circular validation").
+ * proves nothing ("circular validation").
  */
 
 /** Scale on which the amplitude drawn for a movement is read. */

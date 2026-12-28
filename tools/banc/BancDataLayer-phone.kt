@@ -23,15 +23,14 @@ import java.util.concurrent.TimeUnit
  * does not go through the lock: the runner starts inside the application's process, with its UID,
  * hence with the identity GMS checks.
  *
- * Every probe writes a `BANC_*` marker to logcat under the `BANC` tag: ssh over Tailscale does not
+ * Every probe writes a `BANC_*` marker to logcat under the `BANC` tag: ssh does not
  * propagate exit codes, and the standard output of a JUnit test does not surface in the
  * `am instrument` stream. Read logcat, never `$?`.
  *
  * Deployed by `tools/banc/datalayer.sh`.
  *
  * The test method names, the log markers and the keys of the log lines stay in French: the first
- * are typed as sub-commands and the others are quoted word for word in
- * `docs/workings/BENCH-LOG.md`, a dated log whose whole value is being an exact trace. The prose,
+ * are typed as sub-commands and the others are read by the bench scripts. The prose,
  * the Kotlin identifiers and the free text of the messages were translated.
  */
 @RunWith(AndroidJUnit4::class)
@@ -140,8 +139,8 @@ class BancDataLayer {
     @Test
     fun echelle() {
         val d = com.pendulum.phone.time.Durations.ACTIVE
-        // The **keys** of this line stay as they are: they are quoted word for word in
-        // `docs/workings/BENCH-LOG.md`, which is a dated log. Only the Kotlin field names,
+        // The **keys** of this line stay as they are: the measurements already taken quote
+        // them word for word. Only the Kotlin field names,
         // invisible in the output, followed the renaming.
         log(
             "BANC_ECHELLE diviseur=${com.pendulum.phone.time.TimeScaling.DIVISOR} " +

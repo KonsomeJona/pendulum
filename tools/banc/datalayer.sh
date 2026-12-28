@@ -17,7 +17,7 @@
 #     bash tools/banc/datalayer.sh push   phone|wear <serial>
 #     bash tools/banc/datalayer.sh run    phone|wear <serial> <method> [-e key value ...]
 #
-# Every command emits a `DATALAYER_*` marker: ssh over Tailscale does not propagate exit codes, so
+# Every command emits a `DATALAYER_*` marker: ssh does not propagate exit codes, so
 # the remote caller must read the marker and not `$?`.
 set -o pipefail
 

@@ -29,8 +29,7 @@ import java.util.concurrent.TimeUnit
  * `BANC_*` markers in logcat, tag `BANC`. Deployed by `tools/banc/datalayer.sh`.
  *
  * The test method names, the log markers and the keys of the log lines stay in French: the first
- * are typed as sub-commands and the others are quoted word for word in
- * `docs/workings/BENCH-LOG.md`, a dated log whose whole value is being an exact trace. The prose,
+ * are typed as sub-commands and the others are read by the bench scripts. The prose,
  * the Kotlin identifiers and the free text of the messages were translated.
  */
 @RunWith(AndroidJUnit4::class)
@@ -185,9 +184,8 @@ class BancDataLayer {
     fun echelle() {
         val d = Durations.ACTIVE
         log(
-            // The **keys** of this line stay as they are: they are quoted word for word in
-            // `docs/workings/BENCH-LOG.md`, which is a dated log. Changing the output would make
-            // pages of a notebook wrong whose whole value is being a trace. Only the Kotlin field
+            // The **keys** of this line stay as they are: the measurements already taken
+            // quote them word for word. Only the Kotlin field
             // names, invisible in the output, followed the renaming.
             "BANC_ECHELLE diviseur=${TimeScaling.DIVISOR} rotationChunkMs=${d.chunkRotationMs} " +
                 "tickServiceMs=${d.serviceTickMs} antiRebondChargeMs=${d.chargingDebounceMs} " +
@@ -200,7 +198,7 @@ class BancDataLayer {
      * The local cut-off time, read and laid down. The user sets it on the phone (kept on the watch
      * under `stop_at_minutes`); the bench pushes it aside with its own key, `bench_stop_at_minutes`,
      * which `StopConditions.stopAtMinutes` puts before the phone's value. The log line keeps its
-     * keys (`BANC_BUTOIR existait/avant/existe/apres`), quoted in the bench log.
+     * keys (`BANC_BUTOIR existait/avant/existe/apres`).
      *
      * Why: `minDelayBeforeCutoffMs` **compresses** with the rest (14.4 s at scale 250) while the
      * cut-off itself is a **local time of day**, which does not compress. Since 0.3.0 the

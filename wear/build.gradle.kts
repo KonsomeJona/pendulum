@@ -123,7 +123,13 @@ android {
         // Same platform as `:format`, `:algo` and `:phone`: JUnit 5. The targets are the pure
         // classes of `record/` (SensorStrategy, GapMonitor, StopConditions), whose KDoc explicitly
         // promise JVM coverage.
-        unitTests.all { it.useJUnitPlatform() }
+        // Some tests read files of the repository. Gradle has to know them, or a change to those files
+        // alone brings back the previous result from the cache instead of running the tests.
+        unitTests.all {
+            it.useJUnitPlatform()
+            it.inputs.files(fileTree("src/main")).withPropertyName("moduleSources")
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+        }
         unitTests.isReturnDefaultValues = true
     }
 }

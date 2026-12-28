@@ -240,7 +240,7 @@ object P1Gate {
      * evaluated at eight hours: see [BatterySlope], which carries the assumptions of the
      * extrapolation and the number of points below which it refuses to conclude. It is this path
      * that makes the criterion measurable on a short night — the percentage, for its part, does not
-     * move by a step in half an hour (`docs/workings/BENCH-LOG.md` §12.4: `level: 100` at all six
+     * move by a step in half an hour (measured: `level: 100` at all six
      * measurement steps) — and **without keeping the watch on its dock**, which is the only way to
      * measure a runtime.
      *

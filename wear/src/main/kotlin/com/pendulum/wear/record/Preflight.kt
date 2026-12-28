@@ -52,7 +52,7 @@ object Preflight {
      * there is no replay at all: sensor time advances at 1x while wall-clock time advances at 250x,
      * and the factor has nothing left to equalise.
      *
-     * What this produces, measured and not merely feared (`BENCH-LOG.md` §11.5.3): the FIFO burst
+     * What this produces, measured and not merely feared: the FIFO burst
      * latency is 30 s of sensor time, hardware-bound and not compressible, while the guard delay of
      * the cut-off time falls from 1 h to 14.4 s. Recording therefore stops **before** the sensor
      * has delivered its first byte — 14.636 s, zero chunks, zero messages. A bench that goes out of

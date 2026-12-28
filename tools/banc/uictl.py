@@ -7,8 +7,7 @@ density. A blind tap that misses produces **no error at all** — it produces a 
 for an unrelated reason. The dump makes the gesture deterministic and checkable: one can re-dump
 after the tap and confirm that the screen changed.
 
-The sub-command names are in French and stay that way: they are quoted word for word in
-`docs/workings/BENCH-LOG.md`, a dated log whose value is being an exact trace of what was typed.
+The sub-command names are in French and stay that way: the bench scripts call them by name.
 
 Usage:
     uictl.py <serial> dump                     # writes the tree on standard output
@@ -23,7 +22,7 @@ The pattern is searched, case-insensitively, in the `text`, `content-desc` and `
 attributes.
 
 Exit code 0 if found, 1 otherwise. Every command emits a marker on standard output (`UICTL_OK` /
-`UICTL_FAIL`): ssh over Tailscale does not propagate exit codes, so the remote caller must read the
+`UICTL_FAIL`): ssh does not propagate exit codes, so the remote caller must read the
 marker and not `$?`.
 """
 

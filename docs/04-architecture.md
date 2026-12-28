@@ -15,13 +15,11 @@ rather than a measurement, that is stated in the same sentence. The `wear` and `
 here are implemented and have run on emulators and on real devices; **the energy figures below remain
 estimates** unless a sentence says otherwise. The byte layout in §3 is read from the code, not from the design notes.
 
-Two companions, both carrying what this file compresses.
+One companion carries what this file compresses.
 [`workings/CAPTURE-ARCHITECTURE.md`](workings/CAPTURE-ARCHITECTURE.md) holds the energy arithmetic worked out in
 milliampere-hours for each of the three transport options, the exact payload schema of every
 `DataItem`, and sixteen numbered Wear OS traps sorted into *verified on a primary source*,
-*documented elsewhere* and *folklore*. [`workings/BENCH-LOG.md`](workings/BENCH-LOG.md) is what happened when
-this design met real devices — including the two proposed fixes that measurement then rejected, and
-the one manifest line that silently killed every delivery.
+*documented elsewhere* and *folklore*.
 
 ---
 

@@ -444,9 +444,8 @@ al. 2016, table above).
 > Earlier versions of this paragraph gave four further figures — the 15/h threshold exceeded on
 > about 34 % of individual nights (52 % at 10/h, 70 % at 5/h), and 63 % over five nights. No entry
 > in `references.md` supports them, so they were removed from the README, the project site, the
-> application and this document on 2026-12-17. They survive only in the working documents
-> (`workings/SPEC-v1.md`, `workings/UX.md`, `workings/CRITICAL-REVIEW.md`), which record what was
-> believed at the time, and in four source comments (`Aggregate.kt`, `Components.kt`,
+> application and this document on 2026-12-17. They survive only in a working
+> document (`workings/UX.md`), which records what was believed at the time, and in four source comments (`Aggregate.kt`, `Components.kt`,
 > `TrendScreen.kt`, `GuardRailsTest.kt`) that no screen displays. If their source is found, it belongs in `references.md` before they come
 > back anywhere.
 

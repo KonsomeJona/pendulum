@@ -78,7 +78,7 @@
           therefore cannot hold it, whatever `protectionLevel` one might define it under oneself.
           The refusal is silent as far as the application is concerned. What protects the service
           in its place is the library's UID filter, which rejects any caller that is not GMS before
-          `onDataChanged` is reached. `BENCH-LOG.md` §12.1.
+          `onDataChanged` is reached.
         -->
         <service
             android:name="com.pendulum.wear.transfer.AckObserver"

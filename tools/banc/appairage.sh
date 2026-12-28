@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # State of the pairing between the bench phone and the bench watch, checked from the command line.
 #
-# To be run ON the Mac. Every step emits its own marker on standard output: ssh over Tailscale does
+# To be run ON the Mac. Every step emits its own marker on standard output: ssh does
 # not propagate exit codes, so the remote caller reads the markers and never `$?`.
 #
 # Usage: appairage.sh <phone-serial> <watch-serial>
@@ -15,8 +15,7 @@
 #
 # In particular: `NodeClient.connectedNodes` returns a NON-EMPTY list as soon as the watch carries
 # `device_paired=1`, even with the phone emulator switched off. The absence of "Phone unreachable"
-# on the preflight screen therefore proves nothing about the link. See docs/workings/BENCH-LOG.md
-# §7.1.
+# on the preflight screen therefore proves nothing about the link.
 
 PHONE="${1:?missing phone serial}"
 WATCH="${2:?missing watch serial}"
@@ -49,8 +48,8 @@ echo "=== 3. is the TCP chain really established ==="
 W_SOCK=$("$ADB" -s "$WATCH" shell cat /proc/net/tcp6 2>/dev/null | tr -d '\r' | grep -ci 15E1)
 P_LISTEN=$("$ADB" -s "$PHONE" shell cat /proc/net/tcp6 2>/dev/null | tr -d '\r' | grep -ci 15E1)
 H_ESTAB=$(lsof -nP -iTCP:5601 2>/dev/null | grep -c ESTABLISHED)
-# The keys of this line stay as they are: they are quoted word for word in
-# `docs/workings/BENCH-LOG.md` §7, which is a dated log.
+# The keys of this line stay as they are: the measurements already taken quote
+# them word for word.
 echo "APPAIRAGE_CHAINE montre=$W_SOCK telephone=$P_LISTEN hote_etabli=$H_ESTAB"
 
 echo "=== 4. the pairing configuration on the watch side ==="

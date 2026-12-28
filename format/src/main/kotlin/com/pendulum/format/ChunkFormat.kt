@@ -464,7 +464,7 @@ class DecodedBlock(
  *
  *  1. **Making the P1 gate self-sufficient.** Its second criterion is "battery > 20 % remaining
  *     at eight hours". The watch already held a complete battery series that it did not publish:
- *     the standby measurement of 3 August 2026 (`docs/workings/BENCH-LOG.md` §12.4) was therefore
+ *     the standby measurement of 3 August 2026 was therefore
  *     unable to quantify the battery at all, and the only way considered to quantify it was to
  *     keep an ADB link during the night — that is, to leave the watch on its dock, which falsifies
  *     precisely the quantity being measured.

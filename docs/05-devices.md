@@ -260,9 +260,9 @@ sync, so on the face of it the best latency profile in the list — which counts
 late-sync trap. Two serious reservations: **stage** support in Health Connect is **not verified**,
 and users report incomplete sleep syncs. **Do not buy before checking with Withings.**
 
-**c) What not to buy for this need.** Oura and Whoop: a mandatory subscription for a strictly
-personal use, and in Oura's case the support page does not even list sleep among what goes to Health
-Connect. You would be paying monthly for a denominator that an already-owned watch supplies for
+**c) What not to buy for this need.** Oura and Whoop: a mandatory subscription for this
+one use, and in Oura's case the support page does not even list sleep among what goes to Health
+Connect. You would be paying monthly for a denominator that a compatible wrist watch supplies for
 free.
 
 ### The switching criterion, to be applied literally

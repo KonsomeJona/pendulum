@@ -611,7 +611,7 @@ class RecordingService : Service() {
      *
      * ### Why here, and not on a clock of its own
      *
-     * The standby measurement of 3 August 2026 (`docs/workings/BENCH-LOG.md` §12.4) gives ten log
+     * The standby measurement of 3 August 2026 gives ten log
      * lines, zero gaps, zero escalation, no wake lock and the same PID over thirty-two minutes of
      * deep Doze. That is the result not to spoil. Telemetry therefore adds **no periodic
      * `Handler`, no alarm and no wake lock**: it is carried by [minuteTick], that is, by the

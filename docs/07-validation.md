@@ -24,7 +24,7 @@ There is no ground truth available to an individual. Polysomnography with surfac
 anterior* is the reference, and it is not obtainable by someone building an application at home. Nor
 is there a defensible substitute: a second consumer device measures the same thing with the same
 class of error, and agreement between two estimators derived from the same movement is not evidence
-of accuracy. The adversarial review ([`workings/CRITICAL-REVIEW.md`](workings/CRITICAL-REVIEW.md), F-20) rejected
+of accuracy. The adversarial review of the initial plan rejected
 exactly that kind of reassuring, empty figure.
 
 What remains is a ladder of partial checks. None of them is validation; each of them can *falsify*
@@ -1272,7 +1272,6 @@ that.
 
 ---
 
-*The adversarial review that motivated most of the guard rails described here is
-[`workings/CRITICAL-REVIEW.md`](workings/CRITICAL-REVIEW.md): 38 defects, and nine specific paths by which the
-number can be wrong while looking credible. The interface consequences are in
+*Most of the guard rails described here come from an adversarial review of the initial plan: 38
+defects, and nine specific paths by which the number can be wrong while looking credible. The interface consequences are in
 [`06-interface.md`](06-interface.md); the algorithmic ones in [`03-algorithm.md`](03-algorithm.md).*

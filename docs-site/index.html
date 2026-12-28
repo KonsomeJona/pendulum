@@ -677,8 +677,8 @@
         <p class="nextcard-b">Ten documents: the overview, the science, the algorithm stage by stage
         with its parameter tables and rejected alternatives, the architecture, the devices, the
         interface, the validation with what fails and why, the screens, installing and releasing, and
-        the bibliography with the access status of every source — plus the eight working documents
-        they condense, the adversarial review among them.</p>
+        the bibliography with the access status of every source — plus the five working documents
+        they condense.</p>
         <p class="nextcard-go mono">docs/ →</p>
       </a>
     </div>
@@ -691,7 +691,7 @@
   officielle Android (developer.android.com : tools/adb, studio/debug/dev-options,
   training/wearables/get-started/debug-wifi), lue le 2026-12-17. La voie GitHub vient en
   tete tant que la fiche Google Play n'est pas en ligne, et le texte reste vrai apres. A partir de la
-  0.3.2 les APK de GitHub sont ceux que Google Play signe : meme signature des deux cotes.
+  0.3.3 les APK de GitHub doivent etre ceux que Google Play signe : meme signature des deux cotes.
 -->
 <section class="band band-alt" id="install">
   <div class="wrap">
@@ -718,13 +718,14 @@
     </p>
     <p class="measure">
       <strong>From one source to the other.</strong> The two applications only see each other when they
-      carry the same signature. From 0.3.2, the APK files on GitHub are the ones signed by Google Play,
-      so both sources carry the same signature and you can go from one to the other without
-      uninstalling.
+      carry the same signature. Take both from the same source: versions 0.3.0 and 0.3.1 on GitHub are
+      signed with the project&rsquo;s own key, the Google Play version with a key held by Google. From
+      0.3.3, the APK files on GitHub are to be the ones signed by Google Play, and the two sources will
+      match.
     </p>
     <p class="measure">
       <strong>Coming from version 0.3.0 or 0.3.1?</strong> Those two were signed with an older key, and
-      Android refuses to update them. Uninstalling erases what was recorded, so
+      Android refuses to update them with the Google Play version, or with 0.3.3 and later. Uninstalling erases what was recorded, so
       save each night first: open it, choose <strong>Export this night</strong>, then
       <strong>Raw bundle</strong>, and check that the file is there. Then uninstall Pendulum on the
       phone <em>and</em> on the watch, install the new version on both, and bring the files back with

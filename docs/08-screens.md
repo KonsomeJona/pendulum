@@ -82,8 +82,7 @@ drawing cannot expose because the person drawing it lays the text out by hand:
 
 ## On real hardware, 4 August 2026
 
-Taken on a Pixel 10 Pro Fold and a Pixel Watch 3 during the screen-by-screen review recorded in
-[`workings/BENCH-LOG.md`](workings/BENCH-LOG.md) §14. They show the interface of that date; several
+Taken on a Pixel 10 Pro Fold and a Pixel Watch 3 during a screen-by-screen review. They show the interface of that date; several
 texts have been corrected since, and the current screens are in the [README](../README.md#your-first-nights-step-by-step). **The database is
 empty**, as it is on a fresh installation — which is why no screen here shows a night, a trend
 chart or a night detail: those five screens have no door on a new install, and the project

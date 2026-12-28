@@ -7,11 +7,10 @@ import java.io.File
 /**
  * The preamble of both physician reports (revue Neon n°7).
  *
- * It said "The person measured is already under treatment" for every user. That is a false
- * clinical statement in a document handed to a physician: the
- * report knows nothing of a treatment the user has not declared. The framing it carried — this
- * device cannot measure the effect of a treatment, and no dose is adjusted from it — stays, worded
- * so that it holds whether or not the person is treated.
+ * The report knows nothing of a treatment the user has not declared, so it must not state one: that
+ * would be a false clinical statement in a document handed to a physician. The framing — this
+ * device cannot measure the effect of a treatment, and no dose is adjusted from it — is worded so
+ * that it holds whether or not the person is treated.
  *
  * Read from the source because the preamble is a private constant written by `exportCampaign` and
  * `exportNight` alike, and both need a database to run.

@@ -15,9 +15,7 @@ were weighed and then settled. It repeats neither the architecture nor the algor
 > texts written out in full, and the trace of the reasoning — the *why* of which `06-interface.md`
 > keeps only the conclusion.
 >
-> Its original sentence — "on any contradiction between the two: `SPEC-v1.md` is authoritative on the
-> technical side" — pointed at a document that has itself been replaced since. The map of authorities
-> is in [`../README.md`](../README.md).
+> The map of authorities is in [`../README.md`](../README.md).
 
 **The intended user**: an adult who wants to follow leg movements during sleep and to be able to show a
 report to a sleep physician. The app is read at 7 in the morning, foggy, one-handed, in the dark.

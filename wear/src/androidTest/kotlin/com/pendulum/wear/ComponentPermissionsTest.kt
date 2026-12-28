@@ -17,8 +17,7 @@ import org.junit.runner.RunWith
  * Consequence: Android refused Play Services the right to start those services on every delivery,
  * so chunk ingestion, publication of the acknowledgement, its application, the start request and
  * the sweep request were all dead — and the only trace was a `W ActivityManager: Permission
- * Denial` line in the system log, which the application never sees. `BENCH-LOG.md` §12.1 puts
- * figures on it.
+ * Denial` line in the system log, which the application never sees.
  *
  * The rule is general and names no permission in particular: a string written into a manifest from
  * documentation that has since changed produces no compilation error, no lint warning, and no

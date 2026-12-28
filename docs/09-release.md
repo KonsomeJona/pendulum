@@ -31,10 +31,11 @@ Both applications share the application id `me.takohi.pendulum` and are signed w
 is required: **the Wearable Data Layer only exchanges data between applications that share an id
 and a signature.** Installing the phone build from a release and the watch build from a local debug
 build produces two applications that will never see each other, and the failure mode is silence.
-**From 0.3.2, the APKs of a GitHub release are the ones signed by Google Play.** Both sources
-therefore carry the same signature: a phone application from one talks to a watch application from
-the other, and you can go from one source to the other without uninstalling. Versions 0.3.0 and 0.3.1
-were signed with the project's own, older key, and match neither.
+**Take both applications from the same source.** Versions 0.3.0 and 0.3.1 on GitHub are signed with the
+project's own key, the Google Play version with a key held by Google: a phone application from one does
+not see a watch application from the other. From 0.3.3, the APKs of a GitHub release are to be the ones
+signed by Google Play, and the two sources will match. GitHub offers no APK for 0.3.2: those Google
+signed for it refuse to open when they were not installed by the Play Store.
 
 The phone application's "Install on the watch" button opens the watch's Play listing only when the
 phone application was itself installed by the Play Store, and the installation guide otherwise.
@@ -42,7 +43,7 @@ phone application was itself installed by the Play Store, and the installation g
 ### Coming from 0.3.0 or 0.3.1
 
 Android refuses to update an application with one signed by another key. To go from 0.3.0 or 0.3.1 to
-0.3.2 or later:
+the Google Play version, or to 0.3.3 or later on GitHub:
 
 1. save every night: open it, **Export this night › Raw bundle**, and check that the file is there (the
    Markdown and CSV reports cannot be imported);
@@ -80,9 +81,9 @@ apksigner verify --print-certs pendulum-phone-<version>.apk
 The phone file and the watch file of one release must show the same digest, or they could not
 exchange data.
 
-- **Up to 0.3.1**, the certificate reads `CN=Pendulum`, with SHA-256 digest
+- **On GitHub up to 0.3.1**, the certificate reads `CN=Pendulum`, with SHA-256 digest
   `74ab5e3d315ed4eda4eef4344d4b3e5bbbaeffdf7ea0c78cf417cf98cb4bfd9b`.
-- **From 0.3.2**, it is the certificate Google Play signs this application with, digest
+- **On Google Play, and on GitHub from 0.3.3**, it is the certificate Google Play signs this application with, digest
   `cd31fd248b5082ffabf810cea66909afb89973ca004c45c62c6f896cbf7e9202`. The digest above must not appear
   any more.
 
@@ -165,8 +166,8 @@ information about a trend.
 
 ### One-time setup
 
-**Two keys are involved, and only one of them is held here.** From 0.3.2, what people install is signed
-by Google Play, with a key Google generates and keeps (Play App Signing); the build sent to Play is
+**Two keys are involved, and only one of them is held here.** What people install from Google Play,
+and from GitHub starting with 0.3.3, is signed by Google Play, with a key Google generates and keeps (Play App Signing); the build sent to Play is
 signed with a separate upload key ([`fastlane/README.md`](../fastlane/README.md)). The key described
 below is the project's own, the one `release.yml` signs with. It signed every published APK up to
 0.3.1, and no application signed with it can be updated by one signed by Google Play.
@@ -196,7 +197,7 @@ in an `always()` step so that a failed build does not leave it behind.
 ### Releasing
 
 ```bash
-git tag v0.3.2
+git tag v0.3.3
 git push origin main --tags
 ```
 
@@ -223,12 +224,17 @@ tests plus the release-variant guard rails and lint, refuses to publish if any o
 one of those tasks produced no report at all, builds four artifacts signed with the project's own key,
 computes their hashes, and attaches everything to a draft GitHub release.
 
-**From 0.3.2 the workflow's APKs are not the ones to hand out.** They carry the project's own key, and
+**From 0.3.3 the workflow's APKs are not the ones to hand out.** They carry the project's own key, and
 the release page says its APKs are signed by Google Play. After the same version has been uploaded to
 Play, download the phone and watch APKs that Play signed (Play Console, App bundle explorer), replace
 the two APKs of the release with them, and write `SHA256SUMS.txt` again over the files actually
 attached, then publish it. The workflow leaves the release as a **draft** for that reason. Check both
 files with `apksigner verify --print-certs`: same digest on both, and not the old one of §1.
+
+**Then install both by hand and open them before publishing.** Google Play adds an installer check to the
+APKs it signs unless it is turned off (Play Console, Protected with Play, automatic protection), and an
+APK that carries it does not open when it was not installed by the Play Store: the phone shows
+"Something went wrong", the watch sends to the Play Store. That is what kept 0.3.2 off GitHub.
 
 ### Why the release job refuses to fall back to debug signing
 

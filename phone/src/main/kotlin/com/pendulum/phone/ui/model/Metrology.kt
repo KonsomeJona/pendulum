@@ -97,7 +97,7 @@ object Metrology {
      *
      * Every point is placed at `startMs + (sensorTsNs - t0Ns)`, that is, on the **sample time base**
      * — the only one that timestamps the movements. Going through the wall clock or the monotonic
-     * clock would require a conversion which §12.4 of the bench log shows to drift:
+     * clock would require a conversion which measurement shows to drift:
      * `SensorEvent.timestamp` is not guaranteed equal to `elapsedRealtimeNanos`, some manufacturers
      * excluding suspend time from it. A shift of a few minutes between the metrology band and the
      * envelope would make a clipping be attributed to a neighbouring movement, which is exactly the

@@ -52,7 +52,7 @@ Particularly worth reporting:
 - **That sideloading is unsafe.** It is one of the two ways to install the application, and
   [`docs/09-release.md`](docs/09-release.md) says what it involves.
 - **Which key signs a release.** Up to 0.3.1 the files on GitHub carry a key held by the author; from
-  0.3.2 they are the ones signed by Google Play. A file that claims to be a release and carries another
+  0.3.3 they are to be the ones signed by Google Play (GitHub offers no APK for 0.3.2). A file that claims to be a release and carries another
   signature is worth reporting.
 
 ## Dependencies

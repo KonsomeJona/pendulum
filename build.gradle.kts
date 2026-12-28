@@ -70,9 +70,8 @@ subprojects {
     }
 }
 
-// Global rule: every build output lands on the D drive.
-// The redirection only happens if the root is really reachable, so that the project
-// stays buildable on a machine without D (CI, remote Mac).
+// `-Ppendulum.buildRoot` moves every build output to another folder. The redirection only happens
+// if that folder is really reachable, so that the project stays buildable everywhere.
 val buildRoot: String? = (providers.gradleProperty("pendulum.buildRoot").orNull)
     ?.takeIf { File(it).parentFile?.isDirectory == true || File(it).isDirectory }
 

@@ -23,8 +23,7 @@ Output, one line per sample:
     <ms_before> <ms_after> MONTRE n=<k> <idx:size> ...
     <ms_before> <ms_after> TEL    n=<k> <idx:size> ...
 
-The `MONTRE` and `TEL` labels stay as they are: sample lines are quoted verbatim in
-`docs/workings/BENCH-LOG.md` §11, which is a dated log whose whole value is being an exact trace.
+The `MONTRE` and `TEL` labels stay as they are: the measurements already taken quote them verbatim.
 """
 
 import os

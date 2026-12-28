@@ -40,8 +40,8 @@ reason each principle is worth stating at all.
 | **P6** | Colour is never the sole carrier of information. Red and green never encode a clinical result — only technical state (transfer succeeded / failed). | Convert every screenshot to greyscale: all information must remain legible. |
 | **P7** | The per-night figure is available but never foregrounded. It appears at body size, in secondary colour, in the night detail and the list, always with "single-night value — not interpretable on its own". | The `metricXL` style has exactly **one** use site in the whole composable tree. |
 
-P7 deserves a note. The intended user is technical, and hiding a value from him would be both
-patronising and counter-productive: he needs the per-night number to check that the measurement
+P7 deserves a note. The intended user is technical, and hiding a value from them would be both
+patronising and counter-productive: they need the per-night number to check that the measurement
 worked. The constraint is on **prominence**, not on availability. The per-night figure never appears
 as a title, in a notification, in a widget, or in the summary block of the export.
 
@@ -321,7 +321,7 @@ No plot. No median. No category. One full-width card.
 
 Three filled-or-empty dots, never a progress bar: a bar suggests a score that rises. Export is
 disabled with its reason on the button. The link to a night's detail stays active — the technical
-user can inspect his signal, and the **detail** is where a per-night figure lives, not the trend.
+user can inspect their signal, and the **detail** is where a per-night figure lives, not the trend.
 
 The reason is given in figures rather than as an instruction, deliberately. The user is technical,
 and a quantified reason is more persuasive than a rule.
@@ -741,7 +741,7 @@ Every message has the same shape: **a neutral title** (what happened), **one sen
 **one sentence of action**, and an action button where an action exists. Never "Oops", never "An
 error occurred", never a bare code. Each error carries a stable identifier, shown in tertiary caption
 under the message and present in the technical log — the user is technical, and the code is useful to
-him.
+them.
 
 | Code | Situation | What the message must convey |
 |---|---|---|

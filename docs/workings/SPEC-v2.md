@@ -1,6 +1,6 @@
 # Pendulum — Specification v2 (decision log)
 
-This document **supersedes `SPEC-v1.md` everywhere the two contradict each other**. It does not rewrite v1: it records what changed, why, and where to read the detail. `SPEC-v1.md` stays in the repository as a trace of the initial state.
+This document **supersedes the initial plan (v1) everywhere the two contradict each other**. It does not rewrite v1, which is not published: it records what changed, why, and where to read the detail.
 
 > **This document used to carry a second index of authorities here.** There were two of them in the
 > repository, this one and the one in [`../README.md`](../README.md), and they had started to
@@ -10,10 +10,9 @@ This document **supersedes `SPEC-v1.md` everywhere the two contradict each other
 > [`../README.md`](../README.md#which-document-makes-the-decision-and-on-what).**
 >
 > What this file keeps as its own: the lineage between the documents in this folder, which no other
-> one writes down. `SPEC-v2.md` supersedes `SPEC-v1.md` where the two contradict each other;
+> one writes down. `SPEC-v2.md` supersedes the initial plan where the two contradict each other;
 > [`ALGO-v2.md`](ALGO-v2.md) supersedes its "`algo` module" section;
-> [`CAPTURE-ARCHITECTURE.md`](CAPTURE-ARCHITECTURE.md) its "`wear` module" and "Transfer" sections;
-> the defects that triggered all of this are in [`CRITICAL-REVIEW.md`](CRITICAL-REVIEW.md).
+> [`CAPTURE-ARCHITECTURE.md`](CAPTURE-ARCHITECTURE.md) its "`wear` module" and "Transfer" sections.
 
 **Read §5 first.** It changes the product's primary metric, after the fact, on the basis of results pulled from PubMed that the five reviews did not have. Everything written elsewhere on the assumption that the metric is the hourly count must be re-read in its light — in particular `UX.md` §3 and §4.2, whose logic remains valid but whose plotted quantity changes.
 
@@ -195,6 +194,3 @@ The hourly count **stays**, for a reason that is not technical: it is the langua
 | **Result screen** | "Fundamental rhythm: 22 seconds · high periodicity", the count in second place | A stable figure in front, a familiar figure behind |
 
 What must not be done: display a bare "0.58". Periodicity is presented as **a rhythm in seconds** — an interval is intuitive, a unitless index is not.
-
----
-

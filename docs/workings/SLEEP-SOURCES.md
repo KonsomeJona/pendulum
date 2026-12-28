@@ -13,13 +13,12 @@
 > Two things have moved since. §4 concluded that the absence of Health Connect "is not
 > blocking": that point has been explicitly settled elsewhere, and the ruling is now copied
 > to the place where it arises, at the end of §4. And the check in §5, written to be done "BEFORE
-> writing any code", was never done as such — the code exists. What the bench actually
-> measured on real hardware is in [`BENCH-LOG.md`](BENCH-LOG.md) §11.4 and §7.3; what remains
+> writing any code", was never done as such — the code exists. What remains
 > to be measured, starting with the real latency of your own chain, is unchanged.
 
 ### Method and limits of this verification
 
-The session's web search quota was exhausted. All the checks were therefore done by **fetching primary pages directly** (Android/AndroidX documentation, androidx source code, manufacturer support pages, a scientific article) and by using a **search engine as a proxy** (DuckDuckGo lite) to locate the URLs. Consequence: the points backed by a primary page fetched in full are **solid**; those backed only by a search-result snippet are marked **"not verified"** and there are several of them. Section 7 lists them all. Do not build anything critical on a line marked "not verified" without checking it yourself.
+All the checks were done by **fetching primary pages directly** (Android/AndroidX documentation, androidx source code, manufacturer support pages, a scientific article) and by using a **search engine as a proxy** (DuckDuckGo lite) to locate the URLs. Consequence: the points backed by a primary page fetched in full are **solid**; those backed only by a search-result snippet are marked **"not verified"** and there are several of them. Section 7 lists them all. Do not build anything critical on a line marked "not verified" without checking it yourself.
 
 ---
 
@@ -203,7 +202,7 @@ In decreasing order of relevance for Pendulum:
 
 **b) Withings Sleep Analyzer (~130 €), a mat under the mattress.** The only candidate that solves a real ergonomics problem: **nothing to wear, nothing to recharge, nothing to forget**. On mains power, Wi-Fi sync, so on the face of it the best latency profile in the whole list — a point that matters a great deal given the late sync trap. Two serious reservations: **stage** support in Health Connect is **not verified**, and users report incomplete sleep syncs. **Not to be bought before checking with Withings.**
 
-**c) What should not be bought for this need.** Oura and Whoop: a mandatory subscription for strictly personal use, and for Oura the support page does not even explicitly list sleep among what goes to Health Connect. One would be paying a monthly subscription for a denominator that an already-owned watch provides for free.
+**c) What should not be bought for this need.** Oura and Whoop: a mandatory subscription for this one use, and for Oura the support page does not even explicitly list sleep among what goes to Health Connect. One would be paying a monthly subscription for a denominator that a compatible wrist watch provides for free.
 
 ### The switching criterion, to be applied literally
 

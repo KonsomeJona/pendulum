@@ -188,7 +188,7 @@
           `signatureOrSystem` was tried, and the refusal is identical down to the character
           (`Permission Denial: ... requires com.google.android.gms.permission.BIND_WEARABLE_LISTENER`).
           The failure mode is silence: the application sees nothing, only the system log carries
-          the trace. `docs/workings/BENCH-LOG.md` section 12.1.
+          the trace.
 
           **What protects this service instead, and is a real lock.** The `onBind` of
           `WearableListenerService` is `final` and does not check the caller, but the eleven

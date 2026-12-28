@@ -69,11 +69,11 @@ class PublicationTextsTest {
     }
 
     @Test
-    fun `from 0_3_2 both sources carry one signature, and 0_3_0 and 0_3_1 are told to uninstall`() {
+    fun `from 0_3_3 both sources carry one signature, and 0_3_0 and 0_3_1 are told to uninstall`() {
         val site = flat(textOf("docs-site/index.html"))
         assertThat(site).doesNotContain("need not be signed with the same key")
         assertThat(site).doesNotContain("Google Play signs its copies with a key of its own")
-        assertThat(site).contains("From 0.3.2, the APK files on GitHub are the ones signed by Google Play")
+        assertThat(site).contains("From 0.3.3, the APK files on GitHub are to be the ones signed by Google Play")
         assertThat(site).contains("Coming from version 0.3.0 or 0.3.1?")
         val release = flat(textOf("docs/09-release.md"))
         assertThat(release).doesNotContain("Play may sign with its own key")

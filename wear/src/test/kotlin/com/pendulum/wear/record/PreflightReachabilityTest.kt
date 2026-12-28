@@ -12,8 +12,7 @@ import org.junit.jupiter.api.Test
  * its GMS call, was to **pin down the current behaviour** — its defects included — so that a future
  * change is a choice and not a side effect.
  *
- * The test therefore does not say "this is correct". It says what it is, with the measurement
- * beside it: `BENCH-LOG.md` §7.1, §11.3 and §12.2.
+ * The test therefore does not say "this is correct". It says what it is, as measured on real devices.
  */
 class PreflightReachabilityTest {
 

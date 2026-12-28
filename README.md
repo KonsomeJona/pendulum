@@ -308,11 +308,11 @@ online yet, and the GitHub release is the way.
 
 **The signature has to match.** The two applications share an identifier (`me.takohi.pendulum`), and
 the Wearable Data Layer only exchanges data between applications that share both the identifier and
-the signature; when the signatures differ, nothing arrives and nothing says so. From 0.3.2, the APKs
-on GitHub are the ones signed by Google Play, so the two sources carry the same signature and you can
-go from one to the other without uninstalling. Versions 0.3.0 and 0.3.1 were signed with an older
-key: to leave them, export your nights (see below), uninstall Pendulum on the phone **and** on the
-watch, then install 0.3.2 or later on both. Only the **Raw bundle** can be read back: open each night,
+the signature; when the signatures differ, nothing arrives and nothing says so. **Take both
+applications from the same source**: versions 0.3.0 and 0.3.1 on GitHub are signed with the project's own
+key, the Google Play version with a key held by Google. From 0.3.3, the APKs on GitHub are to be the
+ones signed by Google Play, and the two sources will match. To leave 0.3.0 or 0.3.1, export your nights (see below), uninstall Pendulum on the phone **and** on the
+watch, then install the new version on both. Only the **Raw bundle** can be read back: open each night,
 choose **Export this night › Raw bundle**, check that the file is there, and bring it back afterwards
 with **Settings › Import a night bundle**. The Markdown and CSV reports cannot be imported. A build you compile yourself carries yet another signature.
 
@@ -360,7 +360,7 @@ transfer protocol.
 
 ## Documentation
 
-Nineteen documents: the ten below, the eight working documents under `docs/workings/`, and the
+Sixteen documents: the ten below, the five working documents under `docs/workings/`, and the
 index. Start at [`docs/README.md`](docs/README.md), which gives a reading order by type of reader.
 
 | Document | Contents |
@@ -378,9 +378,7 @@ index. Start at [`docs/README.md`](docs/README.md), which gives a reading order 
 
 The original working documents are under [`docs/workings/`](docs/workings/) and are considerably more
 detailed: the full parameter tables, the energy arithmetic, and the things that were checked and
-turned out to be wrong. [`docs/workings/BENCH-LOG.md`](docs/workings/BENCH-LOG.md) has no condensed
-counterpart — it is the bench log, every measurement taken on real hardware, and the most frequently
-updated file in the repository. Authority is by subject; `docs/README.md` says which document wins on
+turned out to be wrong. Authority is by subject; `docs/README.md` says which document wins on
 which subject.
 
 ## Licence

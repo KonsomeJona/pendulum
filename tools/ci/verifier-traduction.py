@@ -84,7 +84,7 @@ FALSE_FRIENDS = {
 #
 # Three families here, and a single rule to tell a real exception from laziness: **what a third
 # party already reads cannot be renamed.** A preference key has been persisted on users' devices; a
-# marker has been quoted in a dated log. Translating either would not translate anything, it would
+# marker has been quoted in measurements already taken. Translating either would not translate anything, it would
 # destroy a reading.
 # ---------------------------------------------------------------------------
 TOLERANCES = {
@@ -92,31 +92,18 @@ TOLERANCES = {
     "Preferences.kt:source_sommeil_preferee":
         "DataStore key persisted on user devices; renaming it would erase their sleep source",
 
-    # Bench markers, quoted word for word in the dated log. See tools/banc/TRAPS.md.
+    # Bench markers, quoted word for word in measurements already taken.
     "BancDataLayer-phone.kt:BANC_P1_NUIT":
-        "log marker quoted verbatim in BENCH-LOG.md 12.6; renaming it would falsify the log",
+        "log marker quoted verbatim in measurements already taken",
     "BancDataLayer-phone.kt:BANC_NUIT hex=":
-        "log marker quoted verbatim in BENCH-LOG.md 12.6; renaming it would falsify the log",
+        "log marker quoted verbatim in measurements already taken",
     "sonde_transfert.py:MONTRE n=":
-        "sample label quoted verbatim in BENCH-LOG.md 11.4, where the ordering was measured",
+        "sample label quoted verbatim in measurements already taken",
     "transfert.sh:TRANSFERT_ETAT_ECRAN_MONTRE":
         "marker read by the remote caller, ssh not propagating exit codes; frozen interface",
     "transfert.sh:TRANSFERT_ETAT_CHUNKS_MONTRE":
         "marker read by the remote caller, ssh not propagating exit codes; frozen interface",
 
-    # The dated log itself: it records what was typed and what came out, in the language of the day.
-    "BENCH-LOG.md:UICTL_FAIL aucun element":
-        "captured output of a tool run on a dated day; a log is a trace, it is not rewritten",
-    "BENCH-LOG.md:MONTRE n=":
-        "captured probe output, dated; the sample lines are the measurement itself",
-    "BENCH-LOG.md:exception=aucune":
-        "captured output of BANC_LIAISON_APPEL, dated",
-    "BENCH-LOG.md:BANC_P1_NUIT":
-        "captured output of the P1 gate probe, dated",
-    "BENCH-LOG.md:qu'aucun paquet ne definit":
-        "quoted French sentence of the 11.5.6 diagnosis, kept as written on the day",
-    "BENCH-LOG.md:Arrêt automatique":
-        "French UI string quoted as evidence of the very defect the row reports as corrected",
 }
 
 # `.claude/` carries the assistant's session logs, untracked by git: these are not product sources
@@ -136,7 +123,7 @@ def files() -> list[pathlib.Path]:
             s = str(p)
             if any(x in s for x in EXCLUDED):
                 continue
-            if p.name == "GLOSSARY-TRANSLATION.md" or "verifier-traduction" in p.name:
+            if "verifier-traduction" in p.name:
                 continue
             out.append(p)
     return sorted(out)

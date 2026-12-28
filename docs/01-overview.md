@@ -223,9 +223,8 @@ them is in [`07-validation.md`](07-validation.md).
 
 ### The honest framing, stated once
 
-The application does not
-know whether its user is treated, and the physician report says "if" (`ReportExporter.PREAMBLE`).
-For a treated user, without a reference period without treatment, this device **cannot measure the
+The application does not know whether its user is treated, and the physician report says "if"
+(`ReportExporter.PREAMBLE`). For a treated user, without a reference period without treatment, this device **cannot measure the
 effect of the treatment**. It measures variability under treatment, and
 possibly the effect of a dose change if that change is decided by a physician, applied in long
 blocks, and declared in advance. The only defensible goal of this project is to help obtain a real
@@ -323,7 +322,3 @@ read path, which had never been exercised at all, has been and works.
 
 That run lasted thirty-two minutes, on the charger: it establishes the chain and the protocol. Eight
 hours, and **the battery at eight hours**, are read from recorded nights, in the P1 report.
-
-[`workings/BENCH-LOG.md`](workings/BENCH-LOG.md) is the record: every command with the output it
-produced, and a §12.6 headed *what this session proves, and what it does not* that is stricter than
-this paragraph. Read that section before quoting any of it.

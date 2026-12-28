@@ -43,12 +43,13 @@ why the listings keep to what the application measures and say, near the top, wh
 distributes with that key; what is uploaded is signed with a separate **upload key**, which never
 enters this repository (the repository is public).
 
-**From 0.3.2, the APK files of a GitHub release are the ones signed by Google Play**, downloaded from
+**From 0.3.3, the APK files of a GitHub release are to be the ones signed by Google Play**, downloaded from
 the Console (App bundle explorer) once the version is uploaded. Both sources then carry the same
 signature: a phone application from one sees a watch application from the other, and either can update
 the other. `release.yml` does not do this: it still signs with the project's own key and leaves
 the release as a **draft**, whose two APKs and `SHA256SUMS.txt` are replaced by hand before it is
-published ([`docs/09-release.md`](../docs/09-release.md)). Versions 0.3.0 and 0.3.1 carry the old key: from
+published ([`docs/09-release.md`](../docs/09-release.md)). This needs Play's automatic protection turned
+off: with it, the APKs Google signs do not open outside the Play Store, which kept 0.3.2 off GitHub. Versions 0.3.0 and 0.3.1 carry the old key: from
 those, save the raw bundle of each night, uninstall both applications, reinstall, import.
 
 The phone's "Install on the watch" button follows the source accordingly
@@ -64,7 +65,7 @@ set -e
 cp /path/outside/the/repository/upload.keystore release.keystore
 export PENDULUM_KEYSTORE_PASSWORD=…  PENDULUM_KEY_ALIAS=…  PENDULUM_KEY_PASSWORD=…
 ./gradlew :phone:bundleRelease :wear:bundleRelease -Ppendulum.play=true \
-          -Ppendulum.versionName=0.3.2 -Ppendulum.versionCode=302
+          -Ppendulum.versionName=0.3.3 -Ppendulum.versionCode=303
 ./gradlew :phone:processReleaseManifest :wear:processReleaseManifest -Ppendulum.play=true
 python3 tools/ci/verifier-manifestes.py --package me.takohi.pendulum \
   phone/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml \

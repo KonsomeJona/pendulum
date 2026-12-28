@@ -50,8 +50,8 @@ object Checks {
      *
      * The defect is not theoretical. On 3 August 2026, at the gate's first real use, a perfectly
      * transferred 32-minute night — seven chunks, seven acknowledgements, 94,502 samples on the
-     * phone's disk — came out `NON_COMPLIANT` with `coverage=0.00000`
-     * (`docs/workings/BENCH-LOG.md` §12.5). The analysis had not run: `analyzedAtMs` was null fifty
+     * phone's disk — came out `NON_COMPLIANT` with `coverage=0.00000`.
+     * The analysis had not run: `analyzedAtMs` was null fifty
      * minutes after closing, the application being in the `RESTRICTED` standby bucket where it
      * lands because nobody ever opens it — which is **exactly** the use case the product describes.
      *

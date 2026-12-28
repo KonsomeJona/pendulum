@@ -1,6 +1,6 @@
 # Pendulum — Capture and transfer architecture (watch → phone)
 
-Design document; it completes and supersedes the "`wear` module" and "Watch → phone transfer" sections of [`SPEC-v1.md`](SPEC-v1.md), which is historical. Target: Pixel Watch 3 (41 mm, ~306 mAh) worn **on the ankle**, accelerometer at 50 Hz for ~8 h, Android phone on the bedside table. Wear OS 5 / Android 14-15, `compileSdk 35`, personal sideload.
+Design document; it completes and supersedes the "`wear` module" and "Watch → phone transfer" sections of the initial plan (v1, not published). Target: Pixel Watch 3 (41 mm, ~306 mAh) worn **on the ankle**, accelerometer at 50 Hz for ~8 h, Android phone on the bedside table. Wear OS 5 / Android 14-15, `compileSdk 35`.
 
 > **This document is authoritative on the energy budget and on the protocol**, that is, on §1 (the
 > three options costed in mAh) and on §2.3 (the exact schema of each `DataItem`). They exist
@@ -14,9 +14,7 @@ Design document; it completes and supersedes the "`wear` module" and "Watch → 
 > hardware: the `health` foreground service survived 32 minutes of forced deep Doze, screen
 > off, with no wake lock and without being killed, and the transfer invariant — nothing is erased from
 > the watch before the phone's acknowledgement — has been verified in both directions.
-> **[`BENCH-LOG.md`](BENCH-LOG.md) §12 is that report**, with the commands; its §12.6 says
-> exactly what is still not proven, starting with the battery, which a watch left on
-> its dock does not allow one to measure.
+> The battery is not part of it: a watch left on its dock does not allow one to measure it.
 >
 > §0 dates its verifications to "today" without saying which day. The repository places the writing at
 > the end of July 2026; every API or library version line must be re-checked before being
@@ -26,7 +24,7 @@ Design document; it completes and supersedes the "`wear` module" and "Watch → 
 
 ## 0. What was verified today, and what was not
 
-The instruction called for a web check. The session's `WebSearch` budget was exhausted; I therefore **fetched the official pages directly** (which is better than a search). Strict distinction below between what is documented and what is folklore.
+The official pages were **read directly**. Strict distinction below between what is documented and what is folklore.
 
 ### Verified today against a primary source
 
@@ -47,7 +45,7 @@ This last point is the keystone of the whole capture strategy, and it is **norma
 
 ### Not verifiable today (reference pages did not render) but documented elsewhere — to be re-confirmed
 
-- `Sensor.getFifoReservedEventCount()` (guaranteed to this app) vs `getFifoMaxEventCount()` (total capacity, **shared** between clients). `SPEC-v1.md` uses `max(reserved, max)`: **that is optimistic and must be corrected** (§3.2).
+- `Sensor.getFifoReservedEventCount()` (guaranteed to this app) vs `getFifoMaxEventCount()` (total capacity, **shared** between clients). The initial plan uses `max(reserved, max)`: **that is optimistic and must be corrected** (§3.2).
 - `SensorManager.registerListener(l, s, samplingPeriodUs, maxReportLatencyUs)` and the fact that `maxReportLatencyUs` is a ceiling, not a guarantee.
 - Ambient mode: a single update per minute for an always-on activity.
 
@@ -56,7 +54,7 @@ This last point is the keystone of the whole capture strategy, and it is **norma
 - "`ExerciseClient` forces the accelerometer to 100 Hz and overrides the requested rate" (reported on the Samsung Health Services side). **Not verified.** The cost of caution is nil: we never start an `ExerciseClient`. We keep the rule, we drop the factual claim.
 - Useful Data Layer throughput over Bluetooth: **20 to 100 KB/s** according to field reports. No documented value. To be measured in P3.
 - `DataItem` store quota on the watch: **not documented**. Hence the in-flight item ceiling of §2.6.
-- Off-body behaviour on the ankle: not documented (`SPEC-v1.md` already classes it as low confidence).
+- Off-body behaviour on the ankle: not documented (the initial plan already classes it as low confidence).
 - Effect of Wear OS Bedtime mode / Battery Saver on a `health` FGS: not documented. **Mandatory P1 test, Bedtime mode ON**, since that is the real usage configuration.
 
 ---
@@ -71,7 +69,7 @@ What is genuinely suicidal is **high-rate streaming** (keeping the BT link in ac
 
 The initial proposal — *push each closed chunk as soon as it is complete* — is **valid and adopted**, with two corrections:
 
-1. **The chunk goes down from 30 min to 5 min** (`SPEC-v1.md` planned 30 min / 8 MB). At 5 min a chunk weighs ~91 KB, which makes it **fit inside the 100 KB payload of a `DataItem`** — so no `Asset`, no `Channel`, no handshake on the nominal path. The loss granularity drops from 30 min to 5 min *on disk* and to ~15 min *on the phone side*.
+1. **The chunk goes down from 30 min to 5 min** (the initial plan planned 30 min / 8 MB). At 5 min a chunk weighs ~91 KB, which makes it **fit inside the 100 KB payload of a `DataItem`** — so no `Asset`, no `Channel`, no handshake on the nominal path. The loss granularity drops from 30 min to 5 min *on disk* and to ~15 min *on the phone side*.
 2. **No "when the node is reachable".** That is exactly what must not be coded: the `DataClient` **already buffers and synchronises on reconnection** (documented). Testing reachability before writing means reintroducing by hand a logic the layer provides, and getting it wrong at the precise moment it matters (phone in doze but link alive). We write, full stop.
 
 ### 1.2 Calculation assumptions (and why they are fragile)
@@ -161,7 +159,7 @@ This combination answers the question as it was asked: *real time* for the chart
 | `DataClient` | **Replicated and persistent** store. Payload ≤ 100 KB. **Buffered offline, synchronised on reconnection** (documented). Deduplicated: re-putting an identical item triggers nothing. Delivered to a `WearableListenerService` that GMS starts, even if the app has never been opened. | **Nominal path.** It is the only API whose semantics match "lose nothing". |
 | `ChannelClient` | Byte stream, low overhead, **no persistence**: the channel dies with the connection, both ends must be alive at the same time. | **Bulk catch-up only**, when both sides are known to be online and throughput is wanted without inflating the data store. |
 
-The decisive point is this one: **with `DataClient`, a chunk pushed at 2 a.m. is already replicated; the watch dying at 3 a.m. no longer concerns it.** With `ChannelClient`, every interrupted transfer has to be redone, and if the source has vanished there is nothing left to redo. `SPEC-v1.md` made `ChannelClient` the nominal path, justified by "`MessageClient` caps out at 100 KB" — the reasoning skips the `DataClient` option, which has the same cap but persistent-store semantics. **It is that omission which made batch-on-waking inevitable.** By cutting the chunk below 100 KB, `DataClient` becomes the nominal transport and the problem disappears.
+The decisive point is this one: **with `DataClient`, a chunk pushed at 2 a.m. is already replicated; the watch dying at 3 a.m. no longer concerns it.** With `ChannelClient`, every interrupted transfer has to be redone, and if the source has vanished there is nothing left to redo. the initial plan made `ChannelClient` the nominal path, justified by "`MessageClient` caps out at 100 KB" — the reasoning skips the `DataClient` option, which has the same cap but persistent-store semantics. **It is that omission which made batch-on-waking inevitable.** By cutting the chunk below 100 KB, `DataClient` becomes the nominal transport and the problem disappears.
 
 ### 2.2 Chunk size and rotation
 
@@ -170,7 +168,7 @@ rate  = 50 Hz × 6 B + 32 B block header / 10.24 s    = 300 + 3.1 = 303.1 B/s
 5 min → 90 930 B + 80 B file header                  = 91 010 B
 ```
 
-Rotation rule: **close the current chunk as soon as `elapsed ≥ 300 s` OR `bytesWritten ≥ 92 160` (90 KiB)**. The byte ceiling is the hard guard rail: it holds even if the real `fs` drifts to 52.6 Hz (`SPEC-v1.md` trap no. 2) or if a degraded mode changes the rate. Remaining margin below 100 KB after the ~200 B of `DataMap`: **7.4 %**.
+Rotation rule: **close the current chunk as soon as `elapsed ≥ 300 s` OR `bytesWritten ≥ 92 160` (90 KiB)**. The byte ceiling is the hard guard rail: it holds even if the real `fs` drifts to 52.6 Hz (the initial plan trap no. 2) or if a degraded mode changes the rate. Remaining margin below 100 KB after the ~200 B of `DataMap`: **7.4 %**.
 
 If a device nevertheless refuses the payload, the escape hatch is `Asset.createFromFd()` on the same `DataItem` — same protocol, a single point of code to change. Do not implement it in anticipation.
 
@@ -302,7 +300,7 @@ No index published — 3 h 31 of analysable sleep, 4 are needed
 > seconds ([`SPEC-v2.md`](SPEC-v2.md) §5), and "38 chunks" corresponds to 30-minute chunks that no
 > longer exist — a night holds about 96 five-minute ones.
 
-And the reminder already recorded in [`SPEC-v1.md`](SPEC-v1.md): **a single night means nothing**, the UI refuses to conclude below 3 nights. A truncated night is therefore not a catastrophe — it is a night that counts for less.
+And the reminder already recorded in the initial plan: **a single night means nothing**, the UI refuses to conclude below 3 nights. A truncated night is therefore not a catastrophe — it is a night that counts for less.
 
 ---
 
@@ -329,7 +327,7 @@ The HAL contract verified today makes the decision almost deterministic:
 
 Therefore: **if a wake-up variant of `TYPE_ACCELEROMETER` exists, it is the only defensible choice, and the wake lock question only arises in its absence.**
 
-Correction to `SPEC-v1.md`: it computes `fifo = max(fifoReservedEventCount, fifoMaxEventCount)`. `fifoMaxEventCount` is the **total capacity, shared** between all clients of the sensor (Health Services, Fitbit, the system). Sizing on it means betting that nobody else is listening — a lost bet on a Pixel Watch. **Budget on `fifoReservedEventCount`, which is the only guaranteed share.**
+Correction to the initial plan: it computes `fifo = max(fifoReservedEventCount, fifoMaxEventCount)`. `fifoMaxEventCount` is the **total capacity, shared** between all clients of the sensor (Health Services, Fitbit, the system). Sizing on it means betting that nobody else is listening — a lost bet on a Pixel Watch. **Budget on `fifoReservedEventCount`, which is the only guaranteed share.**
 
 ```kotlin
 val sensor    = getDefaultSensor(TYPE_ACCELEROMETER, /* wakeUpSensor = */ true)
@@ -357,7 +355,7 @@ mode = when {
 }
 ```
 
-The 500-event threshold (10 s at 50 Hz) is **an engineering choice, not a sourced value** — I say so because `SPEC-v1.md` already said so and it remains true. The real datum is `reserved` on *this* watch, to be read in P1 and written into the chunk header (`fifoMaxEventCount`, an existing field — **write `reserved` there, not `max`**, or add a second field in the 12 reserved bytes of the 80 B header).
+The 500-event threshold (10 s at 50 Hz) is **an engineering choice, not a sourced value** — I say so because the initial plan already said so and it remains true. The real datum is `reserved` on *this* watch, to be read in P1 and written into the chunk header (`fifoMaxEventCount`, an existing field — **write `reserved` there, not `max`**, or add a second field in the 12 reserved bytes of the 80 B header).
 
 **The wake lock costs ~200 mAh (65 %) over 8 h.** It is the only item that can make the project fail. It is also the one for which §1 said it is absurd to fight over 3 % of radio.
 
@@ -398,7 +396,7 @@ A change of level **forces a chunk rotation**: `modeFlags` and `nominalRateHz` a
 
 **Condition 2 is the most profitable in the document.** It turns the "the watch dies at 3 a.m." scenario into "the watch closes cleanly at 3 a.m. and sends everything" — the cost is a thirty-line `BatteryLogger`.
 
-**Explicit correction to `SPEC-v1.md`: off-body must NEVER stop the recording.** Off-body detection relies on the PPG/capacitive sensor at the wrist; on the ankle, its behaviour is unknown and probably "not worn" permanently. A stop on off-body would cut every night off in its first minute. `TYPE_LOW_LATENCY_OFFBODY_DETECT` is **logged** (sidecar + `FLAG_OFF_BODY` on the blocks) and **never acted upon**. The "watch taken off" detector is condition 5, which measures locomotion — that is, the event we actually want to detect ("the person got up"), not an unvalidated proxy.
+**Explicit correction to the initial plan: off-body must NEVER stop the recording.** Off-body detection relies on the PPG/capacitive sensor at the wrist; on the ankle, its behaviour is unknown and probably "not worn" permanently. A stop on off-body would cut every night off in its first minute. `TYPE_LOW_LATENCY_OFFBODY_DETECT` is **logged** (sidecar + `FLAG_OFF_BODY` on the blocks) and **never acted upon**. The "watch taken off" detector is condition 5, which measures locomotion — that is, the event we actually want to detect ("the person got up"), not an unvalidated proxy.
 
 ### 3.5 Resuming after a reboot / update
 
@@ -412,7 +410,7 @@ marker present
 && local time < stopAtLocalTime   ← added
 && !isCharging                    ← added
 ```
-Otherwise: **do not resume**, but **finalise** — move `/pendulum/session` to `CLOSED` with `stopReason = CRASH`, and let `TransferWorker` push the remainder. `SPEC-v1.md` only tested the 14 h window, which restarts a recording at 8 in the morning on the charger after a night-time reboot, and pollutes the night in exactly the way trap no. 11, which it describes elsewhere, warns about.
+Otherwise: **do not resume**, but **finalise** — move `/pendulum/session` to `CLOSED` with `stopReason = CRASH`, and let `TransferWorker` push the remainder. The initial plan only tested the 14 h window, which restarts a recording at 8 in the morning on the charger after a night-time reboot, and pollutes the night in exactly the way trap no. 11, which it describes elsewhere, warns about.
 
 The first chunk after a resume carries `FLAG_GAP_BEFORE` on its first block and a `chunkIndex` that **continues the numbering** (read from the marker), never reset: the `(sessionId, idx)` uniqueness on the phone side depends on it.
 
@@ -536,19 +534,19 @@ Non-negotiable details:
 4. **`DataItem` ≤ 100 KB.** The constraint that sizes the 5 min chunk.
 5. **Without `setUrgent()`, up to 30 min of sync delay.** An architecture that assumes immediate delivery without `setUrgent()` has a 30 min bug.
 6. **The Data Layer buffers offline and synchronises on reconnection.** This is the guarantee on which all the resilience of §2 rests.
-7. **FIFO in suspend**: non-wake-up → "the older events are lost" when the FIFO overflows; wake-up → the HAL **must** wake the SoC before overflow. `SPEC-v1.md` classed this point as "low" confidence; it is in fact **normative at the HAL level**, which raises confidence in *the contract*. What remains unknown is the **value** of `fifoReservedEventCount` and whether the OEM actually honours the contract.
+7. **FIFO in suspend**: non-wake-up → "the older events are lost" when the FIFO overflows; wake-up → the HAL **must** wake the SoC before overflow. The initial plan classed this point as "low" confidence; it is in fact **normative at the HAL level**, which raises confidence in *the contract*. What remains unknown is the **value** of `fifoReservedEventCount` and whether the OEM actually honours the contract.
 8. **The Data Layer is inoperative if the watch is paired to an iPhone.** Not applicable here, but never to be forgotten.
 
 ### 4.2 Documented elsewhere, not re-verified this session
 
 9. **Ambient mode**: an always-on activity is limited to ~1 refresh per minute and the screen stays lit at low brightness. Not applicable here since we do no always-on — and it is one of the reasons not to.
-10. **Doze / App Standby on the phone side**: `SPEC-v1.md` already notes that `requiresCharging` Workers may never run. Here, `TransferWorker` **does not require charging** (charger **or** battery > 30 %), and ingestion on the phone side does not need a Worker: it is GMS that starts `WearableListenerService` on delivery. **Medium confidence** that this delivery pierces the phone's doze. Safety net: unprocessed `DataItem`s **persist** in the store, and are reprocessed the next time the listener starts. The worst case is a delay, never a loss.
+10. **Doze / App Standby on the phone side**: the initial plan already notes that `requiresCharging` Workers may never run. Here, `TransferWorker` **does not require charging** (charger **or** battery > 30 %), and ingestion on the phone side does not need a Worker: it is GMS that starts `WearableListenerService` on delivery. **Medium confidence** that this delivery pierces the phone's doze. Safety net: unprocessed `DataItem`s **persist** in the store, and are reprocessed the next time the listener starts. The worst case is a delay, never a loss.
 11. **`fifoReservedEventCount` vs `fifoMaxEventCount`**: shared vs guaranteed (§3.2).
 
 ### 4.3 Folklore — to be treated as caution rules, not as facts
 
 12. **`ExerciseClient` would override the sampling rate to 100 Hz.** Reported, **not verified**. The rule "never start an `ExerciseClient`, never depend on Health Services for the accelerometer" is kept because it costs nothing (Health Services exposes no raw accelerometer anyway). **Corollary to test in P1: what if it is *another* app — Fitbit, a workout tracker — that starts an `ExerciseClient` during the night?** Our measured `fs` would change mid-night. `SensorPipeline` must therefore **measure `fs` continuously over a 60 s window** and raise a flag if the deviation from nominal exceeds 5 %, rather than trusting the requested rate. This guard rail is useful whether the folklore is true or not.
-13. **Data Layer throughput 20–100 KB/s**: no source. The P3 criterion in `SPEC-v1.md` ("8.8 MB in < 5 min") corresponds to 30 KB/s, which is in the middle of the folkloric range — so neither guaranteed nor unreasonable. **To be measured before depending on it.**
+13. **Data Layer throughput 20–100 KB/s**: no source. The P3 criterion in the initial plan ("8.8 MB in < 5 min") corresponds to 30 KB/s, which is in the middle of the folkloric range — so neither guaranteed nor unreasonable. **To be measured before depending on it.**
 14. **`DataItem` store quota**: unknown. Handled by the ceiling of 24 in-flight items.
 15. **Off-body on the ankle**: unknown, never acted upon (§3.4).
 16. **Wear OS Bedtime mode / Battery Saver**: unknown effect on a `health` FGS. **Explicit P1 test, Bedtime mode ON**, because that is the real configuration. Testing without it means validating a configuration the user will never use.
@@ -671,7 +669,7 @@ The order is constrained by the fact that **P1 is a go/no-go phase**: what is ne
 4. `RecordingService` (`health` FGS, wake lock, START/STOP, ticks) — **validate here the start of the FGS qualified by `HIGH_SAMPLING_RATE_SENSORS`**
 5. Minimal `RecordScreen` (START/STOP + 5 counters)
 6. `BatteryLogger`, `OffBodyLogger`
-7. → **3 nights of measurement, Bedtime mode on.** Criteria from `SPEC-v1.md` P1.
+7. → **3 nights of measurement, Bedtime mode on.** Criteria from the initial plan P1.
 
 **Wave 2 — local robustness (P2)**
 8. `GapMonitor` + escalation

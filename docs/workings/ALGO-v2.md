@@ -1,7 +1,7 @@
 # ALGORITHM SPECIFICATION v2 — PLMS detector from a 50 Hz ankle accelerometer
 
 Module `algo`. Pure functions, zero I/O, explicit `fs`. Replaces the "Module algo" section of
-[`SPEC-v1.md`](SPEC-v1.md), which is historical.
+the initial plan (v1, not published).
 
 > **Where this document is authoritative, and where it no longer is.** **§6, the final parameter
 > table**, is the reference: the code cites these tables by name, and the values there survive word

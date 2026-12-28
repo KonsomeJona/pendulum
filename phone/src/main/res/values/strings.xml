@@ -192,7 +192,7 @@
       Store opens the watch's Play listing (`install_` texts below); if no watch can be reached, it
       opens the same listing on this phone (`install_opened_on_phone`). Every other build, the GitHub
       releases included, takes the `guide_` route: the installation guide of the site, which
-      describes both ways. From 0.3.2 the GitHub APKs are the ones signed by Google Play, so both
+      describes both ways. From 0.3.3 the GitHub APKs are to be the ones signed by Google Play, so both
       ways give the same signature. Versions 0.3.0 and 0.3.1 carried another key, and two
       applications with different signatures never see each other over the Data Layer.
     -->

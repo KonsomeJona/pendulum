@@ -253,7 +253,7 @@ jobs:
               [Pendulum on Google Play](https://play.google.com/store/apps/details?id=me.takohi.pendulum)
               on the phone, then the watch application from the watch's own Play Store.
 
-            From 0.3.2, the APKs on this page are the ones signed by Google Play: both sources carry the
+            From 0.3.3, the APKs on this page are the ones signed by Google Play: both sources carry the
             same signature, and you can go from one to the other without uninstalling.
 
             ### Coming from 0.3.0 or 0.3.1
@@ -293,9 +293,11 @@ jobs:
 
             ### Before installing
 
-            You need **two** devices: a Wear OS watch for the ankle, and a separate source of
-            sleep timing that writes to Health Connect. One sensor cannot honestly measure both
-            the movements and the sleep they happen in — see
-            [`docs/05-devices.md`](docs/05-devices.md).
+            You need an Android phone and a Wear OS watch for the ankle, and preferably a separate
+            source of sleep timing that writes to Health Connect. One sensor cannot honestly measure
+            both the movements and the sleep they happen in: without a second source, Pendulum falls
+            back on the watch's own immobility, which is less reliable, and says so — see
+            [`docs/05-devices.md`](https://github.com/KonsomeJona/pendulum/blob/main/docs/05-devices.md).
 
-            Installation and first-run walkthrough: [`docs/09-release.md`](docs/09-release.md).
+            Installation and first-run walkthrough:
+            [`docs/09-release.md`](https://github.com/KonsomeJona/pendulum/blob/main/docs/09-release.md).

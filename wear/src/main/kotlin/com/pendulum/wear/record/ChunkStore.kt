@@ -273,7 +273,7 @@ class ChunkStore(
         // The three clocks of the header describe **one instant: the first sample**, never the
         // moment the first block reaches the disk. A chunk opens from `writeBlock`, that is, at
         // the first FIFO flush — in `WAKEUP 30 s`, the mode measured on the Pixel Watch 3
-        // (BENCH-LOG §12.4, reserved=3000), that burst is already thirty seconds old when it
+        // (reserved=3000), that burst is already thirty seconds old when it
         // arrives; in continuous mode the 512-sample cut still puts 10.24 s between the first
         // sample and the write. The header used to stamp `startWallMs` and
         // `startElapsedRealtimeNs` at the write and `firstEventTimestampNs` at the sample, and

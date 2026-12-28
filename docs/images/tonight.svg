@@ -54,7 +54,7 @@
   <text class="c"  x="32" y="288">Saisi avant le coucher, jamais après.</text>
 
   <text class="b"  x="32"  y="316">Traitement du soir</text>
-  <text class="bp" x="328" y="316" text-anchor="end">dose à 21:30</text>
+  <text class="bp" x="328" y="316" text-anchor="end">saisie à 21:30</text>
   <line x1="32" y1="328" x2="328" y2="328" stroke="#2A313C"/>
 
   <text class="b"  x="32"  y="348">Alcool</text>

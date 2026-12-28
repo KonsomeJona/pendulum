@@ -16,7 +16,7 @@ import com.pendulum.phone.db.TelemetryPointEntity
  *
  * The third is the most frequent, and it is the one that was blocking. On 3 August 2026 the first
  * real overnight run lasted 32 minutes with `level: 100` at all six measurement steps and
- * `Discharge: 0 mAh` in `batterystats` (`docs/workings/BENCH-LOG.md` §12.4): the percentage is too
+ * `Discharge: 0 mAh` in `batterystats`: the percentage is too
  * coarsely quantised to move over half an hour. The only way considered for quantifying it was to
  * keep an ADB link through the night, that is, to leave the watch on its dock — hence to falsify
  * the quantity being measured, since a watch on its dock is a watch on charge.

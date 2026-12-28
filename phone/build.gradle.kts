@@ -118,7 +118,16 @@ android {
     testOptions {
         // `:format` and `:algo` are tested with JUnit 5; the JVM tests of `:phone` share their
         // fixtures, hence the same platform.
-        unitTests.all { it.useJUnitPlatform() }
+        // Some tests read files of the repository. Gradle has to know them, or a change to those files
+        // alone brings back the previous result from the cache instead of running the tests.
+        unitTests.all {
+            it.useJUnitPlatform()
+            it.inputs.files(
+                rootProject.fileTree(rootProject.projectDir) {
+                    include("*.md", "LICENSE*", "docs/**", "docs-site/**", "fastlane/**", ".github/**", "phone/src/main/**")
+                },
+            ).withPropertyName("repositoryTexts").withPathSensitivity(PathSensitivity.RELATIVE)
+        }
         unitTests.isReturnDefaultValues = true
     }
 

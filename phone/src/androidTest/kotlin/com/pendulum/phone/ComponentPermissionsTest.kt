@@ -18,7 +18,6 @@ import org.junit.runner.RunWith
  * so the ingestion of the chunks, the publication of the acknowledgement, its application, the
  * start request and the sweep request were all dead — and the only trace was a
  * `W ActivityManager: Permission Denial` line in the system log, which the application never sees.
- * `docs/workings/BENCH-LOG.md` §12.1 gives the figures.
  *
  * The rule is general and names no permission in particular: a string written into a manifest from
  * documentation that has since changed produces no compilation error, no lint warning, and no
