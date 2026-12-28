@@ -23,8 +23,8 @@ watch; until then that link answers "not found".
 |---|---|
 | `pendulum-phone-<version>.apk` | Install on an Android phone, API 30 or later |
 | `pendulum-watch-<version>.apk` | Install on a Wear OS watch, API 33 or later |
-| `pendulum-phone-<version>.aab`, if present | Not installable. The bundle format, and not the build sent to Google Play (see [`fastlane/README.md`](../fastlane/README.md)) |
-| `pendulum-watch-<version>.aab`, if present | Same |
+| `pendulum-phone-<version>.aab`, up to 0.3.1 | Not installable. The bundle format, and not the build sent to Google Play (see [`fastlane/README.md`](../fastlane/README.md)) |
+| `pendulum-watch-<version>.aab`, up to 0.3.1 | Same |
 | `SHA256SUMS.txt` | The checksums of the other files |
 
 Both applications share the application id `me.takohi.pendulum` and are signed with the same key. That
@@ -164,35 +164,16 @@ information about a trend.
 
 ## 2. Cutting a release
 
-### One-time setup
+### Who signs
 
-**Two keys are involved, and only one of them is held here.** What people install from Google Play,
-and from GitHub starting with 0.3.3, is signed by Google Play, with a key Google generates and keeps (Play App Signing); the build sent to Play is
-signed with a separate upload key ([`fastlane/README.md`](../fastlane/README.md)). The key described
-below is the project's own, the one `release.yml` signs with. It signed every published APK up to
-0.3.1, and no application signed with it can be updated by one signed by Google Play.
+**No key is held in this repository, nor in its Actions secrets.** What people install from Google
+Play, and from GitHub starting with 0.3.3, is signed by Google Play, with a key Google generates and
+keeps (Play App Signing). The build sent to Play is signed with a separate upload key, on the
+maintainer's machine ([`fastlane/README.md`](../fastlane/README.md)). The project's own key signed the
+APKs of GitHub up to 0.3.1, and no application signed with it can be updated by one signed by Google
+Play.
 
-To set up a copy of the workflow, generate a key and keep it somewhere you will not lose it. **If it is
-lost, no future build can update one it signed** — Android identifies an application by its signature.
-
-```bash
-keytool -genkeypair -v \
-  -keystore release.keystore -alias pendulum \
-  -keyalg RSA -keysize 4096 -validity 10000 \
-  -storetype PKCS12
-```
-
-Then add four repository secrets, under **Settings → Secrets and variables → Actions**:
-
-| Secret | Value |
-|---|---|
-| `PENDULUM_KEYSTORE_BASE64` | `base64 -w0 release.keystore` (macOS: `base64 -i release.keystore`) |
-| `PENDULUM_KEYSTORE_PASSWORD` | The store password |
-| `PENDULUM_KEY_ALIAS` | `pendulum`, unless you chose otherwise |
-| `PENDULUM_KEY_PASSWORD` | The key password, if different from the store password |
-
-The keystore is never committed. It is written to the runner's working directory, used, and deleted
-in an `always()` step so that a failed build does not leave it behind.
+An unsigned APK is not a way around this: Android refuses to install it.
 
 ### Releasing
 
@@ -220,35 +201,28 @@ the checkout **and** for the version. That matters because the branch chosen in 
 is not the thing being released: a manual run publishes the version of the tag typed in.
 
 The tag triggers [`release.yml`](../.github/workflows/release.yml), which runs every module's unit
-tests plus the release-variant guard rails and lint, refuses to publish if any of them fails or if
-one of those tasks produced no report at all, builds four artifacts signed with the project's own key,
-computes their hashes, and attaches everything to a draft GitHub release.
+tests plus the release-variant guard rails and lint, refuses to go on if any of them fails or if
+one of those tasks produced no report at all, checks that both applications build in release, and
+creates a draft GitHub release that contains the text and **no file**. What it builds is unsigned and
+is not kept.
 
-**From 0.3.3 the workflow's APKs are not the ones to hand out.** They carry the project's own key, and
-the release page says its APKs are signed by Google Play. After the same version has been uploaded to
-Play, download the phone and watch APKs that Play signed (Play Console, App bundle explorer), replace
-the two APKs of the release with them, and write `SHA256SUMS.txt` again over the files actually
-attached, then publish it. The workflow leaves the release as a **draft** for that reason. Check both
-files with `apksigner verify --print-certs`: same digest on both, and not the old one of §1.
+**The files are added by hand.** After the same version has been uploaded to Play, download the phone
+and watch APKs that Play signed (Play Console, App bundle explorer), name them
+`pendulum-phone-<version>.apk` and `pendulum-watch-<version>.apk`, write `SHA256SUMS.txt` over them,
+attach the three files to the draft, then publish it. A draft without its two APKs must not be
+published. Check both files with `apksigner verify --print-certs`: same digest on both, and not the
+old one of §1.
 
 **Then install both by hand and open them before publishing.** Google Play adds an installer check to the
 APKs it signs unless it is turned off (Play Console, Protected with Play, automatic protection), and an
 APK that carries it does not open when it was not installed by the Play Store: the phone shows
 "Something went wrong", the watch sends to the Play Store. That is what kept 0.3.2 off GitHub.
 
-### Why the release job refuses to fall back to debug signing
+### Why the release job attaches nothing
 
-If the secrets are missing, the job fails rather than producing an unsigned or debug-signed
-artifact. A debug-signed APK published as a release installs and runs — and then can never
-be upgraded, because the release key will not match. Failing at build time is cheaper than
-discovering this after people have installed it.
-
-The keystore and the store password are checked for that before anything is built, and **a blank
-value counts as a missing one**: a secret that was never created still reaches the runner as an
-empty string, not as an absent variable. The same reading applies in the two `build.gradle.kts`,
-which is what makes the last two rows of the table above true — leave the alias unset and it really
-does fall back to `pendulum`, leave the key password unset and it really does fall back to the store
-password, instead of the signer being handed an empty string twenty minutes into the job.
+An APK signed with a debug key, or with any key other than Google Play's, installs and runs — and then
+can never be updated by the Play version, nor exchange data with a watch application that comes from
+Play. Attaching none is safer than attaching one that has to be replaced.
 
 ### No test is allowed to fail
 

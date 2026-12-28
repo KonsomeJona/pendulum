@@ -1,12 +1,12 @@
 name: Release
 
-# Triggered by a `v*` tag. Produces, for each of the two applications, an APK (direct install,
-# sideload) and an AAB (the format the Play Store asks for), signed with the release key, then
-# attaches the four files to a GitHub release along with their digests.
+# Triggered by a `v*` tag. Runs every test and lint, checks that both applications build in release,
+# then creates a **draft** GitHub release with its text and no file.
 #
-# Signing is mandatory here and there is no fallback: if the secrets are missing, the job fails
-# instead of publishing debug-signed artefacts. A debug APK distributed as a release installs,
-# runs, and then becomes impossible to upgrade, since its signature will never match the real one.
+# No signing key here, and no secret. Android refuses an unsigned APK, so nothing this job builds is
+# handed out: the APKs of a release are the ones signed by Google Play, attached to the draft by hand
+# once the same version is on Play (docs/09-release.md). An APK signed with another key would install,
+# run, and then never be updatable from Play.
 
 on:
   push:
@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   release:
-    name: Build and publish signed artifacts
+    name: Test, build and open a draft release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +40,7 @@ jobs:
       # exits 1 on the guard for components < 100. Placed after the full test suite and lint, that
       # refusal arrived some twenty minutes in; it now arrives in the first second. General rule of
       # this file: whatever can refuse must refuse early. Its outputs are only consumed by the
-      # "Build signed artifacts" step, much further down.
+      # "Build both applications in release" step, much further down.
       #
       # The tag comes from the `workflow_dispatch` input first, and from the ref only on a tag
       # push. It used to be `${GITHUB_REF_NAME:-<input>}`, which reads as the same thing and is
@@ -82,44 +82,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # The store password is checked here too, and not only the keystore. A missing secret does
-      # not make the build skip signing: `hasKeystore` in the two `build.gradle.kts` used to test
-      # the variable against `null`, and a secret that does not exist reaches the runner as an
-      # **empty string** — the variable is set, it is just blank. The build then went through the
-      # full test suite and lint, some twenty minutes, before the signer refused the empty
-      # password. Same rule as the version step: whatever can refuse must refuse early.
-      - name: Verify the release secrets are present
-        env:
-          KEYSTORE: ${{ secrets.PENDULUM_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.PENDULUM_KEYSTORE_PASSWORD }}
-        run: |
-          missing=0
-          if [ -z "$KEYSTORE" ]; then
-            echo "::error::PENDULUM_KEYSTORE_BASE64 is not set."
-            missing=1
-          fi
-          if [ -z "$STORE_PASSWORD" ]; then
-            echo "::error::PENDULUM_KEYSTORE_PASSWORD is not set."
-            missing=1
-          fi
-          if [ "$missing" -ne 0 ]; then
-            echo "A release cannot be signed without them, and an unsigned or debug-signed"
-            echo "artifact must never be published as a release — it would install, run, and"
-            echo "then be impossible to upgrade. See docs/09-release.md."
-            exit 1
-          fi
-
-      - name: Materialise the keystore
-        env:
-          KEYSTORE: ${{ secrets.PENDULUM_KEYSTORE_BASE64 }}
-        run: |
-          echo "$KEYSTORE" | base64 -d > release.keystore
-          echo "keystore: $(wc -c < release.keystore) bytes"
-
-      # What used to run here: `:format:test :algo:test || true`, and nothing else. The pipeline
-      # that holds the signing key was therefore **more permissive than ordinary CI** — the 624
-      # tests of the two applications did not run before producing the published AAB, so that a
-      # regression blocked on a pull request could ship to production through a tag.
+      # What used to run here: `:format:test :algo:test || true`, and nothing else. The release
+      # pipeline was therefore **more permissive than ordinary CI** — the 624 tests of the two
+      # applications did not run before publishing, so that a regression blocked on a pull request
+      # could ship through a tag.
       #
       # Three cumulative defects, all fixed here:
       #  - the Android modules' tests were not launched;
@@ -127,7 +93,7 @@ jobs:
       #    the failure list comes out empty, and the absence of a result read as a success;
       #  - an exception named `T6` was hard-coded, while `ci.yml` has documented for a long time
       #    that no test is tolerated red any more. Of the two files, it was the more permissive one
-      #    that guarded the keystore.
+      #    that published.
       #
       # `:sleepwriter:testSourceADebugUnitTest` and not `:sleepwriter:test`: `test` is an aggregate
       # over the four variants (two flavours x two build types) while the 16 tests live in the
@@ -165,7 +131,7 @@ jobs:
       # The default guards the sum of every report on the runner, and the sum is what let a
       # module through: with `--continue`, a `:wear` test source set that no longer compiles still
       # leaves `:phone` writing its reports, the count stays in the hundreds, and the release
-      # went out signed with the watch never tested. The two release-variant tasks are the sharpest
+      # went out with the watch never tested. The two release-variant tasks are the sharpest
       # case — their one guard-rail test missing, the debug reports of the same module made the
       # count for them, and nothing proved the shipped time divisor was 1 any more.
       - name: Refuse to release unless every test passed
@@ -179,14 +145,13 @@ jobs:
             'wear/build/test-results/testReleaseUnitTest/*.xml' \
             'phone/build/test-results/testReleaseUnitTest/*.xml'
 
-      # Lint too, before signing: `lintVitalRelease`, which `bundleRelease` triggers, only plays
+      # Lint too: `lintVitalRelease`, which `bundleRelease` triggers, only plays
       # the FATAL rules, and therefore let errors of ERROR severity through.
       - name: Lint before shipping
         run: ./gradlew :wear:lintDebug :phone:lintDebug --console=plain --continue
 
       # The manifest check of `ci.yml`, repeated here: a tag can be pushed on a commit whose CI
-      # never ran or was red, and this job is the one that signs. No key is needed to merge the
-      # manifests.
+      # never ran or was red, and this job is the one that opens a release.
       - name: Check the release manifests (package, no INTERNET)
         run: |
           ./gradlew :phone:processReleaseManifest :wear:processReleaseManifest --console=plain
@@ -194,44 +159,24 @@ jobs:
             phone/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml \
             wear/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
 
-      - name: Build signed artifacts
-        env:
-          PENDULUM_KEYSTORE_PASSWORD: ${{ secrets.PENDULUM_KEYSTORE_PASSWORD }}
-          PENDULUM_KEY_ALIAS: ${{ secrets.PENDULUM_KEY_ALIAS }}
-          PENDULUM_KEY_PASSWORD: ${{ secrets.PENDULUM_KEY_PASSWORD }}
+      # Built to prove that they build, with the version read from the tag, and not kept. The file name
+      # is the check: Gradle writes `-unsigned` only when no key was used.
+      - name: Build both applications in release, unsigned
         run: |
           ./gradlew :phone:assembleRelease :phone:bundleRelease \
                     :wear:assembleRelease  :wear:bundleRelease --console=plain \
                     -Ppendulum.versionName=${{ steps.version.outputs.name }} \
                     -Ppendulum.versionCode=${{ steps.version.outputs.code }}
+          ls -l phone/build/outputs/apk/release/phone-release-unsigned.apk \
+                wear/build/outputs/apk/release/wear-release-unsigned.apk
 
-      - name: Collect and name the artifacts
-        id: collect
-        run: |
-          # The version the build was given, not a second derivation from the ref: the two used
-          # to be computed separately, and it is the file name matching the tag that hid a build
-          # whose injected version was the branch name.
-          VERSION="${{ steps.version.outputs.name }}"
-          mkdir -p artifacts
-          cp phone/build/outputs/apk/release/phone-release.apk      "artifacts/pendulum-phone-${VERSION}.apk"
-          cp phone/build/outputs/bundle/release/phone-release.aab   "artifacts/pendulum-phone-${VERSION}.aab"
-          cp wear/build/outputs/apk/release/wear-release.apk        "artifacts/pendulum-watch-${VERSION}.apk"
-          cp wear/build/outputs/bundle/release/wear-release.aab     "artifacts/pendulum-watch-${VERSION}.aab"
-          cd artifacts && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-      - name: Remove the keystore from the runner
-        if: always()
-        run: rm -f release.keystore
-
-      - name: Publish the release
+      - name: Create the draft release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          name: Pendulum ${{ steps.collect.outputs.version }}
-          files: artifacts/*
-          # A draft: these APKs carry the project's key. They are replaced by the ones Google Play
-          # signed before the page is published (docs/09-release.md).
+          name: Pendulum ${{ steps.version.outputs.name }}
+          # A draft without files: the APKs signed by Google Play and their SHA256SUMS.txt are
+          # attached by hand before the page is published (docs/09-release.md).
           draft: true
           generate_release_notes: true
           body: |
@@ -278,7 +223,6 @@ jobs:
             |---|---|
             | `pendulum-phone-*.apk` | An Android phone, by sideloading |
             | `pendulum-watch-*.apk` | A Wear OS watch, worn at the ankle |
-            | `*.aab`, if present | Not installable directly, and not the Google Play build (see `fastlane/README.md`) |
 
             `SHA256SUMS.txt` covers the files of this page. Verify with `sha256sum -c SHA256SUMS.txt`.
 

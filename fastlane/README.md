@@ -26,8 +26,7 @@ hand-written, and it should say plainly that the application itself is in Englis
 
 ## Publishing is not automated, on purpose
 
-The release workflow builds and signs the two AABs and attaches them to a GitHub release. It does not
-push them to Play, because Play requires a Health apps
+The release workflow signs nothing and does not push anything to Play, because Play requires a Health apps
 declaration form, and the answers are a legal commitment about intended use. Someone has to read the
 questions and answer them.
 
@@ -46,8 +45,8 @@ enters this repository (the repository is public).
 **From 0.3.3, the APK files of a GitHub release are to be the ones signed by Google Play**, downloaded from
 the Console (App bundle explorer) once the version is uploaded. Both sources then carry the same
 signature: a phone application from one sees a watch application from the other, and either can update
-the other. `release.yml` does not do this: it still signs with the project's own key and leaves
-the release as a **draft**, whose two APKs and `SHA256SUMS.txt` are replaced by hand before it is
+the other. `release.yml` does not do this: it holds no key and creates the release as a
+**draft** without files, to which the two APKs and `SHA256SUMS.txt` are added by hand before it is
 published ([`docs/09-release.md`](../docs/09-release.md)). This needs Play's automatic protection turned
 off: with it, the APKs Google signs do not open outside the Play Store, which kept 0.3.2 off GitHub. Versions 0.3.0 and 0.3.1 carry the old key: from
 those, save the raw bundle of each night, uninstall both applications, reinstall, import.
@@ -56,8 +55,8 @@ The phone's "Install on the watch" button follows the source accordingly
 (`WatchPairing.installRoute`): it opens the watch's Play listing only when the phone application is
 a Play build **and** was installed by the Play Store; every other build, the GitHub releases
 included, sends the person to the installation guide of the site. "Play build" is a Gradle
-property, `-Ppendulum.play=true`, which `release.yml` never passes: **the AABs attached to a GitHub
-release are not the ones to upload to Play.** Build the Play AABs locally, from the tagged commit:
+property, `-Ppendulum.play=true`, which `release.yml` never passes: **the AABs attached to the GitHub
+releases up to 0.3.1 are not the ones to upload to Play.** Build the Play AABs locally, from the tagged commit:
 
 ```bash
 set -e

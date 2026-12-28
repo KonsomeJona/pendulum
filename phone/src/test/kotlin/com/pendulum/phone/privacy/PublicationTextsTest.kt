@@ -130,11 +130,20 @@ class PublicationTextsTest {
     }
 
     @Test
-    fun `the release workflow checks the release manifests before signing`() {
+    fun `the release workflow checks the release manifests before creating the draft`() {
         val workflow = textOf(".github/workflows/release.yml")
-        assertThat(workflow).contains("tools/ci/verifier-manifestes.py")
+        assertThat(workflow).contains("tools/ci/verifier-manifestes.py").contains("- name: Create the draft release")
         assertThat(workflow.indexOf("tools/ci/verifier-manifestes.py"))
-            .isLessThan(workflow.indexOf("- name: Build signed artifacts"))
+            .isLessThan(workflow.indexOf("- name: Create the draft release"))
+    }
+
+    @Test
+    fun `the release workflow holds no key, attaches no file and only creates a draft`() {
+        val workflow = textOf(".github/workflows/release.yml")
+        assertThat(workflow).doesNotContain("secrets.").doesNotContain("release.keystore")
+        assertThat(workflow).doesNotContainPattern("(?m)^\\s*files:")
+        assertThat(workflow).contains("phone-release-unsigned.apk").contains("wear-release-unsigned.apk")
+        assertThat(workflow).containsPattern("(?m)^\\s*draft: true$")
     }
 
     private fun textOf(path: String): String {
