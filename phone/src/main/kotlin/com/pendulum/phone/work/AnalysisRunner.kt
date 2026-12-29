@@ -59,6 +59,9 @@ object AnalysisRunner {
      */
     private val oneAtATime = Mutex()
 
+    /** Runs [block] with no analysis in flight. The erasure is the caller: see `DataEraser`. */
+    suspend fun <T> whenIdle(block: suspend () -> T): T = oneAtATime.withLock { block() }
+
     private suspend fun analyseNow(context: Context, sessionHex: String, params: AnalysisParams): Boolean {
         val db = PendulumDatabase.get(context)
         val store = ChunkStore(context)
@@ -255,7 +258,7 @@ object AnalysisRunner {
             atMs = System.currentTimeMillis(),
             algoVersion = r.algoVersion,
             paramsHash = r.paramsHash,
-            fsHz = r.fsHz,
+            fsHz = r.fsMeasuredHz,
             sampleCount = r.sampleCount,
             gapCount = r.gapCount,
             gapTotalMs = r.gapTotalMs,

@@ -53,6 +53,10 @@ private const val UNDEFINED: Byte = -1
  * the realignment nor the learned correction turns a circular denominator into an independent
  * denominator — they only make it less biased, which is an altogether different property.
  *
+ * **What the application runs**: [fromHealthConnect], and [align] for its measurements. The lag that
+ * [align] finds is not applied to the windows that are scored, and [fuse], [fitCorrection] and
+ * [applyCorrection] are called by the tests alone.
+ *
  * Pure functions: no wall clock, no randomness, no I/O.
  */
 object MaskFusion {
@@ -66,7 +70,9 @@ object MaskFusion {
     fun lagSuspect(agreement: MaskAgreement): Boolean = abs(agreement.bestLagMs) > LAG_SUSPECT_MS
 
     /**
-     * Times 1 and 2 of §3.6.4: **temporal realignment** then **agreement**.
+     * Times 1 and 2 of §3.6.4: the lag of the best **temporal realignment**, then the **agreement**
+     * at that lag. It measures and moves nothing: only [fuse] shifts the windows, and the
+     * application does not call it.
      *
      * Why the realignment is not an affectation: the two devices have two clocks, and the sleep
      * onset latency really is different at the wrist and at the ankle. Two minutes of lag are
@@ -127,7 +133,7 @@ object MaskFusion {
     }
 
     /**
-     * Produces the mask that will carry the result, in strict order of preference: Health Connect,
+     * Produces the mask that would carry the result, in strict order of preference: Health Connect,
      * then the manual diary, then — for want of anything better — the accelerometric mask
      * unchanged.
      *
@@ -136,34 +142,50 @@ object MaskFusion {
      * own mask; it remains preferable because it does not share its error source with the
      * numerator. This is layer 3 of §3.6.3.
      *
+     * Not wired: the application scores each mask on its own and picks the row to show.
+     *
      * @param hc Health Connect windows, already expressed in the same `msRel` reference as the
      *   accelerometric mask. `null` or empty = HC did not answer.
      * @param diary manual diary. Used as the **denominator** when HC is missing, and as a plain
      *   "in bed" bounding when HC answers.
+     * @param analysableCoverage analysable fraction of the **recording**, from the timeline. It is
+     *   not derived from the accelerometric mask: a mask that found no sleep period has none to
+     *   give, and used to be read as "everything is analysable".
+     * @param signalEndMs end of the recording. Nothing after it can carry a movement, so nothing
+     *   after it may enter the denominator; the cut comes after the realignment, which moves the
+     *   windows.
      */
     fun fuse(
         accel: SleepMask,
         hc: List<SleepWindow>?,
         diary: DiaryWindow?,
+        analysableCoverage: Double,
+        signalEndMs: Long,
         cfg: FusionConfig = FusionConfig(),
     ): SleepMask {
-        val coverage = analysableCoverageOf(accel)
+        val recorded = DiaryWindow(0L, signalEndMs)
         if (hc != null && hc.isNotEmpty()) {
             val lag = align(accel, hc, cfg).bestLagMs
             val shifted = hc.map { SleepWindow(it.startMsRel + lag, it.endMsRel + lag, it.stage) }
-            val windows = if (diary == null) shifted else clipTo(shifted, diary)
+            val windows = clipTo(if (diary == null) shifted else clipTo(shifted, diary), recorded)
             return maskOf(
                 windows = windows,
                 source = MaskSource.FUSED,
                 independence = DenominatorIndependence.INDEPENDENT_HC,
-                coverage = coverage,
+                coverage = analysableCoverage,
                 lagAppliedMs = lag,
                 // The denominator is HC's: no learned correction applies to it, even if the
                 // accelerometric mask was carrying one.
                 corrected = false,
             )
         }
-        if (diary != null) return fromDiary(diary, coverage, MaskSource.FUSED)
+        if (diary != null) {
+            val inSignal = DiaryWindow(
+                diary.bedTimeMsRel.coerceIn(0L, signalEndMs),
+                diary.riseTimeMsRel.coerceIn(0L, signalEndMs),
+            )
+            return fromDiary(inSignal, analysableCoverage, MaskSource.FUSED)
+        }
         // Nothing independent to offer: we return the accelerometric mask **as it is**, with its
         // source and its circularity. Renaming it `FUSED` would suggest that a fusion took place.
         return accel
@@ -212,7 +234,7 @@ object MaskFusion {
     )
 
     /**
-     * Time 3 of §3.6.4 — **learned correction** `TST_HC ≈ alpha · TST_accel + beta`.
+     * Time 3 of §3.6.4 — **learned correction** `TST_HC ≈ alpha · TST_accel + beta`. Not wired.
      *
      * @param pairs `(TST_accel, TST_HC)` of the nights that have both masks, in minutes.
      *
@@ -278,18 +300,6 @@ object MaskFusion {
 
     // --- Internal -----------------------------------------------------------------------------
 
-    /**
-     * Fraction of the night that is really analysable, measured on the SPT of the accelerometric
-     * mask.
-     *
-     * This rate is a property of the **recording** — gaps, broken segments, off-body — and not of
-     * the scoring: it therefore transfers legitimately to a mask built on another source, which by
-     * definition has no idea of our own gaps. It is an estimate, and the only one available
-     * without carrying the whole timeline all the way up to here.
-     */
-    private fun analysableCoverageOf(accel: SleepMask): Double =
-        if (accel.sptMin > 0.0) (accel.analysableSptMin / accel.sptMin).coerceIn(0.0, 1.0) else 1.0
-
     private fun maskOf(
         windows: List<SleepWindow>,
         source: MaskSource,
@@ -331,9 +341,17 @@ object MaskFusion {
     private fun isSleep(s: Stage): Boolean =
         s == Stage.SLEEP || s == Stage.LIGHT || s == Stage.DEEP || s == Stage.REM
 
+    /** Union of the sleep windows: a minute that two windows cover counts once. */
     private fun sleepMinutes(windows: List<SleepWindow>): Double {
         var acc = 0L
-        for (w in windows) if (isSleep(w.stage)) acc += w.endMsRel - w.startMsRel
+        var counted = Long.MIN_VALUE
+        for (w in windows.filter { isSleep(it.stage) }.sortedBy { it.startMsRel }) {
+            val from = max(w.startMsRel, counted)
+            if (w.endMsRel > from) {
+                acc += w.endMsRel - from
+                counted = w.endMsRel
+            }
+        }
         return acc / 60_000.0
     }
 

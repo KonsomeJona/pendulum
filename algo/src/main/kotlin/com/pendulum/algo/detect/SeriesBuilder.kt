@@ -126,7 +126,7 @@ object SeriesBuilder {
         mask: SleepMask,
         fsHz: Double,
         cfg: SeriesConfig,
-        segments: List<Segment> = emptyList(),
+        segments: List<Segment>,
     ): List<PlmSeries> = buildDetailed(events, mask, fsHz, cfg, segments).series
 
     fun buildDetailed(
@@ -134,7 +134,7 @@ object SeriesBuilder {
         mask: SleepMask,
         fsHz: Double,
         cfg: SeriesConfig,
-        segments: List<Segment> = emptyList(),
+        segments: List<Segment>,
     ): SeriesBuildResult {
         require(fsHz > 0.0) { "fsHz must be > 0" }
         val order = events.indices.sortedBy { events[it].onsetIdx }

@@ -32,6 +32,13 @@ class ReportPreambleTest {
         assertThat(source).contains("If the person measured is under treatment")
     }
 
+    /** Skeba et al., 2016: 12.7 % for the interval, not the 3.6 % the report used to print. */
+    @Test
+    fun `the variability of the interval is the published one`() {
+        assertThat(source).contains("between movements is about 12.7 %")
+        assertThat(source).doesNotContain("about 3.6 %")
+    }
+
     private fun textOf(path: String): String {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
         while (dir != null) {

@@ -85,12 +85,11 @@ class WakingMachineTest {
         assertThat(s).isInstanceOf(WakingState.AwaitingTransfer::class.java)
         s as WakingState.AwaitingTransfer
         assertThat(s.date).isEqualTo("12 March")
-        // 17 chunks x 1.2 MB estimated at 200 kB/s: about 102 s, rounded up to 2 minutes. The
+        // 17 chunks of about 91 kB: 1.5 MB, a few seconds at 200 kB/s, rounded up to 1 minute. The
         // watch announced its chunk count, so both figures exist — this is the case the other
         // state-1 test is the counterpart of.
-        assertThat(s.mb).isNotNull()
-        assertThat(s.minutes).isNotNull()
-        assertThat(s.minutes!!).isGreaterThan(0)
+        assertThat(s.mb).isEqualTo("1.5")
+        assertThat(s.minutes).isEqualTo(1)
     }
 
     /**

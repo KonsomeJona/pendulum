@@ -377,6 +377,24 @@ class P1GateTest {
         assertThat(P1Gate.of(night(fs = null)).frequency.state).isEqualTo(Compliance.UNDETERMINED)
     }
 
+    /**
+     * The watch itself asked for 25 Hz: held against the 50 Hz of its first header, the sensor was
+     * reported as missing by half a rate it had held. The analysis only keeps blocks within 20 % of
+     * the rate their own header asks for, so a measured 25 is a 25 that was asked for.
+     */
+    @Test
+    fun `a night that fell back is held to the rate the watch asked for, and still fails on coverage`() {
+        val fellBack = P1Gate.of(night(fs = 25.2, coverage = 0.6))
+        assertThat(fellBack.frequency.state).isEqualTo(Compliance.COMPLIANT)
+        assertThat(Resources.resolve(fellBack.frequency.threshold)).startsWith("25 Hz")
+        assertThat(fellBack.verdict).isEqualTo(Compliance.NON_COMPLIANT)
+
+        assertThat(P1Gate.of(night(fs = 27.0)).frequency.state).isEqualTo(Compliance.NON_COMPLIANT)
+        val slow = P1Gate.of(night(fs = 45.0))
+        assertThat(slow.frequency.state).isEqualTo(Compliance.NON_COMPLIANT)
+        assertThat(Resources.resolve(slow.frequency.threshold)).startsWith("50 Hz")
+    }
+
     // -------------------------------------------------------------------------------------
     // The verdict of one night
     // -------------------------------------------------------------------------------------

@@ -3,6 +3,7 @@ package com.pendulum.phone.export
 import android.content.Context
 import android.content.res.Resources
 import com.pendulum.phone.data.TrendState
+import com.pendulum.phone.db.NightSessionEntity
 import com.pendulum.phone.db.PlmResultEntity
 import com.pendulum.phone.db.PendulumDatabase
 import com.pendulum.phone.ui.model.Aggregate
@@ -255,6 +256,14 @@ object ReportExporter {
     // The report of one night
     // -------------------------------------------------------------------------------------
 
+    /**
+     * The report prints the figures the application keeps hidden until they are asked for. The
+     * button is disabled until then (`reportBlockedReason`); a caller that forgot would hand the
+     * result over in a file, with no trace of it having been asked for.
+     */
+    internal fun requireRevealed(session: NightSessionEntity) =
+        check(session.revealedAtMs != null) { "the result of ${session.sessionHex} was never asked for" }
+
     suspend fun exportNight(context: Context, sessionHex: String, out: OutputStream) {
         val db = PendulumDatabase.get(context)
         val params = WorkScheduler.activeParams(context)
@@ -262,6 +271,7 @@ object ReportExporter {
         // would be a second truth about the same figure.
         val res = context.resources
         val session = db.nightDao().find(sessionHex) ?: error("unknown session: $sessionHex")
+        requireRevealed(session)
         val results = db.derivedDao().resultsOf(sessionHex, params.paramsHash)
         val nightContext = db.contextDao().findForSession(sessionHex)
         // The last **reading**, not the last attempt: `hc_snapshot` logs every rung of the fetch
@@ -416,13 +426,18 @@ object ReportExporter {
     private fun perHour(value: Double?, gate: String): String =
         Mapping.publishableCount(value, gate)?.let { "${fmt(it)} /h" } ?: "—"
 
-    private fun nightRow(n: NightUi, res: Resources): String = listOf(
+    /**
+     * One night of the campaign table. A result nobody asked for is not printed, nor whether there
+     * is one. The medians above the table still count that night, as the trend screen does: without
+     * them, one night not yet looked at took the main figures out of the physician's report.
+     */
+    internal fun nightRow(n: NightUi, res: Resources): String = listOf(
         n.readableDate,
         "${n.start} → ${n.end}",
         n.readableSleep,
         n.sleepSource.resolve(res),
-        n.rhythmSec?.let { fmt(it) } ?: "—",
-        fmt(n.plmiCount),
+        if (n.revealedAtMs == null) NOT_REVEALED else n.rhythmSec?.let { fmt(it) } ?: "—",
+        if (n.revealedAtMs == null) NOT_REVEALED else fmt(n.plmiCount),
         when (n.state) {
             NightState.ELIGIBLE -> "eligible"
             NightState.PROVISIONAL -> "provisional"
@@ -460,6 +475,8 @@ object ReportExporter {
                 "n = " + res.getQuantityString(quantity.nightsNoun, r.nights, r.nights)
         }
     }
+
+    private const val NOT_REVEALED = "— (not revealed)"
 
     private fun ciLabel(r: Aggregate.Result): String =
         if (r.ciCalibrated) "95 % CI" else "interval (not calibrated below ${Aggregate.MIN_NIGHTS_CALIBRATED_CI} nights)"
@@ -667,7 +684,7 @@ object ReportExporter {
           sees an exactly doubled interval — a harmonic, not noise. The estimated miss rate is
           the indicator to watch.
         - **A single night means nothing.** The night-to-night variability of the hourly count is
-          of the order of 43 % of its mean in untreated subjects; that of the fundamental rhythm
-          is about 3.6 %.
+          of the order of 43 % of its mean in untreated subjects; that of the mean interval
+          between movements is about 12.7 %, in seconds (Skeba et al., 2016).
     """.trimIndent()
 }

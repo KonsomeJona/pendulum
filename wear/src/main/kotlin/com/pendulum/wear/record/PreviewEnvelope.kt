@@ -46,6 +46,9 @@ class PreviewEnvelope(
     }
 
     fun onSample(x: Float, y: Float, z: Float, tsNs: Long) {
+        // One NaN would stay in the gravity estimate until the morning: the preview would be flat
+        // and the waking detector mute. The chunk keeps the sample, with `FLAG_NON_FINITE`.
+        if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return
         if (!primed) {
             gx = x.toDouble(); gy = y.toDouble(); gz = z.toDouble()
             primed = true

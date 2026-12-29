@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.pendulum.phone.db.PendulumDatabase
+import com.pendulum.phone.db.sleepReadEndMs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,8 +45,8 @@ object OpportunisticTrigger {
         val db = PendulumDatabase.get(context)
         val nights = db.nightDao().endedSince(nowMs - FetchSchedule.GIVE_UP_MS)
         for (s in nights) {
-            val endMs = s.endWallMs ?: continue
-            val last = db.hcSnapshotDao().latest(s.sessionHex)
+            val endMs = s.sleepReadEndMs() ?: continue
+            val last = db.hcSnapshotDao().latestWithSession(s.sessionHex)
             // A record already retained: the night has its independent denominator. We still
             // continue the ladder scheduled elsewhere — a provider can rewrite a session — but that
             // does not justify a read at every plug-in.

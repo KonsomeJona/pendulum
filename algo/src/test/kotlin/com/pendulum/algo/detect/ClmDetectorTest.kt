@@ -18,6 +18,7 @@ class ClmDetectorTest {
         gravity: TriAxial = flatGravity(m.size),
         postures: List<PostureChange> = emptyList(),
         blindZones: List<Segment> = emptyList(),
+        offBody: List<Segment> = emptyList(),
     ): List<Clm> = ClmDetector.detect(
         env = dualEnvelope(m),
         floor = constantFloor(m.size),
@@ -25,6 +26,7 @@ class ClmDetectorTest {
         gravity = gravity,
         segments = wholeNight(m.size),
         blindZones = blindZones,
+        offBody = offBody,
         postures = postures,
         calibration = noCalibration(),
     )
@@ -235,5 +237,23 @@ class ClmDetectorTest {
         assertThat(above.durationMs).isEqualTo(10_020)
         assertThat(above.isClm).isFalse()
         assertThat(above.flags and ClmFlags.LM_LONG).isNotZero()
+    }
+
+    /**
+     * The time off-body leaves the denominator. A movement counted there would be a numerator with
+     * no denominator, and it is a hand on the watch, not a leg.
+     */
+    @Test
+    @DisplayName("a movement while the watch is not worn is rejected, one beside it is not")
+    fun offBodyMovement() {
+        val m = quietMagnitude(60.0)
+        burst(m, startSec = 10.0, durSec = 2.0, ampG = 0.15f)
+        burst(m, startSec = 40.0, durSec = 2.0, ampG = 0.15f)
+
+        val clms = detect(m, offBody = listOf(Segment(0, 1_000)))
+
+        assertThat(clms.map { it.reject }).containsExactly(ClmRejectReason.OFF_BODY, null)
+        assertThat(clms[0].flags and ClmFlags.OFF_BODY).isNotZero()
+        assertThat(clms[1].flags and ClmFlags.OFF_BODY).isZero()
     }
 }

@@ -2,10 +2,13 @@ package com.pendulum.phone.data
 
 import android.content.Context
 import com.pendulum.format.wire.WirePaths
+import com.pendulum.phone.db.ChunkEntity
 import com.pendulum.phone.db.ComparableNight
 import com.pendulum.phone.db.NightSessionEntity
 import com.pendulum.phone.db.ParamProfileEntity
 import com.pendulum.phone.db.PendulumDatabase
+import com.pendulum.phone.db.sleepReadEndMs
+import com.pendulum.phone.ingest.TelemetryTimeline
 import com.pendulum.phone.ui.home.HomeSession
 import com.pendulum.phone.ui.home.HomeSource
 import com.pendulum.phone.ui.model.Aggregate
@@ -161,7 +164,9 @@ class PendulumRepository(context: Context) {
      * what is displayed.
      */
     fun observeTrend(): Flow<TrendState> =
-        observeReading()
+        // `hc_snapshot` is observed too: an attempt that reads nothing changes neither the session
+        // nor its results, and the time of the last attempt stayed the one of the screen's opening.
+        combine(observeReading(), db.hcSnapshotDao().observeLatestId()) { reading, _ -> reading }
             .map { (sessions, profile, hash, nights) ->
                 val aggregatable = aggregatableNights(hash)
                 val fitted = aggregatable.filter { Mapping.rhythmSec(it) != null }
@@ -170,7 +175,11 @@ class PendulumRepository(context: Context) {
                 // band speaks about. We do not filter on a night key — a night from the day before
                 // yesterday still in transfer is exactly the one whose progress needs to be told.
                 val recent = sessions.firstOrNull()
-                val lastSnapshot = recent?.let { db.hcSnapshotDao().latest(it.sessionHex) }
+                // Two rows and not one: the last **reading** says what was received, the last
+                // **attempt** says when Health Connect was asked. A rung that read nothing, after a
+                // successful one, made the hypnogram look as if it had never arrived.
+                val lastReading = recent?.let { db.hcSnapshotDao().latestWithSession(it.sessionHex) }
+                val lastAttempt = recent?.let { db.hcSnapshotDao().latest(it.sessionHex) }
 
                 TrendState(
                     nights = nights,
@@ -211,7 +220,7 @@ class PendulumRepository(context: Context) {
                             totalChunks = s.totalChunks,
                             bytesReceived = db.chunkDao().totalBytes(s.sessionHex),
                             analysedAtMs = s.analyzedAtMs,
-                            nightEndMs = s.endWallMs,
+                            nightEndMs = s.sleepReadEndMs(),
                             // The only fact that says the figure rests on an independent
                             // denominator: a Health Connect sleep window exists for the current
                             // hash. A successful `hc_snapshot` is not enough — the rescore may not
@@ -219,16 +228,16 @@ class PendulumRepository(context: Context) {
                             sleepMaskApplied = db.derivedDao()
                                 .windowsOf(s.sessionHex, hash)
                                 .any { it.source == DEFAULT_MASK },
-                            hypnogramReceived = lastSnapshot?.selectedRecordId != null,
+                            hypnogramReceived = lastReading?.selectedRecordId != null,
                             hcAttempts = db.hcSnapshotDao().attemptCount(s.sessionHex),
-                            lastAttemptMs = lastSnapshot?.fetchedAtMs,
+                            lastAttemptMs = lastAttempt?.fetchedAtMs,
                             integrityRejected = s.integrityRejectedFraction,
                         )
                     },
                     // `originCount` counts the distinct applications that published a session
                     // overlapping this night. Two or more, and the denominator depends on which one
                     // is read: that is exactly E-HC-03.
-                    lastNightOrigins = lastSnapshot?.originCount ?: 0,
+                    lastNightOrigins = lastReading?.originCount ?: 0,
                     // The time zone of the most recent night — `observeAll` already sorts by
                     // `startWallMs DESC`. The X axis of the trend is calendar-based: it needs a
                     // calendar, and the only defensible one is the calendar in which the nights
@@ -358,7 +367,8 @@ class PendulumRepository(context: Context) {
         // [DEFAULT_MASK]: on a night shown through its fallback row there is no Health Connect
         // result, and reading `DEFAULT_MASK` here would put the counts of a row that does not
         // exist (zeros) under the figures of the row that does.
-        val result = db.derivedDao().resultsOf(sessionHex, hash)
+        val results = db.derivedDao().resultsOf(sessionHex, hash)
+        val result = results
             .firstOrNull { it.rule == DEFAULT_RULE && it.maskSource == night.maskSource }
         // Resolved **once** and passed to the three places that display it. It was resolved twice
         // by two different paths, one of which hard-coded the label: the detail of a night then
@@ -369,7 +379,8 @@ class PendulumRepository(context: Context) {
         // The telemetry, for its part, is in the database from ingestion onwards: the device state
         // band therefore appears on nights whose envelope has not yet been read back from the raw
         // data.
-        val telemetry = db.telemetryDao().ofSession(sessionHex)
+        val chunks = db.chunkDao().ofSession(sessionHex)
+        val telemetry = TelemetryTimeline.ofNight(app, db, sessionHex)
         val metrology = if (telemetry.isEmpty()) null else {
             Metrology.spec(
                 session = session,
@@ -379,20 +390,22 @@ class PendulumRepository(context: Context) {
                 // The origin of the sensor time base: the `tFirstNs` of the first chunk. It is on
                 // that origin that the telemetry aligns, and it is the only one that timestamps
                 // the movements.
-                t0Ns = db.chunkDao().ofSession(sessionHex).minOfOrNull { it.tFirstNs },
+                // The first in **index** order, not the smallest: after a restart of the watch the
+                // sensor clock starts again near zero.
+                t0Ns = chunks.firstOrNull { it.tFirstNs > 0L }?.tFirstNs,
                 res = app.resources,
             )
         }
 
         NightDetailUi(
             night = toNightUi(night, session),
-            inBed = Mapping.readableDuration(night.analysableMin),
+            usableSignal = Mapping.readableDuration(night.analysableMin),
             chart = null,
             hypnogram = null,
             metrology = metrology,
             movements = events.size,
             plms = result?.plmsCount ?: 0,
-            plmw = result?.plmwCount ?: 0,
+            plmw = Mapping.awakeMovements(results, night.maskSource),
             // The rejections are counted **next to** the movements kept and not hidden: they are
             // what says why the figure is what it is, and a posture discrepancy that sets aside
             // fourteen movements changes how the night reads.
@@ -412,7 +425,7 @@ class PendulumRepository(context: Context) {
             why = ComputationPath.of(
                 n = night,
                 result = result,
-                recordedDurationMin = recordedDurationMin(session),
+                recordedDurationMin = recordedDurationMin(session, chunks),
                 // `plmsCount` alone. The index at the top of the block is `plmi`, that is
                 // `plmsCount / analysableTstMin`: the movements **during sleep**, over the
                 // analysable sleep. This row used to add `plmwCount` — the movements during wake,
@@ -457,13 +470,14 @@ class PendulumRepository(context: Context) {
     }
 
     /**
-     * Duration of the session, from start to stop, in minutes. Zero as long as the night is open.
+     * Duration of the session, from start to stop, in minutes. A night whose end was never announced
+     * has the duration of the chunks received, which is measured and not guessed.
      *
      * It serves as **context** for the analysable sleep and never as a denominator: "5 h 12" says
      * nothing, "5 h 12 out of 7 h 41 recorded" says where the rest went.
      */
-    private fun recordedDurationMin(session: NightSessionEntity): Double {
-        val end = session.endWallMs ?: return 0.0
+    private fun recordedDurationMin(session: NightSessionEntity, chunks: List<ChunkEntity>): Double {
+        val end = session.endWallMs ?: return Checks.recordedWithoutEndMin(session, chunks)
         return ((end - session.startWallMs) / 60_000.0).coerceAtLeast(0.0)
     }
 
@@ -503,7 +517,7 @@ class PendulumRepository(context: Context) {
             // decidable. Fourteen nights are at most fourteen times five hundred rows, read once
             // when a screen opens that is already a snapshot.
             val verdicts = db.nightDao().all().take(limit).map {
-                P1Gate.of(it, db.telemetryDao().ofSession(it.sessionHex))
+                P1Gate.of(it, TelemetryTimeline.ofNight(app, db, it.sessionHex))
             }
             P1ReportUi(nights = verdicts, campaign = P1Gate.campaign(verdicts))
         }

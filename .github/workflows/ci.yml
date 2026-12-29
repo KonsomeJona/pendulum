@@ -225,7 +225,9 @@ jobs:
             phone/build/outputs/apk/debug/*.apk
             wear/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
-          retention-days: 14
+          # 7 days and not 14: these APKs weigh ~21 MB per run and only serve to try a branch out
+          # before merging. The files people install are attached to a **release**, which never expires.
+          retention-days: 7
 
       - name: Upload lint reports
         if: always()
@@ -242,17 +244,6 @@ jobs:
           name: android-test-reports
           path: '*/build/reports/tests/*'
           retention-days: 14
-
-      # 7 days and not 14: these APKs weigh ~21 MB per run and only serve to try a branch out
-      # before merging. The artefacts that matter — the ones people install — are attached to a
-      # **release**, and those never expire. Confusing the two is the simplest way to fill the
-      # storage quota with files nobody will reopen.
-      - name: Upload debug APKs
-        uses: actions/upload-artifact@v4
-        with:
-          name: debug-apks
-          path: '*/build/outputs/apk/debug/*.apk'
-          retention-days: 7
 
   instrumented-tests:
     name: Guard-rail tests on an emulator

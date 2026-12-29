@@ -376,7 +376,14 @@ class PendulumListenerService : WearableListenerService() {
                 complete = complete,
                 receivedAtMs = System.currentTimeMillis(),
             )
-        ) != -1L
+        ) != -1L ||
+            // The complete copy of a chunk held incomplete counts as an arrival: it can be the one
+            // that completes the series.
+            (complete && db.chunkDao().complete(
+                hex = meta.sessionHex, idx = meta.idx, size = meta.size, crc32 = meta.crc32,
+                sampleCount = meta.sampleCount, tFirstNs = meta.tFirstNs, tLastNs = meta.tLastNs,
+                flagsOr = meta.flagsOr, receivedAtMs = System.currentTimeMillis(),
+            ) > 0)
         db.nightDao().touchChunkArrival(meta.sessionHex, System.currentTimeMillis())
 
         // A chunk can arrive **after** the night has been closed and scored, and nothing brought
@@ -469,7 +476,7 @@ class PendulumListenerService : WearableListenerService() {
          * analysed nor relaunching. `WorkScheduler.enqueueLateRescore` appends instead of
          * dropping, so the completing chunk relaunches whatever the state of the night.
          *
-         * @param inserted the arrival created a row — `false` for a duplicate.
+         * @param inserted the arrival created a row, or completed one — `false` for a duplicate.
          * @param declaredChunks `night_session.totalChunks`, null until the watch closes the night.
          * @param completeChunks number of complete chunk rows of the session, this arrival
          *   included.

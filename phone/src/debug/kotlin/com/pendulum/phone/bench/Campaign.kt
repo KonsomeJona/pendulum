@@ -145,6 +145,7 @@ internal object Campaign {
                 rhythm = rhythm,
                 floorMode = FloorMode.BILATERAL,
                 truncated = truncated,
+                segments = segments,
                 cfg = params.plmi,
                 truncatedSeriesDropped = detailed.truncatedSeriesDropped,
                 paramsHash = params.paramsHash,

@@ -15,6 +15,7 @@ import com.pendulum.phone.db.ParamProfileEntity
 import com.pendulum.phone.db.PendulumDatabase
 import com.pendulum.phone.health.Hypnogram
 import com.pendulum.phone.health.SleepReader
+import com.pendulum.phone.health.SleepSourceSelector
 import com.pendulum.phone.ingest.AckPublisher
 import com.pendulum.phone.ingest.ChunkCatchUp
 import com.pendulum.phone.ingest.ChunkIngestor
@@ -164,6 +165,9 @@ class AnalyzeWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p)
         return try {
             val ok = AnalysisRunner.analyse(applicationContext, hex, params)
             if (ok) Result.success(workDataOf(KEY_SESSION to hex)) else Result.success()
+        } catch (c: CancellationException) {
+            // The system or the erasure taking the worker back, not a night that fails.
+            throw c
         } catch (t: Throwable) {
             Log.e(TAG, "analysis of $hex failed", t)
             // `retry` and not `failure`: an analysis that fails on a lack of memory may well
@@ -223,7 +227,9 @@ class SleepFetchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx,
 
         val loggedRung = if (opportunistic) FetchSchedule.OPPORTUNISTIC_INDEX else attempts
 
-        val previous = db.hcSnapshotDao().latest(hex)
+        // The last **reading**, not the last attempt: compared with a rung that read nothing, an
+        // unchanged hypnogram looked new and the night was rescored for nothing.
+        val previous = db.hcSnapshotDao().latestWithSession(hex)
         val reader = SleepReader(applicationContext)
         // The source the user chose in the settings, handed to the read. This was `null` under a
         // TODO saying the DataStore did not exist; `PendulumPreferences` has existed since, the
@@ -251,14 +257,16 @@ class SleepFetchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx,
             }
             // We log the attempt anyway: without a row, the ladder does not advance and we would
             // retry indefinitely at the same rung.
-            appendSnapshot(db, hex, loggedRung, null, attempt.outcome)
+            appendSnapshot(db, hex, loggedRung, null, attempt.outcome, 0.0)
             if (!opportunistic) {
                 WorkScheduler.scheduleNextSleepFetch(applicationContext, hex, endMs, attempts + 1)
             }
             return Result.success()
         }
         val reading = attempt.reading
-        appendSnapshot(db, hex, loggedRung, reading, attempt.outcome)
+        val overlap = reading?.selection?.chosen
+            ?.let { SleepSourceSelector.overlapFraction(it, session.startWallMs, endMs) } ?: 0.0
+        appendSnapshot(db, hex, loggedRung, reading, attempt.outcome, overlap)
 
         val chosen = reading?.selection?.chosen
         val rescore = FetchSchedule.shouldRescore(
@@ -302,6 +310,7 @@ class SleepFetchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx,
         attemptIndex: Int,
         reading: SleepReader.Reading?,
         outcome: String,
+        overlapFraction: Double,
     ) {
         val chosen = reading?.selection?.chosen
         db.hcSnapshotDao().append(
@@ -317,7 +326,7 @@ class SleepFetchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx,
                 stageCount = chosen?.declaredStages?.size ?: 0,
                 distinctStageTypes = chosen?.distinctStageTypes ?: 0,
                 stageCoverageMin = (chosen?.stageCoverageMs ?: 0L) / 60_000.0,
-                overlapFraction = 0.0,
+                overlapFraction = overlapFraction,
                 aggregateTstMin = reading?.aggregateTstMin,
                 originCount = reading?.allCandidates?.map { it.packageName }?.distinct()?.size ?: 0,
                 selectedStagesCsv = chosen?.let { Hypnogram.encodeCsv(it.stages) }.orEmpty(),
@@ -436,6 +445,8 @@ class RescoreWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p)
         return try {
             AnalysisRunner.analyse(applicationContext, hex, params)
             Result.success()
+        } catch (c: CancellationException) {
+            throw c
         } catch (t: Throwable) {
             Log.e(TAG, "rescore of $hex failed", t)
             // Same bound as [AnalyzeWorker]: this chain is unique per night, and one that never
@@ -674,6 +685,9 @@ class ContextPublicationWorker(ctx: Context, p: WorkerParameters) : CoroutineWor
     override suspend fun doWork(): Result {
         val nightKey = inputData.getString(KEY_NIGHT_KEY) ?: return Result.failure()
         val sealedAt = inputData.getLong(KEY_SEALED_AT, 0L)
+        // An evening erased since: putting its item back would let the watch start a night for
+        // which this phone no longer has any context.
+        if (PendulumDatabase.get(applicationContext).contextDao().find(nightKey) == null) return Result.success()
         return outcomeOf(nightKey, System.currentTimeMillis()) {
             ContextPublication.put(applicationContext, nightKey, sealedAt)
         }

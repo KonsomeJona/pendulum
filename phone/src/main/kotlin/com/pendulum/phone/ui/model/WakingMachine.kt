@@ -57,8 +57,11 @@ object WakingMachine {
      */
     const val ESTIMATED_THROUGHPUT_BYTES_PER_S = 200_000L
 
-    /** Average size of a chunk, used when no byte has arrived yet. */
-    const val ESTIMATED_CHUNK_SIZE_BYTES = 1_200_000L
+    /**
+     * Average size of a chunk, used when no byte has arrived yet: five minutes at 50 Hz, three
+     * axes of two bytes, plus the block headers.
+     */
+    const val ESTIMATED_CHUNK_SIZE_BYTES = 91_000L
 
     /**
      * What the database knows about the last night, reduced to what the machine needs.

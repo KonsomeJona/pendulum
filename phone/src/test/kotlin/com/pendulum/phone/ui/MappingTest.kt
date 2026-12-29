@@ -3,6 +3,7 @@ package com.pendulum.phone.ui
 import com.pendulum.phone.db.ComparabilityRule
 import com.pendulum.phone.db.ComparableNight
 import com.pendulum.phone.db.NightSessionEntity
+import com.pendulum.phone.db.PlmResultEntity
 import com.pendulum.phone.ui.model.Aggregate
 import com.pendulum.phone.ui.model.Mapping
 import com.pendulum.phone.ui.model.NightState
@@ -374,6 +375,55 @@ class MappingTest {
     }
 
     // -------------------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("a night keeps the time zone it was lived in, and its report waits for the reveal")
+    fun `zone and report of a night`() {
+        val hidden = Mapping.nightUi(night("a"), endWallMs = null, sleepSource = text("x"))
+        val shown = Mapping.nightUi(night("a").copy(revealedAtMs = 1L), endWallMs = null, sleepSource = text("x"))
+
+        assertThat(hidden.zoneId).isEqualTo("Europe/Paris")
+        assertThat(com.pendulum.phone.ui.nights.reportBlockedReason(hidden))
+            .isEqualTo(text(R.string.night_detail_export_report_hidden))
+        assertThat(com.pendulum.phone.ui.nights.reportBlockedReason(shown)).isNull()
+    }
+
+    /**
+     * Under the AASM no awake movement is counted, by construction: its row carries 0, and the
+     * screen printed it as if somebody had looked.
+     */
+    @Test
+    fun `awake movements come from the WASM row of the mask on screen, or there are none to show`() {
+        val aasm = result("AASM_V3", "HEALTH_CONNECT", plmwCount = 0, plmw = null)
+        val wasm = result("WASM_2016", "HEALTH_CONNECT", plmwCount = 7, plmw = 4.2)
+        val otherMask = result("WASM_2016", "ACCEL_IMMOBILITY", plmwCount = 3, plmw = 1.0)
+
+        assertThat(Mapping.awakeMovements(listOf(aasm, otherMask, wasm), "HEALTH_CONNECT")).isEqualTo(7)
+        assertThat(Mapping.awakeMovements(listOf(aasm, otherMask), "HEALTH_CONNECT")).isNull()
+        assertThat(Mapping.awakeMovements(emptyList(), "HEALTH_CONNECT")).isNull()
+        // No analysable time awake: nothing was looked at either.
+        assertThat(Mapping.awakeMovements(listOf(wasm.copy(plmwCount = 0, plmw = null)), "HEALTH_CONNECT")).isNull()
+        assertThat(Mapping.awakeMovements(listOf(wasm.copy(plmwCount = 0, plmw = 0.0)), "HEALTH_CONNECT")).isEqualTo(0)
+    }
+
+    private fun result(rule: String, mask: String, plmwCount: Int, plmw: Double?) = PlmResultEntity(
+        sessionHex = "a", paramsHash = "h", rule = rule, maskSource = mask, computedAtMs = 0L, algoVersion = "t",
+        plmsCount = 60, plmwCount = plmwCount, isolatedCount = 0, shortImiCount = 0, tstMin = 300.0,
+        analysableTstMin = 300.0, sptMin = 400.0, wasoMin = 100.0, plmi = 12.0, plmiSpt = 9.0, plmw = plmw,
+        plmiFirstHalf = 12.0, plmiSecondHalf = 12.0, plmiRespWorstCase = 8.0, periodicityIndex = 0.7,
+        periodicityValid = true, fundamentalSec = 22.0, muLog = 3.1, sigmaLog = 0.2, missRate = 0.3,
+        alternationSuspect = false, rhythmConverged = true, rhythmValid = true, truncatedSeriesDropped = 0,
+        independence = "INDEPENDENT", gate = "FULL", floorMode = "GLOBAL",
+    )
+
+    /** A full disk used to be announced as "this evening is already sealed". */
+    @Test
+    fun `only a constraint says the evening is already sealed`() {
+        assertThat(SealingResult.ofFailure(android.database.sqlite.SQLiteConstraintException()))
+            .isEqualTo(SealingResult.AlreadySealed)
+        assertThat(SealingResult.ofFailure(android.database.sqlite.SQLiteFullException()))
+            .isEqualTo(SealingResult.Failed)
+    }
 
     private fun night(
         hex: String,

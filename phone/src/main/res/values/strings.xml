@@ -476,6 +476,8 @@
       a screen that closes without saying so leaves the impression that it replaced the previous
       one, which is exactly what the guard rail forbids.
     -->
+    <string name="tonight_seal_failed_title">Not recorded</string>
+    <string name="tonight_seal_failed_body">This phone could not write the context, so nothing is sealed for this evening. What you typed is still here: try again.</string>
     <string name="tonight_seal_already_title">Already sealed for tonight</string>
     <string name="tonight_seal_already_body">A context was sealed for this evening, and it cannot be replaced — that is what sealing means. What you have just typed was not recorded and does not enter the database. Go back: the home screen shows the context in force for tonight.</string>
 
@@ -688,11 +690,16 @@
       It is **a single string** and not three pieces assembled in the code: the order of the
       members belongs to the language as much as the words do, and a Kotlin concatenation freezes
       both. %1$s the formatted median, %2$s its unit, %3$s and %4$s the bounds, %5$d the nights.
-      `%%`: the percent sign of "95% CI" is literal.
+      %6$s is `compare_interval_95` or `compare_interval`.
     -->
+    <string name="compare_interval_95" formatted="false">95% CI</string>
+    <!-- Too few nights for the interval to hold its level: it is shown, the level is not. -->
+    <string name="compare_interval">interval</string>
+    <!-- %1$s the signed difference, %2$s its unit, %3$s the interval's label, %4$s and %5$s its bounds. -->
+    <string name="compare_difference_line">%1$s %2$s  (%3$s %4$s to %5$s)</string>
     <plurals name="compare_estimate_line">
-        <item quantity="one">%1$s %2$s  (95%% CI %3$s – %4$s)  %5$d night</item>
-        <item quantity="other">%1$s %2$s  (95%% CI %3$s – %4$s)  %5$d nights</item>
+        <item quantity="one">%1$s %2$s  (%6$s %3$s – %4$s)  %5$d night</item>
+        <item quantity="other">%1$s %2$s  (%6$s %3$s – %4$s)  %5$d nights</item>
     </plurals>
 
     <!-- =====================================================================================
@@ -723,10 +730,12 @@
 
     <!-- %1$s: the readable date of the night. -->
     <string name="night_detail_title">Night of %1$s</string>
+    <!-- %1$s start, %2$s end, %3$s analysable signal, %4$s analysable sleep. -->
+    <string name="night_detail_header">%1$s → %2$s  ·  %3$s of usable signal  ·  %4$s of usable sleep</string>
     <string name="night_detail_events">Events detected</string>
     <string name="night_detail_movements">Movements detected</string>
     <string name="night_detail_of_which_sleep">of which in sleep (PLMS)</string>
-    <string name="night_detail_of_which_awake">of which awake (PLMW)</string>
+    <string name="night_detail_of_which_awake">Awake, by the WASM 2016 rules (PLMW)</string>
     <string name="night_detail_excluded_posture">excluded — posture</string>
     <string name="night_detail_excluded_duration">excluded — cut by a gap or by the end of the recording</string>
     <string name="night_detail_median_ioi">Median onset-to-onset interval</string>
@@ -794,6 +803,7 @@
     <string name="night_detail_export">Export this night</string>
     <string name="night_detail_export_report">Report for the physician</string>
     <string name="night_detail_export_report_note">One night, in text. A few kilobytes.</string>
+    <string name="night_detail_export_report_hidden">Reveal the result of this night first: the report contains it.</string>
     <string name="night_detail_export_bundle">Raw bundle</string>
     <string name="night_detail_export_bundle_note">The raw signal, the sealed context and the hypnogram, so that this night can be recomputed later or on another phone. Tens of megabytes.</string>
 
@@ -843,6 +853,18 @@
 
     <string name="settings_devices">Devices</string>
     <string name="settings_watch">Watch</string>
+    <string name="settings_watch_ready">%1$s: connected</string>
+    <string name="settings_watch_unreachable">%1$s: Pendulum not installed on it, or out of range</string>
+    <string name="settings_watch_none">No watch paired</string>
+    <string name="settings_watch_unnamed">Watch</string>
+    <string name="settings_hc_ready">Sleep can be read</string>
+    <string name="settings_hc_foreground">Sleep is read when Pendulum is open</string>
+    <string name="settings_hc_permission">Permission to read sleep missing</string>
+    <string name="settings_hc_update">Health Connect needs an update</string>
+    <string name="settings_hc_absent">Not available on this phone</string>
+    <string name="settings_source_automatic">Automatic: the source with the most detailed sleep stages</string>
+    <string name="settings_source_change">Change the preferred source</string>
+    <string name="settings_source_note">Used from the next sleep reading, when it covers at least half of the night.</string>
 
     <string name="settings_data">Data</string>
     <string name="settings_space_used">Space used</string>
@@ -1857,18 +1879,12 @@
 
     <string name="error_hc_03_title">Two sleep sources for this night</string>
     <string name="error_hc_03_cause">Two applications report different durations. Pendulum cannot combine them without risking counting the same minutes twice.</string>
-    <!--
-      "The preferred source was used" did not say which one, and the button that followed — "Change
-      the preferred source" — opened the Health Connect settings, where Pendulum's preference
-      cannot be changed. The sentence now says where the source that was kept can be read: that is
-      verifiable in two gestures, and it is all the application can offer as long as the choice is
-      only made again in the first-launch onboarding.
-    -->
-    <string name="error_hc_03_action">The preferred source was used; its name is on the Settings screen, under Measurement. Pendulum never merges two sources and never picks between them on its own.</string>
+    <!-- The rule of `SleepSourceSelector.select`, and where the choice is made. -->
+    <string name="error_hc_03_action">Pendulum used the source chosen in Settings, under Measurement, if it covers at least half of the night; otherwise the one with the most detailed sleep stages. It never merges two sources. The page of the night names the one it used.</string>
 
     <!--
-      **No caller**: the source is only chosen at step 4 of first-launch onboarding, which does not
-      reopen. The string is waiting for the selection screen that will make it true.
+      **No caller**: the source is chosen at step 4 of the onboarding and in the settings, and the card
+      `E-HC-03` says so in its action sentence instead of carrying a button.
     -->
     <string name="error_hc_03_button">Change the preferred source</string>
 

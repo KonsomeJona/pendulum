@@ -12,8 +12,8 @@ class SeriesBuilderTest {
 
     private val night = sleepAllNight(3600.0)
 
-    private fun aasm(events: List<Clm>) = SeriesBuilder.build(events, night, FS, SeriesConfig.aasmV3())
-    private fun wasm(events: List<Clm>) = SeriesBuilder.build(events, night, FS, SeriesConfig.wasm2016())
+    private fun aasm(events: List<Clm>) = SeriesBuilder.build(events, night, FS, SeriesConfig.aasmV3(), emptyList())
+    private fun wasm(events: List<Clm>) = SeriesBuilder.build(events, night, FS, SeriesConfig.wasm2016(), emptyList())
 
     @Test
     @DisplayName("five CLM 20 s apart form a series under both rule sets")
@@ -93,10 +93,10 @@ class SeriesBuilderTest {
         val mask = sleepAllNight(150.0) // sleep stops at 150 s
         val events = listOf(100.0, 120.0, 140.0, 160.0, 180.0).map { clmAt(it) }
 
-        val aasmSeries = SeriesBuilder.build(events, mask, FS, SeriesConfig.aasmV3())
+        val aasmSeries = SeriesBuilder.build(events, mask, FS, SeriesConfig.aasmV3(), emptyList())
         assertThat(aasmSeries).isEmpty() // only 3 CLM fall inside sleep
 
-        val wasmSeries = SeriesBuilder.build(events, mask, FS, SeriesConfig.wasm2016())
+        val wasmSeries = SeriesBuilder.build(events, mask, FS, SeriesConfig.wasm2016(), emptyList())
         assertThat(wasmSeries).hasSize(1) // 2.4.4: a series may cross a transition
         assertThat(wasmSeries.single().duringSleepFraction).isEqualTo(3f / 5f)
     }
@@ -128,7 +128,7 @@ class SeriesBuilderTest {
 
         // The control: told nothing about the hole, the builder measures a 40 s interval across a
         // period during which no movement could have been observed.
-        val blind = SeriesBuilder.build(events, night, FS, SeriesConfig.wasm2016())
+        val blind = SeriesBuilder.build(events, night, FS, SeriesConfig.wasm2016(), emptyList())
         assertThat(blind).hasSize(1)
         assertThat(blind.single().imiSec.toList()).containsExactly(40f, 40f, 40f, 40f, 40f, 40f, 40f)
 
@@ -177,7 +177,7 @@ class SeriesBuilderTest {
         val shortNight = sleepAllNight(100.0)
         val events = listOf(10.0, 30.0, 50.0).map { clmAt(it) }
 
-        val result = SeriesBuilder.buildDetailed(events, shortNight, FS, SeriesConfig.wasm2016())
+        val result = SeriesBuilder.buildDetailed(events, shortNight, FS, SeriesConfig.wasm2016(), emptyList())
 
         assertThat(result.series).isEmpty()
         assertThat(result.truncatedSeriesDropped).isEqualTo(1)

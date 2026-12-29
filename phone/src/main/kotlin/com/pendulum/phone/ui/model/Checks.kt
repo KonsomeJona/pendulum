@@ -1,6 +1,8 @@
 package com.pendulum.phone.ui.model
 
 import com.pendulum.phone.db.ComparableNight
+import com.pendulum.algo.model.IntegrityConfig
+import com.pendulum.phone.db.ChunkEntity
 import com.pendulum.phone.db.NightSessionEntity
 import com.pendulum.phone.db.PlmResultEntity
 import com.pendulum.phone.ui.nights.Check
@@ -25,6 +27,21 @@ import java.util.Locale
  * tested on its bounds, because it is what decides whether the P1 gate is crossed.
  */
 object Checks {
+
+    /**
+     * Minutes of signal received for a night whose end was never announced: the time each chunk
+     * spans, added up. The sensor clock starts again near zero when the watch restarts, but never
+     * inside a chunk, and the rate can fall from 50 to 25 Hz during the night: the sum depends on
+     * neither, where samples over a rate gave twice the time, or half.
+     *
+     * Without chunk rows, the samples the analysis counted, at the rate it measured.
+     */
+    fun recordedWithoutEndMin(session: NightSessionEntity, chunks: List<ChunkEntity>): Double {
+        val spanNs = chunks.filter { it.tFirstNs > 0L }.sumOf { (it.tLastNs - it.tFirstNs).coerceAtLeast(0L) }
+        if (spanNs > 0L) return spanNs / 60e9
+        val rate = session.fsMeasuredHz?.takeIf { it > 0.0 } ?: session.nominalRateHz.toDouble()
+        return if (rate > 0.0) session.sampleCount / rate / 60.0 else 0.0
+    }
 
     /**
      * Sample coverage, over **sensor time** and never over arrival time.
@@ -88,6 +105,31 @@ object Checks {
      * disagreement is settled in favour of the document, which is what P1 means.
      */
     const val MIN_BATTERY_PCT = 20
+
+    /**
+     * The rate the measured one is held to: the one the watch asked for during most of the night.
+     *
+     * `night_session.nominalRateHz` is that of the first chunk. The last step of the watch's
+     * degradation asks for [FALLBACK_HZ] from then on, and only the chunk headers say so. A
+     * measured rate is enough to tell: the analysis rejects every block more than
+     * [MAX_RATE_DEVIATION] away from the rate of **its own** header (`Integrity`, check 3), so a
+     * night measured near 25 Hz asked for 25. A sensor that delivers 25 for 50 has no block left,
+     * and no measured rate.
+     *
+     * [coverage] stays counted at the first rate, so a night that fell back still fails P1, on what
+     * it lost.
+     */
+    fun askedRateHz(session: NightSessionEntity): Int {
+        val nominal = session.nominalRateHz
+        val measured = session.fsMeasuredHz ?: return nominal
+        val fellBack = nominal > FALLBACK_HZ && kotlin.math.abs(measured - FALLBACK_HZ) <= FALLBACK_HZ * MAX_RATE_DEVIATION
+        return if (fellBack) FALLBACK_HZ else nominal
+    }
+
+    /** `SensorStrategy.degradedTo(3)` on the watch. */
+    const val FALLBACK_HZ = 25
+
+    private val MAX_RATE_DEVIATION = IntegrityConfig().maxRateDeviation
 
     /** Tolerated gap between the requested rate and the delivered rate. */
     const val FS_TOLERANCE = 0.05
@@ -179,8 +221,8 @@ object Checks {
             Check(
                 label = text(R.string.night_detail_frequency),
                 value = text(readableRate(fs)),
-                threshold = text("${session.nominalRateHz} Hz"),
-                ok = rateMet(fs, session.nominalRateHz),
+                threshold = text("${askedRateHz(session)} Hz"),
+                ok = rateMet(fs, askedRateHz(session)),
             )
         )
 

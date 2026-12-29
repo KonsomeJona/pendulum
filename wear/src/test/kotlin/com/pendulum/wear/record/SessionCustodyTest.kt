@@ -535,4 +535,24 @@ class SessionCustodyTest {
         assertThat(SessionCustody.sweep(nights, dirExists = { true }, nowMs = 3_000L, resumable = { false }))
             .isEmpty()
     }
+
+    @Test
+    @DisplayName("a disk that refuses the resume's state: no exception on the recording thread, no writer, and the night still there")
+    fun `a resume the disk refuses`() {
+        nights.open(crashed)
+        nights.failWrites = true
+
+        val claim = SessionCustody.tryResume("aa", instanceA, dir, nights) { it }
+
+        assertThat(claim).isInstanceOf(SessionCustody.ResumeClaim.Failed::class.java)
+        assertThat(SessionCustody.writerHex).isNull()
+        assertThat(nights.state("aa")).isEqualTo(NightState.OPEN)
+        // The disk answers again: the night can be resumed, or closed.
+        nights.failWrites = false
+        assertThat(SessionCustody.tryResume("aa", instanceB, dir, nights) { it })
+            .isInstanceOf(SessionCustody.ResumeClaim.Claimed::class.java)
+        SessionCustody.detach("aa", instanceB)
+        assertThat(SessionCustody.closeCrashed("aa", dir, nights, put = record)).isEqualTo(SessionCustody.CrashClose.CLOSED)
+        assertThat(SessionCustody.tryResume("aa", instanceB, dir, nights) { it }).isEqualTo(SessionCustody.ResumeClaim.Refused)
+    }
 }

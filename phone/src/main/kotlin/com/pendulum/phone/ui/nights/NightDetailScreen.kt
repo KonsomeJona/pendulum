@@ -34,6 +34,7 @@ import com.pendulum.phone.ui.model.ComputationPath
 import com.pendulum.phone.ui.model.Feedback
 import com.pendulum.phone.ui.model.Mapping
 import com.pendulum.phone.ui.model.NightUi
+import com.pendulum.phone.ui.text.text
 import com.pendulum.phone.ui.model.PendulumError
 import com.pendulum.phone.ui.text.resolve
 import com.pendulum.phone.ui.text.UiText
@@ -46,7 +47,8 @@ import com.pendulum.phone.ui.theme.Spacing
 /** What the detail of a night can display, computed upstream by the ViewModel. */
 data class NightDetailUi(
     val night: NightUi,
-    val inBed: String,
+    /** Analysable signal of the night, wake included — not a time in bed, which nothing measures. */
+    val usableSignal: String,
     /**
      * The chart of the signal, or `null` when the envelope is not available.
      *
@@ -75,7 +77,8 @@ data class NightDetailUi(
     val metrology: MetrologySpec?,
     val movements: Int,
     val plms: Int,
-    val plmw: Int,
+    /** Under the WASM rules; `null` when nothing counted them. See [Mapping.awakeMovements]. */
+    val plmw: Int?,
     val postureExcluded: Int,
     val truncatedExcluded: Int,
     /** `null` under two movements kept: there is no interval, and "0.0 s" would be one. */
@@ -93,6 +96,14 @@ data class NightDetailUi(
      */
     val situation: PendulumError? = null,
 )
+
+/**
+ * Why the report cannot be written yet, or `null`. It prints the figures the screen keeps hidden
+ * until they are asked for: exported before, it showed them without leaving the trace guard rail 2
+ * requires. The raw bundle carries no result and stays available.
+ */
+internal fun reportBlockedReason(night: NightUi): UiText? =
+    if (night.revealedAtMs == null) text(R.string.night_detail_export_report_hidden) else null
 
 /** A quality check: its measured value, its threshold, its state. All three, always. */
 /**
@@ -173,7 +184,10 @@ fun NightDetailScreen(
         PendulumCard {
             Text(stringResource(R.string.night_detail_title, detail.night.readableDate), style = PendulumType.titleL, color = c.textPrimary)
             Text(
-                "${detail.night.start} → ${detail.night.end}  ·  ${detail.inBed} in bed  ·  ${detail.night.readableSleep}",
+                stringResource(
+                    R.string.night_detail_header,
+                    detail.night.start, detail.night.end, detail.usableSignal, detail.night.readableSleep,
+                ),
                 style = PendulumType.bodyNum,
                 color = c.textSecondary,
             )
@@ -268,7 +282,7 @@ fun NightDetailScreen(
             SectionHeader(stringResource(R.string.night_detail_events))
             InlineValue(stringResource(R.string.night_detail_movements), detail.movements.toString())
             InlineValue(stringResource(R.string.night_detail_of_which_sleep), detail.plms.toString())
-            InlineValue(stringResource(R.string.night_detail_of_which_awake), detail.plmw.toString())
+            InlineValue(stringResource(R.string.night_detail_of_which_awake), detail.plmw?.toString() ?: Mapping.DASH)
             InlineValue(stringResource(R.string.night_detail_excluded_posture), detail.postureExcluded.toString())
             InlineValue(stringResource(R.string.night_detail_excluded_duration), detail.truncatedExcluded.toString())
             // No "Series" row. It counted `clm_event.inSeriesAasm`, which `AnalysisRunner` never
@@ -378,9 +392,11 @@ fun NightDetailScreen(
         PendulumCard {
             SectionHeader(stringResource(R.string.night_detail_export))
             Paragraph(stringResource(R.string.night_detail_export_report_note))
-            OutlinedButton(onClick = onExportReport, shape = PendulumShapes.button) {
+            val blocked = reportBlockedReason(detail.night)
+            OutlinedButton(onClick = onExportReport, enabled = blocked == null, shape = PendulumShapes.button) {
                 Text(stringResource(R.string.night_detail_export_report))
             }
+            blocked?.let { Text(it.resolve(), style = PendulumType.caption, color = c.textSecondary) }
             Spacer(Modifier.height(Spacing.s.dp))
             Paragraph(stringResource(R.string.night_detail_export_bundle_note))
             OutlinedButton(onClick = onExportBundle, shape = PendulumShapes.button) {

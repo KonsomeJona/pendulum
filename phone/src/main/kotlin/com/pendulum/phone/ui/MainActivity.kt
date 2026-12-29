@@ -503,6 +503,13 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                 val state by vm.state.collectAsStateWithLifecycle()
                 val context = LocalContext.current
 
+                // Read again on every return: the permission, or the application that writes the
+                // sleep, may have been repaired in another application's screen.
+                LifecycleResumeEffect(Unit) {
+                    vm.rereadHealth()
+                    onPauseOrDispose { }
+                }
+
                 // Repairing `E-HC-02` is a permission request, not a link to a screen: sending
                 // somebody into the Health Connect settings to hunt for a checkbox when the system
                 // knows how to show the dialog is exactly the kind of detour that makes people
@@ -578,7 +585,13 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
 
                 // The space used is re-read on every entry to the screen: it comes from a disk
                 // read, and an erasure or an import may have taken place between two visits.
-                LaunchedEffect(Unit) { vm.rereadSpace() }
+                // The watch and Health Connect as well, on every return: both are repaired in
+                // another application.
+                LifecycleResumeEffect(Unit) {
+                    vm.rereadSpace()
+                    vm.rereadDevices()
+                    onPauseOrDispose { }
+                }
 
                 SettingsScreen(
                     settings,
@@ -588,6 +601,7 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                     onP1Report = { nav.navigate(ROUTE_P1) },
                     onCycleTheme = vm::cycleTheme,
                     onStepStopTime = vm::stepStopTime,
+                    onCycleSource = vm::cyclePreferredSource,
                 )
             }
             // The notice, read-only. No blocking scroll and no checkboxes: the gate is the
@@ -717,7 +731,7 @@ fun PendulumNavHost(nav: NavHostController = rememberNavController()) {
                 detail?.let { d ->
                     val day = Mapping.isoDay(
                         d.night.startWallMs,
-                        java.time.ZoneId.systemDefault().id,
+                        d.night.zoneId,
                     )
                     NightDetailScreen(
                         detail = d,

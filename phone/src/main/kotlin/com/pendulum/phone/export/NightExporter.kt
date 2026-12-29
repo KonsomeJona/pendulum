@@ -111,22 +111,7 @@ object NightExporter {
         ErasureGuard.forget(context, hex)
 
         db.nightDao().insertIfAbsent(
-            NightSessionEntity(
-                sessionHex = hex,
-                nightKey = restoredNightKey(m),
-                startWallMs = m.long("startWallMs"),
-                plannedStopWallMs = m.long("plannedStopWallMs"),
-                endWallMs = m["endWallMs"]?.toLongOrNull(),
-                zoneId = m["zoneId"].orEmpty(),
-                tzOffsetStartMin = m.int("tzOffsetStartMin"),
-                tzOffsetEndMin = m.int("tzOffsetEndMin"),
-                nominalRateHz = m.int("nominalRateHz"),
-                modeFlags = m.int("modeFlags"),
-                state = m["state"] ?: "CLOSED",
-                stopReason = m["stopReason"],
-                totalChunks = m["totalChunks"]?.toIntOrNull(),
-                lastChunkArrivalMs = m.long("lastChunkArrivalMs"),
-            )
+            importedSession(hex, m)
         )
 
         for ((idx, bytes) in content.chunks) {
@@ -185,6 +170,26 @@ object NightExporter {
         return hex
     }
 
+    /** The session row of an imported night: what [manifestOf] wrote, field for field. */
+    internal fun importedSession(hex: String, m: Map<String, String>): NightSessionEntity =
+        NightSessionEntity(
+            sessionHex = hex,
+            nightKey = restoredNightKey(m),
+            startWallMs = m.long("startWallMs"),
+            plannedStopWallMs = m.long("plannedStopWallMs"),
+            endWallMs = m["endWallMs"]?.toLongOrNull(),
+            zoneId = m["zoneId"].orEmpty(),
+            tzOffsetStartMin = m.int("tzOffsetStartMin"),
+            tzOffsetEndMin = m.int("tzOffsetEndMin"),
+            nominalRateHz = m.int("nominalRateHz"),
+            modeFlags = m.int("modeFlags"),
+            state = m["state"] ?: "CLOSED",
+            stopReason = m["stopReason"],
+            totalChunks = m["totalChunks"]?.toIntOrNull(),
+            lastChunkArrivalMs = m.long("lastChunkArrivalMs"),
+            batteryPctLast = m["batteryPctLast"]?.toIntOrNull(),
+        )
+
     /**
      * The night key of an imported night, in the night's own time zone (`zoneId` of the manifest)
      * as live ingestion does it (`PendulumListenerService`), not the restoring phone's (revue
@@ -226,7 +231,7 @@ object NightExporter {
 
     // ------------------------------------------------------------------
 
-    private fun manifestOf(s: NightSessionEntity, hc: HcSnapshotEntity?): Map<String, String> =
+    internal fun manifestOf(s: NightSessionEntity, hc: HcSnapshotEntity?): Map<String, String> =
         buildMap {
             put("sessionHex", s.sessionHex)
             put("startWallMs", s.startWallMs.toString())
@@ -241,6 +246,7 @@ object NightExporter {
             s.stopReason?.let { put("stopReason", it) }
             s.totalChunks?.let { put("totalChunks", it.toString()) }
             put("lastChunkArrivalMs", s.lastChunkArrivalMs.toString())
+            s.batteryPctLast?.let { put("batteryPctLast", it.toString()) }
             hc?.let {
                 put("hcFetchedAtMs", it.fetchedAtMs.toString())
                 it.selectedPackage?.let { v -> put("hcPackage", v) }

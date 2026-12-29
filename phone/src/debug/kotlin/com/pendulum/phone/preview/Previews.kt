@@ -58,7 +58,7 @@ import com.pendulum.phone.ui.trend.TrendScreen
 /** Demonstration set, shared by the previews and by the navigation skeleton. */
 val previewNightDetail = NightDetailUi(
     night = PreviewData.nights.first(),
-    inBed = "7 h 46",
+    usableSignal = "7 h 46",
     chart = PreviewData.night,
     hypnogram = PreviewData.hypnogram,
     metrology = PreviewData.metrology,
@@ -235,7 +235,7 @@ private fun SettingsPreview() = PendulumTheme {
             theme = text(R.string.settings_theme_dark),
             stopAtMinutes = 450,
         ),
-        {}, {}, {}, {}, {}, {},
+        {}, {}, {}, {}, {}, {}, {},
     )
 }
 

@@ -69,17 +69,13 @@ interface NightDao {
     suspend fun allHexOldestFirst(): List<String>
 
     /**
-     * The nights closed less than 36 h ago: exactly those whose hypnogram can still arrive. This
+     * The nights ended less than 36 h ago: exactly those whose hypnogram can still arrive. A night
+     * the watch never closed has no end; once `WatchdogWorker` has marked it `TRUNCATED` its
+     * planned stop stands in, as in [sleepReadEndMs]. This
      * is the set that the opportunistic trigger sweeps when the phone is plugged in or when the
      * application comes back to the foreground.
      */
-    @Query(
-        """
-        SELECT * FROM night_session
-        WHERE endWallMs IS NOT NULL AND endWallMs >= :sinceMs
-        ORDER BY startWallMs DESC
-        """
-    )
+    @Query(ENDED_SINCE_SQL)
     suspend fun endedSince(sinceMs: Long): List<NightSessionEntity>
 
     /**
@@ -137,7 +133,7 @@ interface NightDao {
         atMs: Long,
         algoVersion: String,
         paramsHash: String,
-        fsHz: Double,
+        fsHz: Double?,
         sampleCount: Long,
         gapCount: Int,
         gapTotalMs: Long,
@@ -148,6 +144,32 @@ interface NightDao {
         rejectedFraction: Double,
     )
 }
+
+/** See [NightDao.endedSince]. */
+internal const val ENDED_SINCE_SQL = """
+    SELECT * FROM night_session
+    WHERE (endWallMs IS NOT NULL AND endWallMs >= :sinceMs)
+       OR (endWallMs IS NULL AND state = 'TRUNCATED' AND plannedStopWallMs >= :sinceMs)
+    ORDER BY startWallMs DESC
+"""
+
+/**
+ * The instant the Health Connect ladder counts from: the end the watch announced, or the planned
+ * stop for a night given up on without one. `null` while the night may still be going on.
+ *
+ * It is a bound for **reading sleep**, never written into the row nor shown as the end of the
+ * night: a guessed end is a bug (see [NightDao.markClosed]).
+ */
+fun NightSessionEntity.sleepReadEndMs(): Long? =
+    endWallMs ?: plannedStopWallMs.takeIf { state == "TRUNCATED" }
+
+/** See [ChunkDao.complete]. A complete row is never touched. */
+internal const val COMPLETE_CHUNK_SQL = """
+    UPDATE chunk
+    SET complete = 1, size = :size, crc32 = :crc32, sampleCount = :sampleCount,
+        tFirstNs = :tFirstNs, tLastNs = :tLastNs, flagsOr = :flagsOr, receivedAtMs = :receivedAtMs
+    WHERE sessionHex = :hex AND idx = :idx AND complete = 0
+"""
 
 @Dao
 interface ChunkDao {
@@ -161,6 +183,19 @@ interface ChunkDao {
      */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfAbsent(chunk: ChunkEntity): Long
+
+    /**
+     * Replaces the description of a chunk held **incomplete** by the one of its complete copy, which
+     * [insertIfAbsent] ignores. Without this the row stayed incomplete whatever arrived afterwards,
+     * and the chunk was never acknowledged.
+     *
+     * @return the number of rows changed: zero when the chunk was already complete, or unknown.
+     */
+    @Query(COMPLETE_CHUNK_SQL)
+    suspend fun complete(
+        hex: String, idx: Int, size: Int, crc32: Long, sampleCount: Int,
+        tFirstNs: Long, tLastNs: Long, flagsOr: Int, receivedAtMs: Long,
+    ): Int
 
     @Query("SELECT * FROM chunk WHERE sessionHex = :hex ORDER BY idx ASC")
     suspend fun ofSession(hex: String): List<ChunkEntity>
@@ -384,6 +419,10 @@ interface HcSnapshotDao {
         """
     )
     suspend fun latestWithSession(hex: String): HcSnapshotEntity?
+
+    /** Changes at every logged attempt, successful or not. The value itself is of no interest. */
+    @Query("SELECT MAX(id) FROM hc_snapshot")
+    fun observeLatestId(): Flow<Long?>
 }
 
 @Dao

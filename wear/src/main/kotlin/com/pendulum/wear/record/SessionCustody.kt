@@ -234,6 +234,36 @@ object SessionCustody {
         Resumed(current, settled)
     }
 
+    /** What came of [tryResume]. */
+    sealed class ResumeClaim {
+        data class Claimed(val resumed: Resumed) : ResumeClaim()
+
+        /** The night is no longer this instance's to resume. */
+        object Refused : ResumeClaim()
+
+        /** The disk refused: no writer declared, the night still `OPEN`. */
+        data class Failed(val cause: Exception) : ResumeClaim()
+    }
+
+    /**
+     * [claimResume] for the recording thread, which has nothing above it to catch what the disk
+     * refuses: thrown there, the failure took the process down, `START_STICKY` started it again, and
+     * the same resume took it down again. The writer is declared last, so a claim that failed
+     * leaves none, and the night can be resumed or closed later, by the watchdog or the catch-up.
+     */
+    fun tryResume(
+        hex: String,
+        token: Any,
+        dir: File,
+        nights: Nights,
+        giveUp: () -> Boolean = { false },
+        adapt: (SessionMarker) -> SessionMarker,
+    ): ResumeClaim = try {
+        claimResume(hex, token, dir, nights, giveUp, adapt)?.let { ResumeClaim.Claimed(it) } ?: ResumeClaim.Refused
+    } catch (e: Exception) {
+        ResumeClaim.Failed(e)
+    }
+
     /**
      * The service's own updates of its marker (the last chunk closed, a change of mode). Under
      * the lock, and only while the night is `OPEN` and this instance its writer: the erasure's

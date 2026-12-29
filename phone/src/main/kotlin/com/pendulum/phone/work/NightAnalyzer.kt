@@ -66,7 +66,14 @@ object NightAnalyzer {
      *   them is information in itself, and hiding it would amount to choosing in silence.
      */
     data class Result(
+        /** The rate of the resampling grid: every index of [clms] and [postures] is counted on it. */
         val fsHz: Double,
+        /**
+         * What the sensor delivered, from the timestamps of the blocks kept: the rate of most of the
+         * samples on a night that changed it. `null` when no block was kept, the estimate being the
+         * nominal rate then, which measures nothing.
+         */
+        val fsMeasuredHz: Double?,
         val analysableMin: Double,
         val analysableTstMin: Double,
         val sampleCount: Long,
@@ -127,7 +134,7 @@ object NightAnalyzer {
         )
         val clms = ClmDetector.detect(
             pre.envelope, pre.floor, pre.floorExtrapolated, pre.gravity,
-            pre.timeline.segments, pre.timeline.blindZones, postures,
+            pre.timeline.segments, pre.timeline.blindZones, pre.timeline.offBody, postures,
             calibration, params.clm, params.posture,
         )
 
@@ -215,6 +222,9 @@ object NightAnalyzer {
 
         return Result(
             fsHz = fsHz,
+            fsMeasuredHz = timeline.fs.fsSessionHz.takeIf {
+                timeline.integrity.blocksRejected < timeline.integrity.blocksTotal && it.isFinite() && it > 0.0
+            },
             analysableMin = analysableMin,
             analysableTstMin = accelMask.analysableTstMin,
             sampleCount = blocks.sumOf { it.x.size.toLong() },
@@ -277,7 +287,7 @@ object NightAnalyzer {
         )
         val provisional = ClmDetector.detect(
             pass1.envelope, pass1.floor, pass1.floorExtrapolated, pass1.gravity,
-            pass1.timeline.segments, pass1.timeline.blindZones, postures,
+            pass1.timeline.segments, pass1.timeline.blindZones, pass1.timeline.offBody, postures,
             noCalibration, params.clm, params.posture,
         )
         return Calibration.fromGrossBodyMovements(provisional, baselineGainG)
@@ -314,6 +324,7 @@ object NightAnalyzer {
             rhythm = rhythm,
             floorMode = FloorMode.BILATERAL,
             truncated = truncated,
+            segments = segments,
             cfg = params.plmi,
             truncatedSeriesDropped = built.truncatedSeriesDropped,
             paramsHash = params.paramsHash,

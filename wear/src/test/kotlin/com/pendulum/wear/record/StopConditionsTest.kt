@@ -348,6 +348,23 @@ class StopConditionsTest {
         assertThat(StopConditions.plannedStopWallMs(start, 450, TimeZone.getTimeZone(PARIS)))
             .isEqualTo(paris(2026, 12, 17, 18, 0))
     }
+
+    @Test
+    @DisplayName("the charger's minute is counted on the boot clock: a wall clock set forward does not close the night")
+    fun `a clock jump is not a minute of charging`() {
+        val c = conditions()
+        fun at(wallMs: Long, elapsedMs: Long) = c.evaluate(
+            nowMs = wallMs,
+            isCharging = true,
+            batteryPct = 80,
+            freeBytes = 1L shl 30,
+            wakeRatio = 0.0,
+            elapsedMs = elapsedMs,
+        )
+        assertThat(at(TWO_HOURS, 5_000L)).isNull()
+        assertThat(at(TWO_HOURS + 120_000L, 6_000L)).isNull()
+        assertThat(at(TWO_HOURS + 180_000L, 65_000L)).isEqualTo(StopReason.CHARGING)
+    }
 }
 
 /**

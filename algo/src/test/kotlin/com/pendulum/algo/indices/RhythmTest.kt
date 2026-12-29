@@ -147,7 +147,7 @@ class RhythmTest {
         )
         val clms = clmsEvery(startSec = 60.0, stepSec = 30.0, count = 6)
 
-        val imi = Rhythm.intervalsOf(clms, maskOf(windows = windows))
+        val imi = Rhythm.intervalsOf(clms, maskOf(windows = windows), segments = emptyList())
 
         assertThat(imi.toList()).containsExactly(30.0, 30.0, 30.0, 30.0)
     }

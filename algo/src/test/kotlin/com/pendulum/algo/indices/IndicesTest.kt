@@ -8,6 +8,7 @@ import com.pendulum.algo.model.PiResult
 import com.pendulum.algo.model.PlmSeries
 import com.pendulum.algo.model.PublicationGate
 import com.pendulum.algo.model.RhythmResult
+import com.pendulum.algo.model.Segment
 import com.pendulum.algo.model.SeriesRule
 import com.pendulum.algo.model.SleepMask
 import com.pendulum.algo.model.SleepWindow
@@ -29,6 +30,7 @@ class IndicesTest {
         rule: SeriesRule = SeriesRule.AASM_V3,
         truncated: Boolean = false,
         truncatedSeriesDropped: Int = 0,
+        segments: List<Segment> = emptyList(),
     ) = Plmi.compute(
         clms = clms,
         series = series,
@@ -39,6 +41,7 @@ class IndicesTest {
         rhythm = rhythm,
         floorMode = FloorMode.BILATERAL,
         truncated = truncated,
+        segments = segments,
         truncatedSeriesDropped = truncatedSeriesDropped,
         paramsHash = "test-hash",
     )
@@ -125,7 +128,8 @@ class IndicesTest {
             analysableTstMin = 420.0,
         )
 
-        val r = compute(clms, listOf(seriesOver(clms, 0, 4)), mask)
+        // A WASM quantity: the AASM builds no series outside sleep.
+        val r = compute(clms, listOf(seriesOver(clms, 0, 4)), mask, rule = SeriesRule.WASM_2016)
 
         assertThat(r.plmsCount).isEqualTo(0)
         assertThat(r.plmwCount).isEqualTo(5)
@@ -279,5 +283,107 @@ class IndicesTest {
         assertThat(r.paramsHash).isEqualTo("test-hash")
         assertThat(r.pi).isEqualTo(pi)
         assertThat(r.rhythm.valid).isFalse()
+    }
+
+    /**
+     * The AASM keeps a movement of which any part falls in sleep, and `SeriesBuilder` builds its
+     * series that way. Counted on the onset alone, the movement that straddles sleep onset was in
+     * the series and out of the index. Wake movements, for their part, are a WASM quantity.
+     */
+    @Test
+    fun `a movement that straddles sleep onset counts for the AASM and not for the WASM`() {
+        val windows = listOf(
+            SleepWindow(0L, 3_600_000L, Stage.AWAKE_IN_BED),
+            SleepWindow(3_600_000L, 25_200_000L, Stage.SLEEP),
+        )
+        val clms = clmsEvery(startSec = 3_599.9, stepSec = 22.0, count = 4)
+        val series = listOf(seriesOver(clms, 0, 3))
+
+        val aasm = compute(clms, series, maskOf(windows = windows))
+        val wasm = compute(clms, series, maskOf(windows = windows), rule = SeriesRule.WASM_2016)
+
+        assertThat(aasm.plmsCount).isEqualTo(4)
+        assertThat(aasm.plmwCount).isEqualTo(0)
+        assertThat(wasm.plmsCount).isEqualTo(3)
+        assertThat(wasm.plmwCount).isEqualTo(1)
+        // The AASM defines no PLMW: no value, and not a rate of zero over an hour awake.
+        assertThat(aasm.wasoMin).isEqualTo(60.0)
+        assertThat(aasm.plmw).isNaN()
+        assertThat(wasm.plmw).isGreaterThan(0.0)
+    }
+
+    @Test
+    fun `neither the histogram nor the short intervals measure across a recording restart`() {
+        // 2 s, then a restart, then 2 s: the interval over the restart lasts 3 s and was observed
+        // by nobody.
+        val clms = clmsAtSec(600.0, 602.0, 605.0, 607.0)
+        val segments = listOf(Segment(0, 604 * 50 - 10), Segment(604 * 50, 1_260_000))
+
+        val r = compute(clms, emptyList(), maskOf(), segments = segments)
+
+        assertThat(r.shortImiCount).isEqualTo(2)
+        assertThat(r.imiHistogram.sum()).isEqualTo(2)
+    }
+
+    @Test
+    fun `a minute covered by two sleep windows is one minute of sleep`() {
+        val lookup = SleepLookup(
+            listOf(
+                SleepWindow(0L, 7_200_000L, Stage.SLEEP),
+                SleepWindow(3_600_000L, 10_800_000L, Stage.LIGHT),
+                SleepWindow(4_000_000L, 5_000_000L, Stage.DEEP),
+            ),
+        )
+
+        assertThat(lookup.sleepMsBetween(0L, 14_400_000L)).isEqualTo(10_800_000L)
+    }
+
+    /**
+     * At 5 400 s the last window to start is over and the two around it still run: the instant had
+     * no stage, so its movement left the numerator while its minute stayed in the denominator.
+     */
+    @Test
+    fun `an instant is asleep exactly when its minute counts as sleep, nested windows included`() {
+        val nested = SleepLookup(
+            listOf(
+                SleepWindow(0L, 7_200_000L, Stage.SLEEP),
+                SleepWindow(3_600_000L, 10_800_000L, Stage.LIGHT),
+                SleepWindow(4_000_000L, 5_000_000L, Stage.DEEP),
+            ),
+        )
+        assertThat(nested.stageAt(4_500_000L)).isEqualTo(Stage.DEEP)
+        assertThat(nested.stageAt(5_400_000L)).isEqualTo(Stage.LIGHT)
+
+        val overlapping = SleepLookup(
+            listOf(
+                SleepWindow(0L, 7_200_000L, Stage.LIGHT),
+                SleepWindow(1_800_000L, 2_400_000L, Stage.WAKE),
+                SleepWindow(7_000_000L, 9_000_000L, Stage.AWAKE_IN_BED),
+                SleepWindow(8_000_000L, 8_500_000L, Stage.REM),
+            ),
+        )
+        assertThat(overlapping.stageAt(8_700_000L)).isEqualTo(Stage.AWAKE_IN_BED)
+        assertThat(overlapping.stageAt(9_000_000L)).isNull()
+
+        for (lookup in listOf(nested, overlapping)) {
+            for (t in 0L until 12_000_000L step 100_000L) {
+                assertThat(lookup.isSleepAt(t)).`as`("at $t ms").isEqualTo(lookup.sleepMsBetween(t, t + 1) == 1L)
+            }
+        }
+    }
+
+    /** `equals` compared six fields out of twenty-five, and a `NaN` was never equal to itself. */
+    @Test
+    fun `two results are equal on every field, a missing value included`() {
+        val clms = clmsEvery(startSec = 600.0, stepSec = 22.0, count = 10)
+        fun result() = compute(clms, listOf(seriesOver(clms, 0, 9)), maskOf(analysableTstMin = 0.0))
+        val r = result()
+
+        assertThat(r.plmi).isNaN()
+        assertThat(r).isEqualTo(result())
+        assertThat(r.hashCode()).isEqualTo(result().hashCode())
+        assertThat(r).isNotEqualTo(r.copy(gate = PublicationGate.FULL))
+        assertThat(r).isNotEqualTo(r.copy(plmwCount = 7))
+        assertThat(r).isNotEqualTo(r.copy(wasoMin = 1.0))
     }
 }

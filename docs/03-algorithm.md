@@ -69,7 +69,7 @@ floor, `Θ_on` / `Θ_off` the onset and offset thresholds.
 ```mermaid
 flowchart TD
     A["<b>Raw blocks</b><br/>tFirstNs, tLastNs, flags, x/y/z in g"]
-    B["<b>Stage −1 · Integrity</b><br/>11 O(n) checks: rate, monotonicity, overlap,<br/>impossible jerk, saturation, gravity plausibility<br/>&gt; 1 % blocks rejected ⇒ night void"]
+    B["<b>Stage −1 · Integrity</b><br/>11 O(n) checks: rate, monotonicity, overlap,<br/>impossible jerk, saturation, gravity plausibility<br/>rejected blocks become gaps"]
     C["<b>Stage 0 · Timeline</b><br/>fs re-estimated from timestamps, resampled to 50.000 Hz<br/>gaps classified: micro / blind zone / segment break<br/>warm-up 5 s per segment excluded from the denominator"]
     D["<b>Stage 1 · Gravity / movement split</b><br/>ĝ = Butterworth LP 0.15 Hz<br/>a_lin = Butterworth BP 0.5–8.0 Hz<br/>streaming stateful biquads, one pass per segment"]
     P["<b>Posture detector</b><br/>Δφ of ĝ over ±2 s &gt; 20°, held within 10° for 10 s"]
@@ -77,7 +77,7 @@ flowchart TD
     F["<b>Stage 3 · Adaptive noise floor</b><br/>p25 over ±60 s → mask samples &gt; 4× → median of survivors<br/>windows never cross a segment or posture boundary<br/>clamped below at Θ_abs / k_on"]
     G["<b>Stage 4 · Thresholds</b><br/>Θ_on = max(8·floor, 0.020 g, 0.12·gainCal)<br/>Θ_off = 0.3125 × the same three terms"]
     H["<b>Stage 5 · Candidate detection</b><br/>onset/offset on env_c, edges refined on env_f<br/>morphology (WASM 3.2.1-d), duration 0.5–10 s,<br/>gross body movement, posture guard, blind zones"]
-    I["<b>Sleep mask</b><br/>sustained-inactivity rule, van Hees type<br/>blind to periodic movements (layer 1)<br/>bounded fixed point, exactly 2 iterations (layer 2)<br/>fused with Health Connect / diary if available (layer 3)"]
+    I["<b>Sleep mask</b><br/>sustained-inactivity rule, van Hees type<br/>blind to periodic movements (layer 1)<br/>bounded fixed point, exactly 2 iterations (layer 2)<br/>Health Connect mask computed beside it if available (layer 3)"]
     J["<b>Stage 6 · Series building</b><br/>AASM v3 and WASM 2016 built separately,<br/>never one parametric rule"]
     K["<b>Stage 7 · Indices</b><br/>aPLM-i and aPLM-i/SPT · Periodicity Index<br/>fundamental rhythm μ by harmonic deconvolution<br/>publication gate + independence level"]
 
@@ -104,10 +104,10 @@ loop is the subject of §5.
 
 ### Stage −1 — Integrity checks: the algorithm trusts nothing
 
-The on-wire CRC covers **only the payload**. The block header fields — `count`, `tFirstNs`,
-`tLastNs`, `flags` — are protected by nothing. A corrupted time base therefore passes the decoder
-silently, and every downstream quantity (sampling rate, resampling grid, durations, inter-movement
-intervals) is built on those timestamps. The algorithm module revalidates them itself, independently
+The CRC of a block covers its header and its payload, so it catches what the transfer or the storage
+damages. It says nothing of a value that was already wrong when the watch wrote it: an impossible
+sensor timestamp is written with a valid CRC around it. Every downstream quantity (sampling rate,
+resampling grid, durations, inter-movement intervals) is built on those timestamps. The algorithm module revalidates them itself, independently
 of what the codec accepted. This is a design requirement, not a precaution.
 
 | # | Check | Rejects |
@@ -154,8 +154,11 @@ because that error lands *inside* a hole long enough to become a segment break, 
 inter-movement interval is ever computed across it. The bridging is counted, never silent
 (`Night.epochResets`).
 
-Rejected blocks become **gaps** of their nominal duration. A rejection rate above **1 %** voids the
-night.
+Rejected blocks become **gaps** of their nominal duration, and gaps leave the denominator. The
+rejected fraction is kept with the night and written in its report; no threshold on it in the
+algorithm discards the night. The phone has one for display: above 5 %
+(`WakingMachine.MAX_INTEGRITY_REJECTED`) the waking screen announces that the analysis did not
+assemble a usable signal. The night, its results and its place in the trend are untouched by it.
 
 ### Stage 0 — Timeline reconstruction and resampling
 
@@ -519,7 +522,8 @@ That is the known limit of this standard, and there is no other. The field
 inter-night comparison is founded.
 
 **Not everything flagged as a gross body movement is a body turn.** The median is taken over the
-events carrying `GROSS_BODY` that carry neither `IN_BLIND_ZONE` nor `TRUNCATED`. Inside a hole the
+events carrying `GROSS_BODY` that carry none of `IN_BLIND_ZONE`, `OFF_BODY` and `TRUNCATED`. A
+movement made while the watch is not worn is a handling of the case, not of the leg. Inside a hole the
 movement channel is fed zeros (stage 0), and the step back to gravity at the end of the hole rings
 through the 0.5 Hz high-pass at **390–550 mg** on the coarse envelope — of the
 order of a real gross movement, so the artefact is classified as a gross body movement and, left in the median, pulled
@@ -585,8 +589,8 @@ A state machine on `env_c`, refined on `env_f`:
    flagged `POSTURAL` and excluded by default — but kept in the database with the flag, so a
    recalculation remains possible.
 
-Rejection priority is `MORPHOLOGY > TRUNCATED > TOO_SHORT > BLIND_ZONE > POSTURAL > GROSS_BODY`,
-because the specification evaluates morphology at step 4, before duration classification at step 5.
+Rejection priority is
+`MORPHOLOGY > TRUNCATED > TOO_SHORT > BLIND_ZONE > OFF_BODY > POSTURAL > GROSS_BODY`, because the specification evaluates morphology at step 4, before duration classification at step 5.
 A consequence worth knowing: with `morphologyWinSec == minDurSec` (the default, both 0.50 s),
 `TOO_SHORT` is only reachable by lowering `morphologyWinSec`. **Flags**, unlike the rejection reason,
 are cumulative: one event can carry both `POSTURAL` and `GROSS_BODY`.
@@ -681,8 +685,16 @@ bias** that grows on an interrupted night and must be reported alongside the num
 ```
 aPLM-i     = plmsCount / analysable_TST_hours
 aPLM-i/SPT = plmsCount / analysable_SPT_hours
-aPLM-w     = plmwCount / analysable_WASO_hours
+aPLM-w     = plmwCount / analysable_WASO_hours        (WASM rules only)
 ```
+
+Under the AASM rules `aPLM-w` has no value (`NaN`, stored as absent): the AASM defines none, its
+`plmwCount` is 0 because nothing is counted, and a rate of 0/h would claim an observation. The night
+screen shows the count of the WASM row and names that rule.
+
+The sleep of the numerator is the sleep of the denominator. When windows overlap or nest, an instant
+is asleep as soon as one sleep window covers it, which is the union the durations count; among those,
+the last window to start gives the stage.
 
 `analysable TST` = TST ∩ valid segments ∩ outside blind zones ∩ outside off-body ∩ outside warm-up.
 **Never raw TST.** Counting movements over a period during which none could have been seen inflates
@@ -1022,15 +1034,22 @@ The external record is first clipped to the recorded span, as stage 7 describes;
 all run on the clipped windows, the ΔTST of step 2 included, which otherwise reports a disagreement
 that is only the overflow measuring itself.
 
-Fusion, in four steps:
+Four steps were specified. **The application runs the first two as measurements and the fourth; no
+correction is applied to a mask.** The lag λ, κ and ΔTST are computed on every night that has an
+external record and returned with the analysis; they are neither stored nor shown, and λ does not move
+the external windows, which are scored where the other device put them. The learned correction
+(`MaskFusion.fitCorrection`, `applyCorrection`) and the fused mask (`MaskFusion.fuse`, the only
+function that shifts the windows by λ) are written and tested, and nothing in the application calls
+them. A lag between the two devices therefore stays in the result: movements close to a sleep
+transition can be attributed to the wrong side of it.
 
 ```
 1. TIME ALIGNMENT. Build s_accel(k) ∈ {0,1} and s_external(k) ∈ {0,1} on the same 5 s grid.
-   Search a lag λ ∈ [−10 min, +10 min] maximising agreement. Apply λ. |λ| > 5 min → HC_LAG_SUSPECT.
-   Reason: two devices, two clocks, plus a genuinely different sleep-onset latency between
-   wrist and ankle. Without this, movements are attributed to the wrong stage.
-2. AGREEMENT. Cohen's κ between the two after alignment, plus ΔTST. Reported systematically.
-3. LEARNED CORRECTION. On nights with both masks (≥ 3 required), fit TST_ext ≈ α·TST_accel + β.
+   Search a lag λ ∈ [−10 min, +10 min] maximising agreement. λ is measured, NOT applied.
+   Reason to measure it: two devices, two clocks, plus a genuinely different sleep-onset
+   latency between wrist and ankle, which attribute movements to the wrong stage.
+2. AGREEMENT. Cohen's κ between the two at that lag, plus ΔTST. Measured, not displayed.
+3. LEARNED CORRECTION — NOT WIRED. On nights with both masks (≥ 3 required), fit TST_ext ≈ α·TST_accel + β.
    n < 3 → no correction at all; 3 ≤ n < 5 → median of the ratio, β = 0; n ≥ 5 → Theil-Sen
    (29 % breakdown point, deterministic). Least squares is avoided: one badly segmented night
    would carry the whole fit.

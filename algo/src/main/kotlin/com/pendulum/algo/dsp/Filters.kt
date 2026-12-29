@@ -211,7 +211,7 @@ object Filters {
     }
 
     /**
-     * Bandpass = high-pass of order [order] **followed by** the low-pass of order [order], and not
+     * Bandpass = high-pass of order [hpOrder] **followed by** the low-pass of order [lpOrder], and not
      * a bandpass transformation of order 2N.
      *
      * This is not an approximation: the specification describes the movement channel as
@@ -221,10 +221,10 @@ object Filters {
      * 2 or 4), which is exactly the trade-off of §1.2: +19 dB of rejection at 0.25 Hz against a
      * lying-posture ringing of 2 s to 4 s.
      */
-    fun butterBandpass(fsHz: Double, fLowHz: Double, fHighHz: Double, order: Int = 2): BiquadCascade {
+    fun butterBandpass(fsHz: Double, fLowHz: Double, fHighHz: Double, hpOrder: Int = 2, lpOrder: Int = 2): BiquadCascade {
         require(fLowHz < fHighHz) { "fLow must be < fHigh" }
-        val hp = butterHighpass(fsHz, fLowHz, order)
-        val lp = butterLowpass(fsHz, fHighHz, order)
+        val hp = butterHighpass(fsHz, fLowHz, hpOrder)
+        val lp = butterLowpass(fsHz, fHighHz, lpOrder)
         return BiquadCascade(hp.stages + lp.stages, fsHz)
     }
 

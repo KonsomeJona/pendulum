@@ -1,6 +1,9 @@
 package com.pendulum.wear.record
 
+import android.util.Log
 import com.pendulum.format.ChunkFormat
+import com.pendulum.format.TelemetryPoint
+import java.io.IOException
 
 /**
  * Turning the stream of sensor events into chunk blocks.
@@ -42,6 +45,8 @@ class SensorPipeline(
          * whole range of rates under consideration.
          */
         const val FLUSH_GAP_NS = 100_000_000L
+
+        private const val TAG = "PendulumPipeline"
     }
 
     private val bx = FloatArray(ChunkFormat.MAX_SAMPLES_PER_BLOCK)
@@ -59,12 +64,20 @@ class SensorPipeline(
         pendingFlags = pendingFlags or flag
     }
 
-    /** @param nowMs `SystemClock.elapsedRealtime()` — a duration is never computed on the wall
-     *   clock, which jumps at a time change and at NTP resynchronisation. */
-    fun onRateChanged(rateHz: Int, nowMs: Long) {
+    /**
+     * The sensor was registered again, at [rateHz], the same rate or another.
+     *
+     * The interruption is ours: it is not counted against the hardware, whose gaps decide the
+     * degradation, but it is a hole in the signal all the same, and the first block after it says so.
+     *
+     * @param nowMs `SystemClock.elapsedRealtime()` — a duration is never computed on the wall
+     *   clock, which jumps at a time change and at NTP resynchronisation.
+     */
+    fun onSensorRestarted(rateHz: Int, nowMs: Long) {
         // The block in progress was sampled at the old rate: it must leave before the new one
         // makes its time base invalid with respect to the header of the next chunk.
         flushBlock(nowMs)
+        markNextBlock(ChunkFormat.FLAG_GAP_BEFORE)
         this.rateHz = rateHz
         gaps.onRateChanged(rateHz)
         envelope.onRateChanged(rateHz)
@@ -91,8 +104,9 @@ class SensorPipeline(
                 if (flushBoundary) pendingFlags = pendingFlags or ChunkFormat.FLAG_FIFO_BOUNDARY
                 if (gapBefore) pendingFlags = pendingFlags or ChunkFormat.FLAG_GAP_BEFORE
             }
-        } else if (flushBoundary) {
-            pendingFlags = pendingFlags or ChunkFormat.FLAG_FIFO_BOUNDARY
+        } else {
+            if (flushBoundary) pendingFlags = pendingFlags or ChunkFormat.FLAG_FIFO_BOUNDARY
+            if (gapBefore) pendingFlags = pendingFlags or ChunkFormat.FLAG_GAP_BEFORE
         }
 
         if (count == 0) {
@@ -107,12 +121,57 @@ class SensorPipeline(
         count++
     }
 
+    /** See [ChunkStore.writeTelemetry]. A point the disk refuses is lost, not the night. */
+    fun writeTelemetry(point: TelemetryPoint): Boolean = recovering { store.writeTelemetry(point) }
+
+    /** Writes the block in progress, then forces a rotation. See [ChunkStore.rotate]. */
+    fun rotate(rateHz: Int, modeFlags: Int, nowMs: Long) {
+        flushBlock(nowMs)
+        recovering { store.rotate(rateHz, modeFlags) }?.let(::chunkClosed)
+    }
+
+    /**
+     * False from the first refused write until a chunk is closed again. It is what bounds
+     * [recovering]: a disk that refuses everything gets one more attempt, not one per block.
+     */
+    private var mayRestart = true
+
+    /**
+     * Runs a write to the current chunk, and tries it once more on a new one when the disk refuses
+     * it. One passing `IOException` used to end the night.
+     *
+     * The chunk it hit is abandoned as it is ([ChunkStore.abandon]). The block being written is still
+     * in memory, since [flushBlock] only empties it once the write has gone through, so it opens the
+     * new chunk, with [ChunkFormat.FLAG_GAP_BEFORE]: what was still in the abandoned chunk's
+     * buffer, up to 8 KB or about thirty seconds, is lost just before it.
+     *
+     * The new attempt lasts until a chunk is closed. If it fails before that, or at once, the
+     * `IOException` goes out and the caller closes the night.
+     */
+    private fun <T> recovering(write: () -> T): T = try {
+        write()
+    } catch (e: IOException) {
+        if (!mayRestart) throw e
+        mayRestart = false
+        Log.e(TAG, "a write was refused, going on in a new chunk", e)
+        store.abandon()
+        markNextBlock(ChunkFormat.FLAG_GAP_BEFORE)
+        write()
+    }
+
+    private fun chunkClosed(idx: Int) {
+        mayRestart = true
+        onChunkClosed(idx)
+    }
+
     /** Writes the block in progress, if there is one. To be called before any session close. */
     fun flushBlock(nowMs: Long) {
         if (count == 0) return
-        val closed = store.writeBlock(bx, by, bz, count, tFirstNs, tLastNs, pendingFlags, nowMs, firstArrivalNs)
+        val closed = recovering {
+            store.writeBlock(bx, by, bz, count, tFirstNs, tLastNs, pendingFlags, nowMs, firstArrivalNs)
+        }
         count = 0
         pendingFlags = 0
-        closed?.let(onChunkClosed)
+        closed?.let(::chunkClosed)
     }
 }

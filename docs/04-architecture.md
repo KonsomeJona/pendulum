@@ -196,7 +196,8 @@ The escalation is **monotone** — never stepped back down within a session, or 
 
 A step change **forces a chunk rotation**: `modeFlags` and `nominalRateHz` live in the file header
 and are never rewritten, because the format is append-only. Every block that follows a gap carries
-`FLAG_GAP_BEFORE`.
+`FLAG_GAP_BEFORE`. So does the first block after the sensor is registered again, by a step or after a
+silence, although that interruption is ours and is not counted against the hardware.
 
 25 Hz remains ample. Candidate limb movements last 0.5 to 10 s and the RMS envelope is computed over
 0.15 s; Nyquist is not the limiting factor, onset time resolution is, and 40 ms suffices.
@@ -357,6 +358,14 @@ Six conditions; the first to occur wins. Each writes a `stopReason` into the sid
 | 5 | **Waking detected** | more than 80 % of 30 s epochs above the locomotion threshold over a sliding 10 min window, and **zero until that window holds its twenty epochs** | `WAKE_DETECTED` |
 | 6 | **Disk** | free space below 50 MB | `DISK_FULL` |
 
+**A refused write is not a seventh condition.** On the first `IOException` the current chunk is
+abandoned as it is and the block in memory opens a new one, with `FLAG_GAP_BEFORE`; the abandoned
+file is sealed later, like that of a crash. The night closes only if that new attempt fails too,
+before a chunk has been closed. Its reason is `DISK_FULL` when the free space really is below 50 MB,
+and `UNKNOWN` otherwise: the enumeration has no code for a refused write, a new one would not be
+known to a phone already installed, and `CRASH` would have it announce a restart that did not happen.
+The watch screen says that the signal could no longer be saved.
+
 Condition 2 is the highest-yield item in this document. It converts "the watch died at 3 a.m." into
 "the watch closed cleanly at 3 a.m. and sent everything", for the price of a thirty-line
 `BatteryLogger`.
@@ -404,6 +413,9 @@ night exactly as the recording is supposed to avoid.
 The first chunk after a resume carries `FLAG_GAP_BEFORE` on its first block and a `chunkIndex` that
 **continues the numbering** read from the marker. It is never reset: the phone's `(sessionId, idx)`
 uniqueness constraint depends on it.
+
+A resume that cannot write its state down records nothing: the service stops, the night stays
+`OPEN`, and the watchdog tries again at its next run.
 
 **What the watch cannot carry across the reboot is its clock, and the phone has to.**
 `SensorEvent.timestamp` is `elapsedRealtimeNanos`, which restarts from zero at boot, so every block

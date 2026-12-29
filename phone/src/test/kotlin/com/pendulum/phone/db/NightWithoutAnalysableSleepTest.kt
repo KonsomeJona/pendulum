@@ -274,6 +274,7 @@ class NightWithoutAnalysableSleepTest {
         ),
         floorMode = FloorMode.BILATERAL,
         truncated = false,
+        segments = emptyList(),
         truncatedSeriesDropped = 0,
         paramsHash = "h",
     )

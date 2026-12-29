@@ -82,6 +82,8 @@ fun SettingsScreen(
     onCycleTheme: () -> Unit,
     /** Moves the stop time by this many quarters of an hour. */
     onStepStopTime: (Int) -> Unit,
+    /** Moves to the next preferred sleep source. */
+    onCycleSource: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalPendulumColors.current
@@ -90,6 +92,11 @@ fun SettingsScreen(
             SectionHeader(stringResource(R.string.settings_measurement))
             InlineValue(stringResource(R.string.trend_counting_rule), state.rule.resolve())
             InlineValue(stringResource(R.string.settings_preferred_source), state.preferredSource.resolve())
+            SettingsRow(
+                stringResource(R.string.settings_source_change),
+                stringResource(R.string.settings_source_note),
+                onCycleSource,
+            )
             InlineValue(stringResource(R.string.settings_param_profile), state.profile.resolve())
             InlineValue(stringResource(R.string.settings_wearing_reference), state.wearingReference.resolve())
             InlineValue(stringResource(R.string.settings_auto_stop), state.autoStop.resolve())

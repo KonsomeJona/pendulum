@@ -166,10 +166,10 @@ internal class Analysis(
         indexOf(truthAsClms(events, truth.floorG.toFloat()), rule)
 
     /** Estimated fundamental rhythm (`SPEC-v2.md` §5), over the consecutive sleep CLM. */
-    fun rhythm() = Rhythm.fromClms(retained, mask)
+    fun rhythm() = Rhythm.fromClms(retained, mask, segments = timeline.segments)
 
     /** The same fit, with its goodness-of-fit diagnostics. Output of `RhythmMeasurementTest`. */
-    fun rhythmFit() = Rhythm.fitFromClms(retained, mask)
+    fun rhythmFit() = Rhythm.fitFromClms(retained, mask, segments = timeline.segments)
 
     private fun indexOf(events: List<Clm>, rule: SeriesRule): PlmiResult {
         val cfg = if (rule == SeriesRule.AASM_V3) SeriesConfig.aasmV3() else SeriesConfig.wasm2016()
@@ -191,8 +191,8 @@ internal class Analysis(
         // `ferriIndex` and `fromClms` filter internally: both forms are equivalent to them. They are
         // given the same list as `compute` so that there is only one answer to the question "what do
         // we pass here?".
-        val pi = Periodicity.ferriIndex(events, mask, FS)
-        val rhythm = Rhythm.fromClms(events, mask)
+        val pi = Periodicity.ferriIndex(events, mask, FS, segments = timeline.segments)
+        val rhythm = Rhythm.fromClms(events, mask, segments = timeline.segments)
         return Plmi.compute(
             clms = events,
             series = built.series,
@@ -203,6 +203,7 @@ internal class Analysis(
             rhythm = rhythm,
             floorMode = FloorMode.BILATERAL,
             truncated = timeline.truncated,
+            segments = timeline.segments,
             truncatedSeriesDropped = built.truncatedSeriesDropped,
             paramsHash = "regression",
         )
@@ -261,6 +262,7 @@ internal fun analyseBlocks(
         gravity = pre.gravity,
         segments = pre.timeline.segments,
         blindZones = pre.timeline.blindZones,
+        offBody = pre.timeline.offBody,
         postures = postures,
         calibration = cal,
         cfg = clmCfg,

@@ -127,7 +127,7 @@ internal fun sleepClmChains(clms: List<Clm>, mask: SleepMask, segments: List<Seg
     val lookup = SleepLookup(mask.windows)
     // Restart rank, read exactly as `SeriesBuilder` reads it: the number of segments already
     // started at the onset. Two onsets of different ranks have a recording restart between them.
-    val segStarts = segments.map { it.fromIdx }.sorted()
+    val rankAt = restartRankOf(segments)
     val chains = ArrayList<MutableList<Long>>()
     var prev = Long.MIN_VALUE
     var prevRank = -1
@@ -135,7 +135,7 @@ internal fun sleepClmChains(clms: List<Clm>, mask: SleepMask, segments: List<Seg
         if (!c.isClm) continue
         val t = c.onsetMsRel
         if (!lookup.isSleepAt(t)) continue
-        val rank = segStarts.count { it <= c.onsetIdx }
+        val rank = rankAt(c.onsetIdx)
         val joined = prev != Long.MIN_VALUE && rank == prevRank &&
             lookup.sleepMsBetween(prev, t) == t - prev
         if (!joined) chains += ArrayList<Long>()
@@ -146,9 +146,17 @@ internal fun sleepClmChains(clms: List<Clm>, mask: SleepMask, segments: List<Seg
     return chains
 }
 
+/** Number of segments already started at an index: two onsets of different ranks have a restart between them. */
+private fun restartRankOf(segments: List<Segment>): (Int) -> Int {
+    val starts = segments.map { it.fromIdx }.sorted()
+    return { idx -> starts.count { it <= idx } }
+}
+
 /**
- * Sleep window index, binary search. Assumes disjoint windows; in case of overlap, the last
- * window starting before the instant wins.
+ * Sleep window index. The windows may overlap or nest: an instant has the stage of the last window
+ * to start among those that cover it, a sleep window going before any other. So an instant is asleep
+ * exactly when [sleepMsBetween] counts its minute, and a minute covered twice counts once: the
+ * numerator and the denominator of an index read the same sleep.
  */
 internal class SleepLookup(windows: List<SleepWindow>) {
     private val starts: LongArray
@@ -179,35 +187,37 @@ internal class SleepLookup(windows: List<SleepWindow>) {
     }
 
     fun stageAt(msRel: Long): Stage? {
-        var lo = 0
-        var hi = starts.size - 1
-        var found = -1
-        while (lo <= hi) {
-            val mid = (lo + hi) ushr 1
-            if (starts[mid] <= msRel) {
-                found = mid
-                lo = mid + 1
-            } else {
-                hi = mid - 1
-            }
+        var found: Stage? = null
+        for (i in starts.indices) {
+            if (starts[i] > msRel) break
+            if (msRel >= ends[i]) continue
+            if (stages[i].isSleepStage() || !found.isSleepStage()) found = stages[i]
         }
-        if (found < 0) return null
-        return if (msRel < ends[found]) stages[found] else null
+        return found
     }
 
     fun isSleepAt(msRel: Long): Boolean = stageAt(msRel).isSleepStage()
 
     fun isWakeInBedAt(msRel: Long): Boolean = stageAt(msRel).isWakeInBedStage()
 
+    /** At least part of `[from, to)` is sleep: the attribution rule of the AASM. */
+    fun overlapsSleep(from: Long, to: Long): Boolean =
+        starts.indices.any { stages[it].isSleepStage() && from < ends[it] && to > starts[it] }
+
     /** Milliseconds of *sleep* (in the sense of [isSleepStage]) overlapping `[from, to)`. */
     fun sleepMsBetween(from: Long, to: Long): Long {
         if (to <= from) return 0L
         var acc = 0L
+        // The windows are sorted by start: everything before `counted` is already in the sum.
+        var counted = from
         for (i in starts.indices) {
             if (!stages[i].isSleepStage()) continue
-            val a = max(starts[i], from)
+            val a = max(starts[i], counted)
             val b = min(ends[i], to)
-            if (b > a) acc += b - a
+            if (b > a) {
+                acc += b - a
+                counted = b
+            }
         }
         return acc
     }
@@ -281,6 +291,8 @@ object Plmi {
      * @param truncatedSeriesDropped series abandoned for lack of 4 CLMs after truncation at the
      *   edges, reported by step 6. This is a measurable **downward** bias, which grows on an
      *   interrupted night and must be displayed next to the figure (§3.7.2 point 5).
+     * @param segments the segments of the timeline, as for `SeriesBuilder.build`: neither the
+     *   histogram nor the count of short intervals measures across a recording restart.
      */
     fun compute(
         clms: List<Clm>,
@@ -292,6 +304,7 @@ object Plmi {
         rhythm: RhythmResult,
         floorMode: FloorMode,
         truncated: Boolean,
+        segments: List<Segment>,
         cfg: PlmiConfig = PlmiConfig(),
         truncatedSeriesDropped: Int = 0,
         paramsHash: String = "",
@@ -354,7 +367,12 @@ object Plmi {
 
         for (i in retained.indices) {
             val onset = retained[i].onsetMsRel
-            val sleeping = lookup.isSleepAt(onset)
+            // The AASM keeps a movement of which any part falls in sleep, which is how the series
+            // were built; the WASM reads the onset.
+            val sleeping = when (rule) {
+                SeriesRule.AASM_V3 -> lookup.overlapsSleep(onset, onset + retained[i].durationMs)
+                SeriesRule.WASM_2016 -> lookup.isSleepAt(onset)
+            }
             if (!inSeries[i]) {
                 isolatedCount++
                 continue
@@ -366,7 +384,7 @@ object Plmi {
                 // a guaranteed lower bound. The true value lies between the two bounds.
                 if (!respSuspect[i]) plmsCountRespWorst++
                 if (onset < midMs) plmsFirstHalf++ else plmsSecondHalf++
-            } else if (lookup.isWakeInBedAt(onset)) {
+            } else if (rule == SeriesRule.WASM_2016 && lookup.isWakeInBedAt(onset)) {
                 // PLMW: a WASM metric, not defined by the AASM. Only the WASM, incidentally,
                 // allows a series to cross a sleep/wake transition (2.4.4).
                 plmwCount++
@@ -375,8 +393,10 @@ object Plmi {
 
         // Short intervals: counted on consecutive retained CLMs, lower bound of the rule set.
         val imiMinSec = imiMinSecOf(rule)
+        val rankAt = restartRankOf(segments)
         var shortImiCount = 0
         for (i in 1 until retained.size) {
+            if (rankAt(retained[i].onsetIdx) != rankAt(retained[i - 1].onsetIdx)) continue
             val imiSec = (retained[i].onsetMsRel - retained[i - 1].onsetMsRel) / 1000.0
             if (imiSec < imiMinSec) shortImiCount++
         }
@@ -393,7 +413,9 @@ object Plmi {
 
         val plmi = safeRate(plmsCount, analysableTstH)
         val plmiSpt = safeRate(plmsCount, analysableSptH)
-        val plmw = safeRate(plmwCount, analysableWasoH)
+        // No value under the AASM, which defines no PLMW: `plmwCount` is 0 there because nothing is
+        // counted, and a rate of 0 would announce a night awake without a movement.
+        val plmw = if (rule == SeriesRule.WASM_2016) safeRate(plmwCount, analysableWasoH) else Double.NaN
         val plmiRespWorstCase = safeRate(plmsCountRespWorst, analysableTstH)
 
         // Split-half: on a truncated night, this ratio is the best indicator of the magnitude of
@@ -408,16 +430,14 @@ object Plmi {
         val edges = FloatArray(binCount + 1) { (it * cfg.imiHistogramBinSec).toFloat() }
         // On ALL consecutive sleep CLMs, not only those in a series: the 2-4 s / 22-26 s
         // bimodality is the raw diagnostic information, and the short mode disappears if one keeps
-        // only the intervals already filtered by the series construction.
-        var prevSleepOnset = Long.MIN_VALUE
-        for (c in retained) {
-            if (!lookup.isSleepAt(c.onsetMsRel)) continue
-            if (prevSleepOnset != Long.MIN_VALUE) {
-                val imiSec = (c.onsetMsRel - prevSleepOnset) / 1000.0
+        // only the intervals already filtered by the series construction. The same intervals as the
+        // Periodicity Index and the rhythm: none across a wake stretch nor a recording restart.
+        for (chain in sleepClmChains(retained, mask, segments)) {
+            for (i in 1 until chain.size) {
+                val imiSec = (chain[i] - chain[i - 1]) / 1000.0
                 val bin = kotlin.math.floor(imiSec / cfg.imiHistogramBinSec).toInt()
                 if (bin in 0 until binCount) histogram[bin]++
             }
-            prevSleepOnset = c.onsetMsRel
         }
 
         return PlmiResult(

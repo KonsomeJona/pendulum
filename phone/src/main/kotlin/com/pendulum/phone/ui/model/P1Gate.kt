@@ -320,10 +320,11 @@ object P1Gate {
      * The delivered rate against the requested rate. It is not a written criterion of P1, and it is
      * here because it conditions the other two: a wrong `fs` shifts the whole timestamping of the
      * movements, and a coverage computed on a nominal the sensor does not hold measures the
-     * nominal, not the sensor.
+     * nominal, not the sensor. On a night that fell back, the requested rate is the fallback's:
+     * see [Checks.askedRateHz].
      */
     private fun frequency(session: NightSessionEntity): Criterion {
-        val nominal = session.nominalRateHz
+        val nominal = Checks.askedRateHz(session)
         return Criterion(
             label = text(R.string.night_detail_frequency),
             value = text(Checks.readableRate(session.fsMeasuredHz)),

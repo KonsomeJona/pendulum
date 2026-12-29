@@ -63,6 +63,8 @@ data class NightUi(
      * explicitly and that the request leave a trace.
      */
     val revealedAtMs: Long? = null,
+    /** The night's own time zone: its date is that of the evening where it was lived. */
+    val zoneId: String = "UTC",
 )
 
 /**

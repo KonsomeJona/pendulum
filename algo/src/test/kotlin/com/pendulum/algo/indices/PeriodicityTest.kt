@@ -21,7 +21,7 @@ class PeriodicityTest {
     fun `a perfectly periodic night gives an index of 1`() {
         val clms = clmsEvery(startSec = 60.0, stepSec = 22.0, count = 100)
 
-        val d = Periodicity.detail(clms, maskOf(), FS_HZ)
+        val d = Periodicity.detail(clms, maskOf(), FS_HZ, segments = emptyList())
 
         assertThat(d.pi.periodicityIndex).isCloseTo(1.0, within(1e-12))
         assertThat(d.pi.valid).isTrue()
@@ -99,8 +99,8 @@ class PeriodicityTest {
         // disappears for the follow-up metric. Only the rate guard rail sees sleep time.
         val clms = clmsEvery(startSec = 60.0, stepSec = 22.0, count = 100)
 
-        val short = Periodicity.detail(clms, maskOf(analysableTstMin = 200.0), FS_HZ)
-        val long = Periodicity.detail(clms, maskOf(analysableTstMin = 420.0), FS_HZ)
+        val short = Periodicity.detail(clms, maskOf(analysableTstMin = 200.0), FS_HZ, segments = emptyList())
+        val long = Periodicity.detail(clms, maskOf(analysableTstMin = 420.0), FS_HZ, segments = emptyList())
 
         assertThat(short.pi.periodicityIndex).isEqualTo(long.pi.periodicityIndex)
         assertThat(short.pi.lmRatePerHour).isNotEqualTo(long.pi.lmRatePerHour)
@@ -123,7 +123,7 @@ class PeriodicityTest {
             addAll(clmsEvery(startSec = 9_000.0, stepSec = 22.0, count = 50))        // sleep
         }
 
-        val d = Periodicity.detail(clms, maskOf(windows = windows), FS_HZ)
+        val d = Periodicity.detail(clms, maskOf(windows = windows), FS_HZ, segments = emptyList())
 
         assertThat(d.sleepClmCount).isEqualTo(100)
         // 98 intervals internal to the two bursts. The joining interval spans the wake window, so
@@ -150,7 +150,7 @@ class PeriodicityTest {
         )
         val clms = clmsEvery(startSec = 60.0, stepSec = 30.0, count = 6)
 
-        val d = Periodicity.detail(clms, maskOf(windows = windows), FS_HZ)
+        val d = Periodicity.detail(clms, maskOf(windows = windows), FS_HZ, segments = emptyList())
 
         assertThat(d.sleepClmCount).isEqualTo(6)
         assertThat(d.totalIntervals).isEqualTo(4)
@@ -176,7 +176,7 @@ class PeriodicityTest {
         assertThat(d.totalIntervals).isEqualTo(4)
         assertThat(d.intervalsInCountedRuns).isEqualTo(0)
         // Without the segments, the same night is one unbroken run of 5.
-        assertThat(Periodicity.detail(clms, maskOf(), FS_HZ).intervalsInCountedRuns).isEqualTo(5)
+        assertThat(Periodicity.detail(clms, maskOf(), FS_HZ, segments = emptyList()).intervalsInCountedRuns).isEqualTo(5)
     }
 
     @Test

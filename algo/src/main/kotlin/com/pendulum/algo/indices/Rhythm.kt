@@ -285,14 +285,14 @@ object Rhythm {
         clms: List<Clm>,
         mask: SleepMask,
         cfg: RhythmConfig = RhythmConfig(),
-        segments: List<Segment> = emptyList(),
+        segments: List<Segment>,
     ): RhythmResult = fitFromClms(clms, mask, cfg, segments).result
 
     fun fitFromClms(
         clms: List<Clm>,
         mask: SleepMask,
         cfg: RhythmConfig = RhythmConfig(),
-        segments: List<Segment> = emptyList(),
+        segments: List<Segment>,
     ): RhythmFit = fit(intervalsOf(clms, mask, cfg, segments), cfg)
 
     /**
@@ -319,7 +319,7 @@ object Rhythm {
         clms: List<Clm>,
         mask: SleepMask,
         cfg: RhythmConfig = RhythmConfig(),
-        segments: List<Segment> = emptyList(),
+        segments: List<Segment>,
     ): DoubleArray {
         val acc = ArrayList<Double>(clms.size)
         for (chain in sleepClmChains(clms, mask, segments)) {

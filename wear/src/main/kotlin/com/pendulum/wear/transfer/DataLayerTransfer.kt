@@ -398,10 +398,33 @@ object DataLayerTransfer {
             // Found under localised digits too, for a chunk named before they were pinned.
             val f = ChunkFileName.find(dir, idx)
             if (!f.exists()) continue
-            resendItem(idx, f)
+            // Not thrown: `AckObserver` still has the rest of the backlog to put back in motion.
+            // The acknowledgement naming this chunk is read again at the next pass.
+            val sent = runCatching { resendItem(idx, f) }
+            sent.exceptionOrNull()?.let {
+                Log.w(TAG, "chunk $idx of ${ack.sessionHex} not sent again, next pass", it)
+                return deleted
+            }
         }
         return deleted
     }
+
+    /**
+     * Empties the store of a night whose files are all gone. Its directory is what brings
+     * [SyncWorker] back to it, so it may only be released once this has gone through: released
+     * before, the items a failed deletion had left stayed in the store for good.
+     *
+     * @return false if the store could not be read or an item not deleted.
+     */
+    fun clearItems(ctx: Context, sessionHex: String): Boolean = clearItems(
+        inflight = { inflightIndices(ctx, sessionHex) },
+        deleteItem = { idx -> await(client(ctx).deleteDataItems(uri(WirePaths.chunk(sessionHex, idx)))) },
+    )
+
+    internal fun clearItems(inflight: () -> Set<Int>, deleteItem: (Int) -> Unit): Boolean =
+        runCatching { inflight().forEach(deleteItem) }
+            .onFailure { Log.w(TAG, "items left in the store, next pass", it) }
+            .isSuccess
 
     // --- settings ---
 

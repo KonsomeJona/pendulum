@@ -11,6 +11,11 @@ import com.pendulum.phone.db.eraseEverything
 import com.pendulum.phone.ingest.ChunkStore
 import com.pendulum.phone.ingest.ErasureGuard
 import com.pendulum.phone.notify.Notifications
+import com.pendulum.phone.work.AnalysisRunner
+import com.pendulum.phone.work.WorkScheduler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * The total deletion.
@@ -61,9 +66,13 @@ object DataEraser {
             .onFailure { Log.w(TAG, "nights not listed before the erasure; the instant alone guards", it) }
             .getOrDefault(emptyList())
         val hexes = (held + ChunkStore(context).listSessions()).toSet()
-        ErasureGuard.remember(context, erasedBeforeMs, hexes, elapsedAtMs, ErasureGuard.bootCount(context))
         val watchTold = ErasureOrder.execute(
-            cancelWork = { WorkManager.getInstance(context).cancelAllWork() },
+            remember = {
+                ErasureGuard.remember(context, erasedBeforeMs, hexes, elapsedAtMs, ErasureGuard.bootCount(context))
+            },
+            // Waited for: the cancellation is itself a queued operation, and it used to be sent
+            // without knowing whether it had taken place.
+            cancelWork = { withContext(Dispatchers.IO) { WorkManager.getInstance(context).cancelAllWork().result.get() } },
             cancelNotifications = { Notifications.cancelMorning(context) },
             markErased = { PendulumPreferences(context).markErased(System.currentTimeMillis()) },
             // The same nights to the watch: it disowns them by identifier as the phone refuses
@@ -71,6 +80,11 @@ object DataEraser {
             disownWatch = { WatchCommands.disown(context, erasedBeforeMs, hexes) },
             deleteFiles = { ChunkStore(context).deleteAll() },
             eraseDatabase = { PendulumDatabase.get(context).eraseEverything() },
+            // `cancelWork` takes **all** the work, and that is intended: a `SleepFetchWorker`
+            // already queued would recreate a row a few minutes after the erasure. The watchdog,
+            // on the other hand, recreates nothing — it observes that no session is open — and
+            // without it the application stays unsupervised until the next start.
+            ensureWatchdog = { WorkScheduler.ensureWatchdog(context) },
         )
         if (!watchTold) Log.w(TAG, "erased locally; the watch was not told")
     }
@@ -103,27 +117,39 @@ object DataEraser {
  *     with a remote party in it; it reports, it does not veto. It reports with `false`, never by
  *     raising: `WatchCommands.disown` catches, and the sequence relies on that rather than guard
  *     it a second time.
- *
- * `inline` for the same reason as `SealingOrder.execute`: the steps stay suspending lambdas
- * called from a `suspend` function without this one having to be one.
+ *  4. **once begun, it goes to its end.** The caller is a screen, and leaving it cancels the
+ *     caller: between two steps, that left nights refused for good, the watch told and its
+ *     notification gone, with the data still on the phone. The first step already cannot be taken
+ *     back, so nothing here can be cancelled;
+ *  5. **files and database go together, with no analysis in flight.** A cancelled analysis still runs
+ *     its computation to the end and may be writing its results: the erasure waits for it. The
+ *     next one finds neither, whereas between the two it found a night without its files.
+ *     An analysis takes the same lock before it opens the database, and nothing in the erasure of
+ *     either asks for it again, so neither waits for the other in a circle.
  */
 object ErasureOrder {
 
     /** @return what [disownWatch] returned: whether the watch side was reached. */
-    inline fun execute(
-        cancelWork: () -> Unit,
-        cancelNotifications: () -> Unit,
-        markErased: () -> Unit,
-        disownWatch: () -> Boolean,
-        deleteFiles: () -> Unit,
-        eraseDatabase: () -> Unit,
-    ): Boolean {
+    suspend fun execute(
+        remember: suspend () -> Unit = {},
+        cancelWork: suspend () -> Unit,
+        cancelNotifications: suspend () -> Unit,
+        markErased: suspend () -> Unit,
+        disownWatch: suspend () -> Boolean,
+        deleteFiles: suspend () -> Unit,
+        eraseDatabase: suspend () -> Unit,
+        ensureWatchdog: suspend () -> Unit = {},
+    ): Boolean = withContext(NonCancellable) {
+        remember()
         cancelWork()
         cancelNotifications()
         markErased()
         val watchTold = disownWatch()
-        deleteFiles()
-        eraseDatabase()
-        return watchTold
+        AnalysisRunner.whenIdle {
+            deleteFiles()
+            eraseDatabase()
+        }
+        ensureWatchdog()
+        watchTold
     }
 }

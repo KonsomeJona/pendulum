@@ -119,7 +119,7 @@ class MaskFusionTest {
         val accel = accelMask()
         val hc = shifted(accel.windows, -2 * MIN)
 
-        val fused = MaskFusion.fuse(accel, hc, diary = null)
+        val fused = MaskFusion.fuse(accel, hc, diary = null, analysableCoverage = 0.95, signalEndMs = 8 * HOUR)
 
         assertThat(fused.source).isEqualTo(MaskSource.FUSED)
         assertThat(fused.independence).isEqualTo(DenominatorIndependence.INDEPENDENT_HC)
@@ -131,7 +131,7 @@ class MaskFusionTest {
 
     @Test
     fun `fusion - without HC the diary takes over`() {
-        val fused = MaskFusion.fuse(accelMask(), hc = null, diary = DiaryWindow(0L, 8 * HOUR))
+        val fused = MaskFusion.fuse(accelMask(), hc = null, diary = DiaryWindow(0L, 8 * HOUR), analysableCoverage = 0.95, signalEndMs = 8 * HOUR)
 
         assertThat(fused.source).isEqualTo(MaskSource.FUSED)
         assertThat(fused.independence).isEqualTo(DenominatorIndependence.INDEPENDENT_DIARY)
@@ -147,7 +147,7 @@ class MaskFusionTest {
     fun `fusion - without HC or diary the mask stays accelerometer and circular`() {
         val accel = accelMask()
 
-        val fused = MaskFusion.fuse(accel, hc = null, diary = null)
+        val fused = MaskFusion.fuse(accel, hc = null, diary = null, analysableCoverage = 0.95, signalEndMs = 8 * HOUR)
 
         assertThat(fused).isSameAs(accel)
         assertThat(fused.source).isEqualTo(MaskSource.ACCEL_IMMOBILITY)
@@ -159,7 +159,7 @@ class MaskFusionTest {
         val accel = accelMask()
         val hc = accel.windows
 
-        val fused = MaskFusion.fuse(accel, hc, diary = DiaryWindow(HOUR, 7 * HOUR))
+        val fused = MaskFusion.fuse(accel, hc, diary = DiaryWindow(HOUR, 7 * HOUR), analysableCoverage = 0.95, signalEndMs = 8 * HOUR)
 
         assertThat(fused.windows.minOf { it.startMsRel }).isEqualTo(HOUR)
         assertThat(fused.windows.maxOf { it.endMsRel }).isEqualTo(7 * HOUR)
@@ -243,5 +243,39 @@ class MaskFusionTest {
 
         assertThat(corrected.tstMin).isEqualTo(accel.sptMin)
         assertThat(corrected.wasoMin).isEqualTo(0.0)
+    }
+
+    /** A mask that found no sleep period used to be read as "everything is analysable". */
+    @Test
+    fun `fusion - the coverage is that of the recording even when the accelerometer found no night`() {
+        val none = accelMask().copy(
+            windows = emptyList(), sptMin = 0.0, tstMin = 0.0, wasoMin = 0.0,
+            analysableTstMin = 0.0, analysableSptMin = 0.0,
+        )
+
+        val fused = MaskFusion.fuse(none, accelMask().windows, null, analysableCoverage = 0.5, signalEndMs = 8 * HOUR)
+
+        assertThat(fused.analysableSptMin).isCloseTo(240.0, within(1e-9))
+    }
+
+    @Test
+    fun `fusion - no sleep is counted after the end of the recording`() {
+        val hc = accelMask().windows
+
+        val fused = MaskFusion.fuse(accelMask(), hc, null, analysableCoverage = 1.0, signalEndMs = 2 * HOUR)
+        val diary = MaskFusion.fuse(accelMask(), null, DiaryWindow(0L, 8 * HOUR), analysableCoverage = 1.0, signalEndMs = 2 * HOUR)
+
+        assertThat(fused.tstMin).isCloseTo(120.0, within(1e-9))
+        assertThat(diary.tstMin).isCloseTo(120.0, within(1e-9))
+    }
+
+    @Test
+    fun `a minute covered by two sleep windows is one minute of sleep`() {
+        val mask = MaskFusion.fromHealthConnect(
+            listOf(SleepWindow(0L, 2 * HOUR, Stage.SLEEP), SleepWindow(HOUR, 3 * HOUR, Stage.DEEP)),
+        )
+
+        assertThat(mask.tstMin).isCloseTo(180.0, within(1e-9))
+        assertThat(mask.wasoMin).isCloseTo(0.0, within(1e-9))
     }
 }

@@ -200,4 +200,31 @@ class SessionStoreNightsTest {
         assertThat(store.readMarker()).isNull()
         assertThat(pending).doesNotExist()
     }
+
+    @Test
+    @DisplayName("on the recording thread, a state that cannot be read is not an erased night")
+    fun `erasure unknown is not erasure`() {
+        val store = SessionStore(filesDir)
+        store.nights.write(NightRecord(night.copy(sessionHex = "cc"), NightState.ERASED))
+        assertThat(store.isKnownErased("cc")).isTrue()
+        stateFile("aa").mkdirs()
+        // `isErased` keeps throwing for the announcements, which must be retried.
+        assertThatThrownBy { store.isErased("aa") }.isInstanceOf(IOException::class.java)
+        assertThat(store.isKnownErased("aa")).isFalse()
+        // Asked again at the next chunk, once the file reads.
+        stateFile("aa").delete()
+        store.nights.write(NightRecord(night.copy(sessionHex = "aa"), NightState.ERASED))
+        assertThat(store.isKnownErased("aa")).isTrue()
+    }
+
+    @Test
+    @DisplayName("no night open and states that cannot be read are two answers")
+    fun `unreadable states are not an absent night`() {
+        val store = SessionStore(filesDir)
+        assertThat(store.readOpenNight()).isEqualTo(OpenNight(null, readable = true))
+        store.nights.write(NightRecord(night, NightState.OPEN))
+        assertThat(store.readOpenNight()).isEqualTo(OpenNight(night, readable = true))
+        val failing = SessionStore(filesDir, readFile = { throw IOException("read refused") })
+        assertThat(failing.readOpenNight()).isEqualTo(OpenNight(null, readable = false))
+    }
 }

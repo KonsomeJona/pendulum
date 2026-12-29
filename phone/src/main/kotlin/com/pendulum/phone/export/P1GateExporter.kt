@@ -5,6 +5,7 @@ import android.net.Uri
 import com.pendulum.phone.db.NightSessionEntity
 import com.pendulum.phone.db.PendulumDatabase
 import com.pendulum.phone.db.TelemetryPointEntity
+import com.pendulum.phone.ingest.TelemetryTimeline
 import com.pendulum.phone.ui.model.BatterySlope
 import com.pendulum.phone.ui.model.Checks
 import com.pendulum.phone.ui.model.P1Gate
@@ -89,7 +90,7 @@ object P1GateExporter {
         // The same telemetry as the screen's, read the same way. The file and the screen must
         // return the same verdict on the same night: making them read two sources would reopen
         // exactly the gap that `Checks` closed on the battery threshold.
-        val telemetry = sessions.associate { it.sessionHex to db.telemetryDao().ofSession(it.sessionHex) }
+        val telemetry = sessions.associate { it.sessionHex to TelemetryTimeline.ofNight(context, db, it.sessionHex) }
         out.write(csv(sessions, telemetry).toByteArray(Charsets.UTF_8))
         out.flush()
     }
@@ -113,6 +114,8 @@ object P1GateExporter {
             appendLine("# coverage_min=${number(Checks.MIN_COVERAGE)}")
             appendLine("# battery_min_pct=${Checks.MIN_BATTERY_PCT} at ${P1Gate.TARGET_DURATION_H.toInt()} h")
             appendLine("# fs_tolerance=${number(Checks.FS_TOLERANCE)}")
+            appendLine("# fs_nominal_hz is the rate the night started at; fs_state holds a night measured")
+            appendLine("#   near ${Checks.FALLBACK_HZ} Hz to ${Checks.FALLBACK_HZ} Hz, the rate the watch falls back to")
             appendLine("# nights_required_consecutive=${P1Gate.CONSECUTIVE_NIGHTS}")
             appendLine("# nights_examined=${campaign.nightsExamined}")
             appendLine("# nights_inside_p1=${campaign.compliantNights}")

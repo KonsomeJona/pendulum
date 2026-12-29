@@ -106,11 +106,9 @@ object Situations {
 
         // Two contradictory sources: we never merge, we choose and we say so.
         //
-        // No button. It used to carry one — "Change the preferred source" — and the only place the
-        // preferred source is written is step 4 of the onboarding, which does not reopen. The
-        // button therefore led to the Health Connect settings, where nothing changes Pendulum's
-        // preference: it looked like it repaired something and repaired nothing. The action
-        // sentence now says where the chosen source can be read, which is verifiable.
+        // No button: the action sentence names the row of the settings where the source is chosen.
+        // The button this card once carried led to the Health Connect settings, where nothing
+        // changes Pendulum's preference.
         lastNightOrigins >= 2 -> PendulumError(
             code = "E-HC-03",
             title = text(R.string.error_hc_03_title),

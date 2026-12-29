@@ -289,4 +289,20 @@ class WireCodecTest {
             assertThat(abs(back[i] - rms[i]) / rms[i]).isLessThan(0.025)
         }
     }
+
+    @Test
+    fun `a live preview with an impossible field is a format error and not a crash`() {
+        fun live(pct: Int) = LivePreview(
+            sessionHex = sessionHex, lastUpdateMs = 1L, elapsedMs = 1L, samplesWritten = 1L,
+            bytesWritten = 1L, batteryPct = pct, gapCount = 0, gapTotalMs = 0L, modeFlags = 0,
+            lastClosedChunkIdx = 0, syncBacklogged = false, envU8 = ByteArray(PreviewEnvelopeCodec.LENGTH),
+        )
+        // The byte of the battery, found by changing it alone, then a battery at 200 %.
+        val bytes = live(63).encode()
+        val other = live(64).encode()
+        bytes[bytes.indices.single { bytes[it] != other[it] }] = 200.toByte()
+
+        org.assertj.core.api.Assertions.assertThatThrownBy { LivePreview.decode(bytes) }
+            .isInstanceOf(WireFormatException::class.java)
+    }
 }

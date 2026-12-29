@@ -257,9 +257,9 @@ specified in [`workings/ALGO-v2.md`](workings/ALGO-v2.md) §5.5.
 
 ## 4. Current status, stated plainly
 
-**176 tests in the `algo` module (count of 2026-12-18, second lot). 168 run and all 168 pass**; the
+**201 tests in the `algo` module (count of 2026-12-29). 193 run and all 193 pass**; the
 other eight are long-running measurements kept `@Disabled` and run by hand (three parametric sweeps,
-and the five measurements of §4.6). Those 168 cover **8 of the 18 numbered
+and the five measurements of §4.6). Those 193 cover **8 of the 18 numbered
 rows of §3** — T1 to T7 and T22 — plus T6a (§4.6), `RhythmMeasurementTest` and the module's unit tests; the
 ten other rows are specifications and are marked as such in that table. **T6 no longer fails — because its denominator was changed, deliberately and with the
 measurement in hand.** §4.1 is the whole account: what was measured, what it overturned, what was
@@ -903,6 +903,24 @@ ranges, the number of valid rhythms (9/20, 7/20, 0/20, 8/20, 0/20, 2/20, 11/20) 
 unchanged. The two correction tables below were measured on algo-2.0 and are not replayed: they
 decided against changing the rule, and a shift of this size does not reopen that decision.
 
+**Replayed 2026-12-29 on algo-2.2** (movements made while the watch is not worn rejected, sleep counted
+as a union of windows, no interval across a restart): same rule, same seeds. The rows not listed here
+are identical to those of algo-2.1.
+
+| Night, chain | algo-2.1 | algo-2.2 |
+|---|---|---|
+| negative, application | gain 275 mg, `Θ_on` 33.0 mg, bar 165 mg, F1 all 0.640, F1 ≥ `Θ_on` 0.808 | 272 mg, 32.6 mg, 163 mg, 0.633, 0.806 |
+| strong legs, application | rhythm valid on 7/20 | 8/20 |
+| few turns, application | rhythm valid on 8/20 | 7/20 |
+
+The share of the true index and its range are unchanged on every row. The off-body table below was
+replayed the same day and its "after" column is unchanged.
+
+**algo-2.3 was not replayed on this bench.** It changes neither the detector, nor a threshold, nor a
+series rule. It changes what is recorded: the rate the sensor delivered instead of that of the
+resampling grid, no PLMW rate under the AASM rules, and, only where the windows of a hypnogram overlap,
+the stage of an instant.
+
 The nominal, strong-legs, negative and harness rows of the algo-2.0 table reproduce to the digit those measured the same
 morning before the bench was extended: the default path of the detector is unchanged.
 
@@ -1257,7 +1275,9 @@ None of this is validation.
   tests writing real rows through the real database on an emulator, run by
   `:phone:connectedDebugAndroidTest` in CI — in `phone/src/androidTest/.../db/`: `DisplayedNightTest`
   for the night scored without a hypnogram, `PrincipalSessionTest` for which of an evening's
-  sessions *is* the night, `ImmutabilityTest` for the append-only triggers, and
+  sessions *is* the night, `ImmutabilityTest` for the append-only triggers, `ReadingDaoTest` for the
+  nights that ended and the chunk received a second time,
+  `export/CampaignReportTest` for the physician's report while a night is still masked, and
   `export/BundleImportTest` for a bundle read back. What they establish is that a row exists, that
   it is unique and that it is the expected one; nothing on that side of the boundary judges the
   number inside it. The failure this gap produces is not a wrong number but a silence — a guard rail

@@ -148,4 +148,64 @@ class AckReconciliationTest {
         assertThat(resent).containsExactly(7)
         assertThat(file(3)).exists()
     }
+
+    @Test
+    fun `a chunk that cannot be sent again does not stop the caller`() {
+        // The caller is `AckObserver`: thrown there, the failure skipped the catch-up that sends
+        // the rest of the backlog, and the night stayed on the watch.
+        writeFiles(0, 1, 2)
+
+        val deleted = DataLayerTransfer.reconcileAck(
+            ack = ackUpTo(1, 1),
+            dir = dir,
+            inflight = { setOf(1, 2) },
+            deleteItem = { },
+            resendItem = { _, _ -> throw java.util.concurrent.TimeoutException("store unreachable") },
+        )
+
+        assertThat(deleted).isEqualTo(1)
+        assertThat(file(1)).exists()
+    }
+
+    @Test
+    fun `the items of a night are cleared, or the failure is reported`() {
+        val gone = ArrayList<Int>()
+        assertThat(DataLayerTransfer.clearItems({ setOf(3, 4) }, { gone += it })).isTrue()
+        assertThat(gone).containsExactly(3, 4)
+        assertThat(DataLayerTransfer.clearItems({ setOf(3) }, { error("store unreachable") })).isFalse()
+        assertThat(DataLayerTransfer.clearItems({ error("store unreachable") }, { })).isFalse()
+    }
+
+    /** A night's directory with nothing left in it but its sidecar, as after the last acknowledgement. */
+    private fun emptied(): File = File(dir, hex).apply {
+        mkdirs()
+        File(this, "sidecar.json").writeText("{}")
+    }
+
+    @Test
+    fun `a night's directory is only released once its items are gone from the store`() {
+        val night = emptied()
+        val asked = ArrayList<String>()
+
+        // The store does not answer: the directory stays, and is what brings the catch-up back.
+        assertThat(SyncWorker.releaseEmptied(night, activeHex = null, writerHex = null) { asked += it; false })
+            .isEqualTo(SyncWorker.Companion.Release.STORE_LEFT)
+        assertThat(night).exists()
+
+        assertThat(SyncWorker.releaseEmptied(night, activeHex = null, writerHex = null) { asked += it; true })
+            .isEqualTo(SyncWorker.Companion.Release.RELEASED)
+        assertThat(night).doesNotExist()
+        assertThat(asked).containsExactly(hex, hex)
+    }
+
+    @Test
+    fun `the directory of a night open or being written is never released`() {
+        val night = emptied()
+        val clear: (String) -> Boolean = { error("the items of a live night are not to be touched") }
+        assertThat(SyncWorker.releaseEmptied(night, activeHex = hex, writerHex = null, clearItems = clear))
+            .isEqualTo(SyncWorker.Companion.Release.KEPT)
+        assertThat(SyncWorker.releaseEmptied(night, activeHex = null, writerHex = hex, clearItems = clear))
+            .isEqualTo(SyncWorker.Companion.Release.KEPT)
+        assertThat(night).exists()
+    }
 }

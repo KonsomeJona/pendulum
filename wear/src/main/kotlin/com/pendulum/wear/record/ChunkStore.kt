@@ -1,15 +1,19 @@
 package com.pendulum.wear.record
 
+import android.util.Log
 import com.pendulum.format.ChunkFileName
 import com.pendulum.format.ChunkFormat
 import com.pendulum.format.ChunkHeader
+import com.pendulum.format.ChunkReader
 import com.pendulum.format.ChunkWriter
 import com.pendulum.format.TelemetryPoint
 import com.pendulum.format.wire.WireProtocol
 import com.pendulum.wear.time.Durations
 import java.io.BufferedOutputStream
+import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.TimeZone
 
 /**
@@ -51,6 +55,8 @@ class ChunkStore(
      *  written by [open] is only testable if both can be set by hand. */
     private val wallClockMs: () -> Long = System::currentTimeMillis,
     private val elapsedNs: () -> Long = android.os.SystemClock::elapsedRealtimeNanos,
+    /** How a chunk's file is opened, injected so that a test can make the disk refuse a write. */
+    private val openFile: (File) -> FileOutputStream = ::FileOutputStream,
 ) {
 
     /**
@@ -99,6 +105,20 @@ class ChunkStore(
 
     /** True if a chunk is open, and therefore if a telemetry point has somewhere to go. */
     val chunkOpen: Boolean get() = writer != null
+
+    /**
+     * True if the current chunk can take one more telemetry point and still fit in a `DataItem`.
+     *
+     * Rotation is decided in [writeBlock], so with the sensor silent nothing closes the chunk while
+     * the minute keeps adding its point: after about three hours a nearly full chunk went over
+     * [WireProtocol.MAX_DATA_ITEM_BYTES] and could never be sent. The signal of the chunk is worth
+     * more than the points of a silence, so the points stop first.
+     */
+    val telemetryFits: Boolean
+        get() {
+            val w = writer ?: return false
+            return w.bytesWritten + TELEMETRY_BYTES + ChunkFormat.FOOTER_SIZE <= MAX_CHUNK_BYTES
+        }
 
     /**
      * Writes a block, opening or rotating the chunk if necessary.
@@ -179,12 +199,14 @@ class ChunkStore(
      * first block of the night and just after a rotation forced by [rotate] — a few seconds out
      * of eight hours.
      *
-     * @return true if the point was written, false if no chunk was open.
+     * @return true if the point was written, false if no chunk was open or if the point would make
+     *   it too big to be sent ([telemetryFits]).
      */
     fun writeTelemetry(point: TelemetryPoint): Boolean {
         val w = writer ?: return false
+        if (!telemetryFits) return false
         w.writeTelemetry(point)
-        totalBytes += ChunkFormat.TELEMETRY_HEADER_SIZE + ChunkFormat.TELEMETRY_POINT_SIZE
+        totalBytes += TELEMETRY_BYTES
         return true
     }
 
@@ -266,10 +288,49 @@ class ChunkStore(
         return idx
     }
 
+    /**
+     * Lets go of the current chunk without finishing it, after a write the disk refused. Whatever
+     * is still in the buffer is lost with it: flushed again, it would go to the file that has just
+     * refused it. Does nothing when no chunk is open.
+     *
+     * The file is what a process killed while writing leaves, and has the same end: sealed by
+     * [UnfinishedChunks] once the night has no writer, then sent. **Its index is never given to
+     * another chunk**, since [nextIndex] has already moved past it, with one exception, which is that
+     * of a resume after a crash: a file with no signal block in it is removed and its number
+     * taken again. It has no end marker, so it was never sent, and the settling would remove it
+     * anyway, leaving a hole in the numbering that the phone would wait for.
+     */
+    fun abandon() {
+        val idx = openIndex
+        val fos = out
+        writer = null
+        buffered = null
+        out = null
+        openIndex = -1
+        if (idx < 0) return
+        try {
+            fos?.close()
+        } catch (e: IOException) {
+            Log.w(TAG, "chunk $idx could not be closed after a failed write", e)
+        }
+        val file = chunkFile(idx)
+        if (!holdsSignal(file) && file.delete()) nextIndex = idx
+    }
+
+    /** False only when the file was read and holds no signal block. */
+    private fun holdsSignal(file: File): Boolean = try {
+        file.inputStream().buffered().use { ChunkReader.forEachBlock(it) {} }.blockCount > 0
+    } catch (e: EOFException) {
+        // Not even a whole file header.
+        false
+    } catch (e: IOException) {
+        true
+    }
+
     private fun open(firstEventTsNs: Long, firstArrivalNs: Long, nowMs: Long) {
         val idx = nextIndex
         val file = chunkFile(idx)
-        val fos = FileOutputStream(file)
+        val fos = openFile(file)
         // The three clocks of the header describe **one instant: the first sample**, never the
         // moment the first block reaches the disk. A chunk opens from `writeBlock`, that is, at
         // the first FIFO flush — in `WAKEUP 30 s`, the mode measured on the Pixel Watch 3
@@ -335,12 +396,29 @@ class ChunkStore(
     }
 
     companion object {
+        private const val TAG = "PendulumChunks"
+
+        private const val TELEMETRY_BYTES =
+            ChunkFormat.TELEMETRY_HEADER_SIZE + ChunkFormat.TELEMETRY_POINT_SIZE
+
+        /** Room is left for the description sent in front of the file (`ChunkMeta`, under 100 bytes). */
+        const val MAX_CHUNK_BYTES = WireProtocol.MAX_DATA_ITEM_BYTES - 1_024
+
         /** Highest `NNNNN.pendulum` index in [dir], or -1 when there is none. */
         fun highestIndexOnDisk(dir: File): Int =
             dir.listFiles { f -> f.name.endsWith(".pendulum") }
                 ?.mapNotNull { it.nameWithoutExtension.toIntOrNull() }
                 ?.maxOrNull()
                 ?: -1
+
+        /**
+         * The number of chunks a close announces: one past the last chunk closed, or past the
+         * highest one on disk when that one was left without its end marker. The catch-up seals
+         * such a chunk and sends it, as it does after a crash, and a total that did not count it
+         * would announce one chunk fewer than the phone receives. The last one closed still counts
+         * when its file is gone: acknowledged and deleted.
+         */
+        fun chunkTotal(lastClosedIdx: Int, dir: File): Int = maxOf(lastClosedIdx, highestIndexOnDisk(dir)) + 1
 
         /**
          * @see ChunkFormat.MAX_BURST_AGE_NS — the phone applies the same bound when it re-reads a

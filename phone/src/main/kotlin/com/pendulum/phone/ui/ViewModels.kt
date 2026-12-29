@@ -1,6 +1,8 @@
 package com.pendulum.phone.ui
 
 import android.app.Application
+import android.database.sqlite.SQLiteConstraintException
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pendulum.phone.data.WatchPairing
@@ -43,11 +45,13 @@ import com.pendulum.phone.db.QuestionnaireResponseEntity
 import com.pendulum.phone.ui.export.ExportUi
 import com.pendulum.phone.ui.quiz.QuizOutcome
 import com.pendulum.phone.ui.settings.P1ReportUi
+import com.pendulum.phone.ui.settings.SettingsRows
 import com.pendulum.phone.ui.settings.SettingsUi
 import com.pendulum.phone.R
 import com.pendulum.phone.ui.text.FileNames
 import com.pendulum.phone.ui.text.UiText
 import com.pendulum.phone.ui.text.text
+import com.pendulum.phone.work.AnalysisParams
 import com.pendulum.phone.work.WorkScheduler
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -58,7 +62,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.io.IOException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 
@@ -477,21 +483,21 @@ class EveningViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val now = clock()
             _result.value = try {
-                if (sealer.seal(entry, now)) {
-                    // The strap reference is kept for the following evenings: it has to be
-                    // identical from one night to the next, so retyping it would be an opportunity
-                    // to diverge rather than a check.
+                val sealed = sealer.seal(entry, now)
+                // The strap reference is kept for the following evenings: it has to be identical
+                // from one night to the next, so retyping it would be an opportunity to diverge
+                // rather than a check. A failure here changes nothing to a context already sealed.
+                try {
                     prefs.setStrapReference(entry.strap)
-                    SealingResult.Sealed
-                } else {
-                    prefs.setStrapReference(entry.strap)
-                    SealingResult.PublicationFailed
+                } catch (e: IOException) {
+                    Log.w(TAG, "strap reference not kept for the next evening", e)
                 }
+                if (sealed) SealingResult.Sealed else SealingResult.PublicationFailed
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                // `OnConflictStrategy.ABORT`: sealing the same evening twice throws rather than
-                // silently overwriting. That is the intended behaviour, and the screen must say
-                // which of the two things happened.
-                SealingResult.AlreadySealed
+                Log.w(TAG, "evening context not sealed", e)
+                SealingResult.ofFailure(e)
             }
         }
     }
@@ -503,7 +509,24 @@ class EveningViewModel(app: Application) : AndroidViewModel(app) {
     private fun clock(): Long = System.currentTimeMillis()
 }
 
-enum class SealingResult { Sealed, PublicationFailed, AlreadySealed }
+enum class SealingResult {
+    Sealed, PublicationFailed, AlreadySealed,
+
+    /** Nothing was written: the evening is not sealed, and the gesture can be repeated. */
+    Failed;
+
+    companion object {
+        /**
+         * `OnConflictStrategy.ABORT`: sealing the same evening twice throws rather than silently
+         * overwriting. Only that exception means "already sealed" — a full disk used to say it too,
+         * about an evening that was not sealed at all.
+         */
+        fun ofFailure(e: Exception): SealingResult =
+            if (e is SQLiteConstraintException) AlreadySealed else Failed
+    }
+}
+
+private const val TAG = "PendulumUi"
 
 /**
  * A night's detail.
@@ -784,10 +807,8 @@ class P1ReportViewModel(app: Application) : AndroidViewModel(app) {
 /**
  * The settings.
  *
- * Several rows still show a dash rather than a value, and that is deliberately visible: the paired
- * watch and the Health Connect state arrive with the onboarding work, the space used with that of
- * the P1 gate. A dash says "not wired up yet"; a hard-coded "Pixel Watch 3" said "wired up", which
- * was false.
+ * A dash is a value that has not been read yet, never an invented one: the watch and Health Connect
+ * are queried when the screen opens and every time it comes back ([rereadDevices]).
  */
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -802,6 +823,41 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
      * it changes in a way the user can observe.
      */
     private val _spaceUsed = MutableStateFlow(NOT_SET)
+
+    /** What the watch and Health Connect answered last; `null` until they have. */
+    private data class Devices(
+        val watch: WatchState,
+        val health: SleepReader.Availability,
+        /** `null` when Health Connect could not be read, which is not an empty list. */
+        val sources: List<String>?,
+    )
+
+    private val _devices = MutableStateFlow<Devices?>(null)
+
+    fun rereadDevices() {
+        viewModelScope.launch {
+            val reader = SleepReader(getApplication())
+            val health = reader.availability()
+            val sources = if (SleepReader.readableInForeground(health)) {
+                reader.recentSources(System.currentTimeMillis())?.map { it.packageName }
+            } else {
+                null
+            }
+            _devices.value = Devices(WatchPairing.read(getApplication()), health, sources)
+        }
+    }
+
+    /**
+     * The next source: automatic, then each application that wrote a sleep session lately, then
+     * round again. It was only ever chosen during the first-launch onboarding, which does not
+     * reopen: changing sleep application afterwards left the old one preferred for good.
+     */
+    fun cyclePreferredSource() {
+        viewModelScope.launch {
+            val current = prefs.preferredSleepSource.first()
+            prefs.setPreferredSleepSource(SettingsRows.nextSource(current, _devices.value?.sources))
+        }
+    }
 
     /** Feedback from the last bundle re-import. Null as long as there has been none. */
     private val _import = MutableStateFlow<UiText?>(null)
@@ -839,13 +895,13 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         prefs.preferredSleepSource,
         prefs.strapReference,
         combine(prefs.theme, prefs.stopAtMinutes, ::Pair),
-        _spaceUsed,
+        combine(_spaceUsed, _devices, ::Pair),
         _import,
-    ) { source, reference, (theme, stopAt), space, imported ->
+    ) { source, reference, (theme, stopAt), (space, devices), imported ->
         SettingsUi(
             rule = text(R.string.settings_rule_aasm),
             preferredSource = source?.let { text(Mapping.appName(it)) }
-                ?: text(R.string.settings_source_unknown),
+                ?: text(R.string.settings_source_automatic),
             profile = text(DEFAULT_PROFILE),
             wearingReference = text(reference.ifBlank { NOT_SET }),
             // The value used to say the word of the label — "Automatic stop: Automatic stop".
@@ -853,11 +909,11 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             // charging, waking, maximum duration, and the stop time chosen here.
             autoStop = text(R.string.settings_auto_stop_value, StopTime.label(stopAt)),
             stopAtMinutes = stopAt,
-            watch = text(NOT_SET),
-            healthConnect = text(NOT_SET),
+            watch = devices?.let { SettingsRows.watch(it.watch) } ?: text(NOT_SET),
+            healthConnect = devices?.let { SettingsRows.health(it.health) } ?: text(NOT_SET),
             spaceUsed = text(space),
             appVersion = text(com.pendulum.phone.BuildConfig.VERSION_NAME),
-            algoVersion = text(NOT_SET),
+            algoVersion = text(AnalysisParams.ALGO_VERSION),
             theme = themeLabel(theme),
             lastImport = imported,
         )
@@ -1173,12 +1229,9 @@ class ErasureViewModel(app: Application) : AndroidViewModel(app) {
 
     fun erase() {
         viewModelScope.launch {
+            // Leaving the screen cancels this coroutine and not the erasure, which goes to its end
+            // once begun (`ErasureOrder`).
             withContext(Dispatchers.IO) { DataEraser.eraseEverything(getApplication()) }
-            // `DataEraser` cancels **all** the work, and that is intended: a `SleepFetchWorker`
-            // already queued would recreate a row a few minutes after the erasure. The watchdog,
-            // on the other hand, recreates nothing — it observes that no session is open — and
-            // without it the application stays unsupervised until the next start.
-            WorkScheduler.ensureWatchdog(getApplication())
             _erased.value = true
             reread()
         }

@@ -1,7 +1,13 @@
 package com.pendulum.phone.export
 
+import android.content.res.Resources
+import com.pendulum.phone.db.NightSessionEntity
 import com.pendulum.phone.db.PlmResultEntity
+import com.pendulum.phone.ui.model.NightState
+import com.pendulum.phone.ui.model.NightUi
+import com.pendulum.phone.ui.text.UiText
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 /**
@@ -47,6 +53,39 @@ class ReportTableTest {
         assertThat(row[header.indexOf("aPLM-i")]).isEqualTo("—")
         assertThat(row[header.indexOfFirst { it.contains("lower bound") }]).isEqualTo("—")
     }
+
+    @Test
+    fun `the campaign table prints no result nobody asked for`() {
+        val shown = cells(ReportExporter.nightRow(night(revealedAtMs = 1L), noResources))
+        assertThat(shown[4]).isEqualTo("21.40")
+        assertThat(shown[5]).isEqualTo("18.30")
+
+        val hidden = cells(ReportExporter.nightRow(night(revealedAtMs = null), noResources))
+        assertThat(hidden).hasSameSizeAs(shown)
+        assertThat(hidden[4]).isEqualTo("— (not revealed)")
+        assertThat(hidden[5]).isEqualTo("— (not revealed)")
+        assertThat(hidden.joinToString()).doesNotContain("21.40", "18.30")
+    }
+
+    @Test
+    fun `the report of a night refuses by itself a result nobody asked for`() {
+        val session = NightSessionEntity(
+            sessionHex = "a", startWallMs = 0L, plannedStopWallMs = 0L, zoneId = "UTC", tzOffsetStartMin = 0,
+            tzOffsetEndMin = 0, nominalRateHz = 50, modeFlags = 0, state = "CLOSED",
+        )
+        assertThatThrownBy { ReportExporter.requireRevealed(session) }.isInstanceOf(IllegalStateException::class.java)
+        ReportExporter.requireRevealed(session.copy(revealedAtMs = 1L))
+    }
+
+    /** Only [UiText.Raw] goes through it here. */
+    @Suppress("DEPRECATION")
+    private val noResources = Resources(null, null, null)
+
+    private fun night(revealedAtMs: Long?) = NightUi(
+        sessionHex = "a", readableDate = "3 Aug", shortDay = "3", start = "23:12", end = "07:01",
+        readableSleep = "5 h 12", sleepSource = UiText.Raw("x"), state = NightState.ELIGIBLE, reason = null,
+        rhythmSec = 21.4, plmiCount = 18.3, flags = emptyList(), startWallMs = 0L, revealedAtMs = revealedAtMs,
+    )
 
     /** The cells of a Markdown table line, without the outer pipes. */
     private fun cells(line: String): List<String> =

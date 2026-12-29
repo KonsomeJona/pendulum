@@ -178,6 +178,7 @@ data class IntegrityReport(
     /** True if the pattern of rejections suggests a decoder desynchronisation, not noise. */
     val decodeSuspect: Boolean,
 ) {
+    /** Reported, never acted upon: the rejected blocks are holes, and the holes leave the denominator. */
     val acceptable: Boolean get() = rejectedFraction <= 0.01 && !decodeSuspect
 }
 
@@ -414,8 +415,8 @@ data class RhythmResult(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is RhythmResult) return false
-        return fundamentalSec == other.fundamentalSec && muLog == other.muLog &&
-            sigmaLog == other.sigmaLog && missRate == other.missRate &&
+        return sameValue(fundamentalSec, other.fundamentalSec) && sameValue(muLog, other.muLog) &&
+            sameValue(sigmaLog, other.sigmaLog) && sameValue(missRate, other.missRate) &&
             harmonicWeights.contentEquals(other.harmonicWeights) &&
             alternationSuspect == other.alternationSuspect && intervalsUsed == other.intervalsUsed &&
             converged == other.converged && valid == other.valid
@@ -439,6 +440,7 @@ data class PlmiResult(
     val rule: SeriesRule,
     val maskSource: MaskSource,
     val plmsCount: Int,
+    /** Movements awake, in series, under [SeriesRule.WASM_2016]. The AASM defines none: 0, never counted. */
     val plmwCount: Int,
     val isolatedCount: Int,
     val shortImiCount: Int,
@@ -448,6 +450,7 @@ data class PlmiResult(
     val wasoMin: Double,
     val plmi: Double,
     val plmiSpt: Double,
+    /** [plmwCount] per hour of analysable wake; `NaN` under [SeriesRule.AASM_V3]. */
     val plmw: Double,
     val pi: PiResult,
     val rhythm: RhythmResult,
@@ -465,21 +468,65 @@ data class PlmiResult(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is PlmiResult) return false
-        return rule == other.rule && maskSource == other.maskSource && plmsCount == other.plmsCount &&
-            plmi == other.plmi && paramsHash == other.paramsHash &&
-            imiHistogram.contentEquals(other.imiHistogram)
+        return rule == other.rule &&
+            maskSource == other.maskSource &&
+            plmsCount == other.plmsCount &&
+            plmwCount == other.plmwCount &&
+            isolatedCount == other.isolatedCount &&
+            shortImiCount == other.shortImiCount &&
+            sameValue(tstMin, other.tstMin) &&
+            sameValue(analysableTstMin, other.analysableTstMin) &&
+            sameValue(sptMin, other.sptMin) &&
+            sameValue(wasoMin, other.wasoMin) &&
+            sameValue(plmi, other.plmi) &&
+            sameValue(plmiSpt, other.plmiSpt) &&
+            sameValue(plmw, other.plmw) &&
+            pi == other.pi &&
+            rhythm == other.rhythm &&
+            sameValue(plmiFirstHalf, other.plmiFirstHalf) &&
+            sameValue(plmiSecondHalf, other.plmiSecondHalf) &&
+            imiHistogram.contentEquals(other.imiHistogram) &&
+            imiBinEdgesSec.contentEquals(other.imiBinEdgesSec) &&
+            truncatedSeriesDropped == other.truncatedSeriesDropped &&
+            sameValue(plmiRespWorstCase, other.plmiRespWorstCase) &&
+            independence == other.independence &&
+            gate == other.gate &&
+            floorMode == other.floorMode &&
+            paramsHash == other.paramsHash
     }
 
     override fun hashCode(): Int {
         var r = rule.hashCode()
         r = 31 * r + maskSource.hashCode()
-        r = 31 * r + plmsCount
+        r = 31 * r + plmsCount.hashCode()
+        r = 31 * r + plmwCount.hashCode()
+        r = 31 * r + isolatedCount.hashCode()
+        r = 31 * r + shortImiCount.hashCode()
+        r = 31 * r + tstMin.hashCode()
+        r = 31 * r + analysableTstMin.hashCode()
+        r = 31 * r + sptMin.hashCode()
+        r = 31 * r + wasoMin.hashCode()
         r = 31 * r + plmi.hashCode()
-        r = 31 * r + paramsHash.hashCode()
+        r = 31 * r + plmiSpt.hashCode()
+        r = 31 * r + plmw.hashCode()
+        r = 31 * r + pi.hashCode()
+        r = 31 * r + rhythm.hashCode()
+        r = 31 * r + plmiFirstHalf.hashCode()
+        r = 31 * r + plmiSecondHalf.hashCode()
         r = 31 * r + imiHistogram.contentHashCode()
+        r = 31 * r + imiBinEdgesSec.contentHashCode()
+        r = 31 * r + truncatedSeriesDropped.hashCode()
+        r = 31 * r + plmiRespWorstCase.hashCode()
+        r = 31 * r + independence.hashCode()
+        r = 31 * r + gate.hashCode()
+        r = 31 * r + floorMode.hashCode()
+        r = 31 * r + paramsHash.hashCode()
         return r
     }
 }
+
+/** `NaN` means "no value" here, and two results without a value are the same result. */
+private fun sameValue(a: Double, b: Double): Boolean = a.compareTo(b) == 0
 
 data class QualityReport(
     val analysableFraction: Double,

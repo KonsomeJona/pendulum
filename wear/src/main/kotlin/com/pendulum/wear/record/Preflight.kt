@@ -218,6 +218,16 @@ object Preflight {
             dir.listFiles { f: File -> f.name.endsWith(".pendulum") }?.size ?: 0
         } ?: 0
 
+    /**
+     * The closed chunks of the night in [sessionDir] still on the watch. The chunk being written
+     * already bears its final name, so it is taken off; the result never goes over [closed], so
+     * that "sent" is never shown as a negative number.
+     */
+    fun closedChunksPending(sessionDir: File, chunkOpen: Boolean, closed: Int): Int {
+        val files = sessionDir.listFiles { f: File -> f.name.endsWith(".pendulum") }?.size ?: 0
+        return (files - if (chunkOpen) 1 else 0).coerceIn(0, closed.coerceAtLeast(0))
+    }
+
     private fun dirSize(dir: File): Long =
         dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 

@@ -14,6 +14,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.pendulum.wear.record.BootReceiver
+import com.pendulum.wear.record.OpenNight
 import com.pendulum.wear.record.RecordingService
 import com.pendulum.wear.record.SessionMarker
 import com.pendulum.wear.record.SessionStore
@@ -97,6 +98,9 @@ object Watchdog {
     /** What a run of the watchdog does with the night it finds. */
     sealed class Decision {
         object Nothing : Decision()
+
+        /** No night open and no service: nothing left to watch, the watchdog cancels itself. */
+        object Idle : Decision()
         object Resume : Decision()
         data class Close(val hex: String) : Decision()
         /**
@@ -104,6 +108,41 @@ object Watchdog {
          * minute, then decide with [decide]'s `chargingForMs` set.
          */
         object RecheckCharging : Decision()
+    }
+
+    /**
+     * Whether the watchdog may cancel itself after handing [closedHex]'s close over, read again
+     * just before (revue finale, constat 7). Between the first read and the cancel, a START can
+     * open a new night and enqueue its own watchdog; cancelling the unique work then took that
+     * night's away, and it ran without a net. So the cancel only goes when the marker read again
+     * is gone or still the closed night, and no service runs. What happens between this read and
+     * the cancel itself is caught by [stopUnlessNight].
+     *
+     * [closedHex] is null when there was no night to begin with ([Decision.Idle]). [statesRead] is
+     * false when [markerNow] is null for want of being able to read, which says nothing.
+     */
+    internal fun mayStop(closedHex: String?, markerNow: SessionMarker?, running: Boolean, statesRead: Boolean = true): Boolean =
+        statesRead && !running && (markerNow == null || markerNow.sessionHex == closedHex)
+
+    /**
+     * Cancels the watchdog when [mayStop] allows it, then reads again and puts it back if it no
+     * longer would. A START that opened its night and enqueued its watchdog between the first read
+     * and the cancel lost it to that cancel. It writes the night down **before** it enqueues, so
+     * whatever the cancel took away, the second read sees; a START that writes after that read
+     * enqueues after the cancel. Put back for nothing, the watchdog finds no night at its next
+     * run and cancels itself.
+     */
+    internal fun stopUnlessNight(
+        closedHex: String?,
+        read: () -> OpenNight,
+        running: () -> Boolean,
+        cancel: () -> Unit,
+        restart: () -> Unit,
+    ) {
+        fun mayStopNow() = read().let { mayStop(closedHex, it.marker, running(), it.readable) }
+        if (!mayStopNow()) return
+        cancel()
+        if (!mayStopNow()) restart()
     }
 
     /**
@@ -116,19 +155,9 @@ object Watchdog {
      * chunk being written at the crash neither sealed nor sent — the watch put on its charger in
      * the morning changed nothing, since nothing listens to the charger. The watchdog is the one
      * thing still running at that point.
-     */
-    /**
-     * Whether the watchdog may cancel itself after handing [closedHex]'s close over, read again
-     * just before (revue finale, constat 7). Between the first read and the cancel, a START can
-     * open a new night and enqueue its own watchdog; cancelling the unique work then took that
-     * night's away, and it ran without a net. So the cancel only goes when the marker read again
-     * is gone or still the closed night, and no service runs. What is left is the time between
-     * this read and the cancel itself.
-     */
-    internal fun mayStop(closedHex: String, markerNow: SessionMarker?, running: Boolean): Boolean =
-        !running && (markerNow == null || markerNow.sessionHex == closedHex)
-
-    /**
+     *
+     * @param statesRead false when [marker] is null because the states could not be read: not the
+     *   absence of a night, so not [Decision.Idle], and the next run reads again.
      * @param chargingForMs how long the charger has been read as connected without a break; 0 on
      *   a first read. The charger only counts once it has held for the same minute the service
      *   waits (`StopConditions.CHARGING_DEBOUNCE_MS`, revue finaux, constat 7): a magnetic charger
@@ -141,8 +170,10 @@ object Watchdog {
         nowMs: Long,
         charging: Boolean,
         chargingForMs: Long = 0L,
+        statesRead: Boolean = true,
     ): Decision {
-        if (marker == null || running) return Decision.Nothing
+        if (running) return Decision.Nothing
+        if (marker == null) return if (statesRead) Decision.Idle else Decision.Nothing
         val chargerHeld = charging && chargingForMs >= StopConditions.CHARGING_DEBOUNCE_MS
         // The same rule as the resume after reboot, and the same code: a recording whose time
         // has passed is never restarted just because its state says OPEN (`SessionMarker.isStale`),
@@ -163,41 +194,63 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         val ctx = applicationContext
 
         if (inputData.getBoolean(Watchdog.KEY_RESTART, false)) {
+            // Refused from the background, this start is retried for hours: on the charger the
+            // night it was meant to carry on is over.
+            if (isCharging(ctx)) return Result.success()
             return start(ctx, RecordingService.ACTION_START)
         }
 
+        val night = SessionStore(ctx).readOpenNight()
         var d = Watchdog.decide(
-            SessionStore(ctx).readMarker(), RecordingService.isRunning, System.currentTimeMillis(), charging = isCharging(ctx),
+            night.marker,
+            RecordingService.isRunning,
+            System.currentTimeMillis(),
+            charging = isCharging(ctx),
+            statesRead = night.readable,
         )
         if (d == Watchdog.Decision.RecheckCharging) {
             // The service's minute, waited here: a worker may run for ten minutes. A watch taken
             // off the charger meanwhile is resumed as before.
             delay(StopConditions.CHARGING_DEBOUNCE_MS)
             val still = isCharging(ctx)
+            val now = SessionStore(ctx).readOpenNight()
             d = Watchdog.decide(
-                SessionStore(ctx).readMarker(),
+                now.marker,
                 RecordingService.isRunning,
                 System.currentTimeMillis(),
                 charging = still,
                 chargingForMs = if (still) StopConditions.CHARGING_DEBOUNCE_MS else 0L,
+                statesRead = now.readable,
             )
         }
         return when (d) {
             // `RecheckCharging` cannot come back with `chargingForMs` at the full minute; left
             // alone if it ever did, the next periodic run reads again.
             Watchdog.Decision.Nothing, Watchdog.Decision.RecheckCharging -> Result.success()
+            // A night closed by anything but the service — at boot, by an erasure — left the
+            // watchdog waking the watch every fifteen minutes until the next night.
+            Watchdog.Decision.Idle -> {
+                stopUnlessNight(ctx, closedHex = null)
+                Result.success()
+            }
             Watchdog.Decision.Resume -> start(ctx, RecordingService.ACTION_RESUME)
             is Watchdog.Decision.Close -> {
                 // The close has its own unique work, retried until it goes through; the
                 // watchdog has nothing left to watch.
                 SyncWorker.enqueue(ctx, d.hex)
-                if (Watchdog.mayStop(d.hex, SessionStore(ctx).readMarker(), RecordingService.isRunning)) {
-                    Watchdog.stop(ctx)
-                }
+                stopUnlessNight(ctx, closedHex = d.hex)
                 Result.success()
             }
         }
     }
+
+    private fun stopUnlessNight(ctx: Context, closedHex: String?) = Watchdog.stopUnlessNight(
+        closedHex = closedHex,
+        read = { SessionStore(ctx).readOpenNight() },
+        running = { RecordingService.isRunning },
+        cancel = { Watchdog.stop(ctx) },
+        restart = { Watchdog.start(ctx) },
+    )
 
     private fun start(ctx: Context, action: String): Result = try {
         ContextCompat.startForegroundService(

@@ -421,9 +421,9 @@
       <div class="stage" style="--row:1">
         <span class="stage-n mono">−1</span>
         <p class="stage-h">Integrity</p>
-        <p class="stage-b">Eleven O(n) checks on data the on-wire CRC does not cover: rate,
-        monotonicity, overlap, impossible jerk, saturation, gravity plausibility. Above 1 % of blocks
-        rejected, the night is void.</p>
+        <p class="stage-b">Eleven O(n) checks on what a CRC cannot see, a value already wrong when
+        it was written: rate, monotonicity, overlap, impossible jerk, saturation, gravity plausibility.
+        A rejected block becomes a gap and leaves the denominator.</p>
       </div>
       <div class="stage" style="--row:2">
         <span class="stage-n mono">0</span>
@@ -483,7 +483,8 @@
         <p class="aside-tag">Three layers · off-chain</p>
         <p class="aside-h">Sleep mask</p>
         <p class="aside-b">A sustained-inactivity rule of the van Hees type. Blind to periodic movements by construction, a
-        bounded fixed point of exactly two iterations, then fused with Health Connect where it exists.</p>
+        bounded fixed point of exactly two iterations. Where Health Connect has a night, its mask is
+        computed beside this one and carries the result; the two are never merged.</p>
         <p class="aside-edge">↓ supplies the denominator and its independence level</p>
       </div>
 
@@ -928,7 +929,7 @@
     <p class="foot-meta">
       Source-available under PolyForm Noncommercial 1.0.0: free for non-commercial use, commercial use
       reserved to the author (code published up to commit b68082a, including v0.3.0, remains under AGPL-3.0) · documentation under CC BY-NC-SA 4.0 ·
-      the authoritative working documents are those under <span class="mono">docs/workings/</span> ·
+      which document decides on what: <a href="https://github.com/KonsomeJona/pendulum/blob/main/docs/README.md">docs/README.md</a> ·
       <a href="privacy.html">Privacy policy</a>.
     </p>
   </div>

@@ -64,4 +64,11 @@ class BootResumeTest {
         assertThat(StopConditions.plannedStopWallMs(paris(17, 2, 0), 600, TimeZone.getTimeZone(PARIS)))
             .isEqualTo(paris(17, 10, 0))
     }
+
+    @Test
+    @DisplayName("a night started at 09:30 is planned until 10:30, as it is recorded")
+    fun `the cut-off does not count before an hour of night`() {
+        assertThat(StopConditions.plannedStopWallMs(paris(17, 9, 30), 600, TimeZone.getTimeZone(PARIS)))
+            .isEqualTo(paris(17, 10, 30))
+    }
 }

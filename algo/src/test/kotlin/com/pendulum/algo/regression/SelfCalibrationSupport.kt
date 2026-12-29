@@ -44,14 +44,14 @@ internal fun analyseSelfCalibrated(
     val none = NightCalibration(null, Float.NaN, Float.NaN, Float.NaN, GainSource.NONE, false)
     val provisional = ClmDetector.detect(
         pass1.envelope, pass1.floor, pass1.floorExtrapolated, pass1.gravity,
-        pass1.timeline.segments, pass1.timeline.blindZones, postures, none, clmCfg, postureCfg,
+        pass1.timeline.segments, pass1.timeline.blindZones, pass1.timeline.offBody, postures, none, clmCfg, postureCfg,
     )
     val cal = calibrate(provisional)
 
     val pre = Preprocess.run(night.blocks, FS, effCfg, bounds, cal)
     val clms = ClmDetector.detect(
         pre.envelope, pre.floor, pre.floorExtrapolated, pre.gravity,
-        pre.timeline.segments, pre.timeline.blindZones, postures, cal, clmCfg, postureCfg,
+        pre.timeline.segments, pre.timeline.blindZones, pre.timeline.offBody, postures, cal, clmCfg, postureCfg,
     )
     return Analysis(night, pre, postures, clms, refinedMask(night.truth, pre.timeline), cal, clmCfg.thresholds.kOn)
 }

@@ -1,5 +1,7 @@
-The watch records the night's leg movements; the phone analyses them and sets them
-against the sleep recorded in Health Connect. The signal-processing chain is covered
-by unit tests on the two pure-JVM modules. Not validated against a sleep study.
+A write the watch cannot save no longer ends the night: the recording goes on and the
+gap is marked. An erasure goes to its end even if you leave the screen. The sampling
+rate shown is the sensor's own. Movements awake follow the WASM 2016 rules. The report
+masks a night whose result you have not asked for.
 
+The signal processing is covered by unit tests, not validated against a sleep study.
 A measurement tool. Not a diagnosis, not a medical device.

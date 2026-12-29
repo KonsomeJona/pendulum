@@ -131,4 +131,15 @@ class FiltersTest {
         val bp = Filters.butterBandpass(fs, 0.50, 8.0, 2)
         assertThat(bp.settlingTimeSec).isLessThan(5.0) // warmupSec = 5.0 s (§6.1)
     }
+
+    /** Raising the high-pass alone is the trade-off of §1.2: it must leave the low-pass where it is. */
+    @Test
+    fun `the order of the high-pass does not change the low-pass`() {
+        val order2 = Filters.butterBandpass(50.0, 0.50, 8.0, hpOrder = 2)
+        val order4 = Filters.butterBandpass(50.0, 0.50, 8.0, hpOrder = 4)
+
+        assertThat(order4.stages).hasSize(order2.stages.size + 1)
+        assertThat(Filters.magnitudeAt(order4, 16.0))
+            .isCloseTo(Filters.magnitudeAt(order2, 16.0), org.assertj.core.api.Assertions.within(1e-3))
+    }
 }

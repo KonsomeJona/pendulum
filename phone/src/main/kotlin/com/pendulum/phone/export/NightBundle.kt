@@ -49,6 +49,13 @@ object NightBundle {
 
     const val FORMAT_VERSION = 1
 
+    /**
+     * Bounds of what is read into memory. A chunk travels in a message of 100 KiB at most and a
+     * fourteen-hour night is about 16 MB: a file beyond these is not a night, whatever its name.
+     */
+    const val MAX_ENTRY_BYTES = 4 * 1024 * 1024
+    const val MAX_TOTAL_BYTES = 64L * 1024 * 1024
+
     const val MANIFEST = "manifest.txt"
     const val CONTEXT = "context.txt"
     const val BASELINE = "baseline.txt"
@@ -82,17 +89,34 @@ object NightBundle {
         }
     }
 
+    /** The next [max] bytes at most. `InputStream.readNBytes` only exists from Android 13. */
+    private fun readAtMost(input: InputStream, max: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (out.size() < max) {
+            val n = input.read(buffer, 0, minOf(buffer.size, max - out.size()))
+            if (n < 0) break
+            out.write(buffer, 0, n)
+        }
+        return out.toByteArray()
+    }
+
     fun read(input: InputStream): Content {
         var manifest: Map<String, String> = emptyMap()
         var context: Map<String, String> = emptyMap()
         var baseline: Map<String, String> = emptyMap()
         var hypnogram = ""
         val chunks = LinkedHashMap<Int, ByteArray>()
+        var total = 0L
 
         ZipInputStream(input).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val bytes = zip.readBytes()
+                val bytes = readAtMost(zip, MAX_ENTRY_BYTES + 1)
+                total += bytes.size
+                if (bytes.size > MAX_ENTRY_BYTES || total > MAX_TOTAL_BYTES) {
+                    throw IOException("this file is not a Pendulum bundle (too large)")
+                }
                 when {
                     entry.name == MANIFEST -> manifest = decodeMap(bytes.decodeToString())
                     entry.name == CONTEXT -> context = decodeMap(bytes.decodeToString())
@@ -107,9 +131,11 @@ object NightBundle {
             }
         }
 
-        if (manifest["bundleVersion"]?.toIntOrNull() == null) {
-            throw IOException("this file is not a Pendulum bundle (manifest missing or unreadable)")
-        }
+        val version = manifest["bundleVersion"]?.toIntOrNull()
+            ?: throw IOException("this file is not a Pendulum bundle (manifest missing or unreadable)")
+        // Refused and not read as far as possible: what a later version adds would be lost in
+        // silence, and the night restored would pass for the original.
+        if (version > FORMAT_VERSION) throw IOException("bundle written by a later version ($version)")
         if (manifest["sessionHex"].isNullOrBlank()) {
             throw IOException("bundle with no session identifier")
         }

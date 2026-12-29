@@ -32,7 +32,7 @@ import android.content.pm.PackageManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -532,7 +532,12 @@ fun SleepSourcePage(
         onReread()
     }
 
-    LaunchedEffect(Unit) { onReread() }
+    // On every return and not once: installing or updating Health Connect, or a sleep application,
+    // happens in the store, and the page kept showing the state it had been left with.
+    LifecycleResumeEffect(Unit) {
+        onReread()
+        onPauseOrDispose { }
+    }
 
     Column(
         Modifier.fillMaxSize().padding(Spacing.screen.dp).verticalScroll(rememberScrollState()),

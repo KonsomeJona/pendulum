@@ -118,10 +118,11 @@
 
     <!-- End of session. -->
     <string name="stopped_charging">Recording stopped: watch on the charger.</string>
-    <string name="stopped_low_battery">Recording stopped: battery under 5 %%. Everything recorded has been sent.</string>
+    <string name="stopped_low_battery">Recording stopped: battery at 5 %% or below. The night recorded is intact.</string>
     <string name="stopped_time_limit">Recording stopped: cut-off time reached.</string>
     <string name="stopped_max_duration">Recording stopped: maximum duration reached.</string>
     <string name="stopped_wake">Recording stopped: waking detected.</string>
     <string name="stopped_disk_full">Recording stopped: disk full. The night recorded is intact.</string>
-    <string name="stopped_crash">The watch restarted. The previous night was closed and sent.</string>
+    <string name="stopped_write_failed">Recording stopped: the watch could no longer save the signal. What was saved before is kept.</string>
+    <string name="stopped_crash">The watch restarted. The previous night was closed.</string>
 </resources>

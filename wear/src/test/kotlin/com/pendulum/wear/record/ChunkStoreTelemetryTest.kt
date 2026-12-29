@@ -140,6 +140,28 @@ class ChunkStoreTelemetryTest {
             )
     }
 
+    @Test
+    @DisplayName("a chunk whose sensor went silent for ten hours still fits in a DataItem")
+    fun `a long silence does not make the chunk too big to send`() {
+        val cs = store(rotationMs = 300_000L)
+        // Nearly full when the sensor stops, which is the case that went over.
+        var ts = 0L
+        repeat(29) {
+            cs.block(512, ts, 0L)
+            ts += 512 * stepNs
+        }
+        repeat(600) { cs.writeTelemetry(point(it * 60_000_000_000L)) }
+        cs.close()
+
+        val file = files().single()
+        // 100 KiB, less the kilobyte left to what is sent in front of the file.
+        assertThat(file.length()).isLessThanOrEqualTo(101_376L)
+        val chunk = ChunkReader.read(file.inputStream())
+        assertThat(chunk.scan.complete).isTrue()
+        assertThat(chunk.blocks).hasSize(29)
+        assertThat(chunk.telemetry).isNotEmpty()
+    }
+
     // --- The counters the point consumes ---
 
     @Test

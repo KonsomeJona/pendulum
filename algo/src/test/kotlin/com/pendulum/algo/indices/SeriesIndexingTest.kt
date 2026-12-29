@@ -53,7 +53,7 @@ class SeriesIndexingTest {
     private fun compute(events: List<com.pendulum.algo.model.Clm>) =
         Plmi.compute(
             clms = events,
-            series = SeriesBuilder.buildDetailed(events, maskOf(), FS_HZ, SeriesConfig.aasmV3()).series,
+            series = SeriesBuilder.buildDetailed(events, maskOf(), FS_HZ, SeriesConfig.aasmV3(), emptyList()).series,
             mask = maskOf(),
             fsHz = FS_HZ,
             rule = SeriesRule.AASM_V3,
@@ -61,6 +61,7 @@ class SeriesIndexingTest {
             rhythm = rhythm,
             floorMode = FloorMode.BILATERAL,
             truncated = false,
+            segments = emptyList(),
         )
 
     @Test
@@ -69,7 +70,7 @@ class SeriesIndexingTest {
 
         // The premise: the raw base is indeed shifted. It is verified rather than assumed, without
         // which the test could pass for the wrong reason.
-        val raw = SeriesBuilder.buildDetailed(events, maskOf(), FS_HZ, SeriesConfig.aasmV3())
+        val raw = SeriesBuilder.buildDetailed(events, maskOf(), FS_HZ, SeriesConfig.aasmV3(), emptyList())
         assertThat(raw.series).hasSize(1)
         assertThat(raw.series[0].clmIndices.toList()).containsExactly(2, 3, 4, 5)
 

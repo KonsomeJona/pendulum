@@ -2,9 +2,11 @@ package com.pendulum.phone.ui.model
 
 import com.pendulum.phone.ui.text.plural
 import com.pendulum.algo.model.PublicationGate
+import com.pendulum.algo.model.SeriesRule
 import com.pendulum.phone.db.ComparabilityRule
 import com.pendulum.phone.db.ComparableNight
 import com.pendulum.phone.db.NightSessionEntity
+import com.pendulum.phone.db.PlmResultEntity
 import com.pendulum.phone.R
 import com.pendulum.phone.ui.text.UiText
 import com.pendulum.phone.ui.text.text
@@ -98,6 +100,7 @@ object Mapping {
             plmiCount = publishableCount(n.plmi, n.gate),
             flags = flags,
             startWallMs = n.startWallMs,
+            zoneId = zone.id,
             revealedAtMs = n.revealedAtMs,
         )
     }
@@ -131,6 +134,18 @@ object Mapping {
      */
     fun publishableCount(perHour: Double?, gate: String): Double? =
         perHour?.takeIf { gate != PublicationGate.NO_PLMI.name }
+
+    /**
+     * The movements awake (PLMW) of the night on screen, or `null` when nothing counted them.
+     *
+     * Only the WASM rules define them. The row on display is the AASM's, whose count is 0 whatever
+     * the night held: the figure comes from the WASM row of the **same mask**, and the label names
+     * that rule. `plmw` absent is a night with no analysable time awake, hence no count either.
+     */
+    fun awakeMovements(results: List<PlmResultEntity>, maskSource: String): Int? =
+        results.firstOrNull { it.rule == SeriesRule.WASM_2016.name && it.maskSource == maskSource }
+            ?.takeIf { it.plmw != null }
+            ?.plmwCount
 
     /**
      * A night's rhythm, or `null` when there is nothing to show.

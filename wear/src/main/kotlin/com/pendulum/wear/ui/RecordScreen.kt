@@ -616,8 +616,10 @@ private fun stopReasonText(reason: StopReason): String = when (reason) {
     StopReason.WAKE_DETECTED -> stringResource(R.string.stopped_wake)
     StopReason.DISK_FULL -> stringResource(R.string.stopped_disk_full)
     StopReason.CRASH -> stringResource(R.string.stopped_crash)
+    // The only stop of this service without a reason of its own: `StopConditions.writeFailureReason`.
+    StopReason.UNKNOWN -> stringResource(R.string.stopped_write_failed)
     // A stop requested by the user does not need to be announced to the user.
-    StopReason.USER, StopReason.UNKNOWN -> ""
+    StopReason.USER -> ""
 }
 
 /** Comma as the thousands separator: the interface is in English. */

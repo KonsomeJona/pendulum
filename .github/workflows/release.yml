@@ -60,11 +60,15 @@ jobs:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           VERSION="${TAG#v}"
-          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+          # Anchored at both ends: `1.2.3; rm -rf .` is not a version, and what follows the numbers
+          # reaches a command line further down.
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
             echo "::error::'$TAG' is not a version tag (expected vMAJOR.MINOR.PATCH)."
             exit 1
           fi
           IFS='.' read -r MAJOR MINOR PATCH <<< "${VERSION%%-*}"
+          # Base 10 stated: bash reads `08` as octal, and refuses it.
+          MAJOR=$((10#$MAJOR)); MINOR=$((10#$MINOR)); PATCH=$((10#$PATCH))
           if [ "$MINOR" -gt 99 ] || [ "$PATCH" -gt 99 ]; then
             echo "::error::minor and patch must stay below 100 for versionCode to remain monotonic."
             exit 1
@@ -136,6 +140,8 @@ jobs:
       # count for them, and nothing proved the shipped time divisor was 1 any more.
       - name: Refuse to release unless every test passed
         run: |
+          python3 tools/ci/test_verifier_tests.py
+          python3 tools/ci/test_verifier_manifestes.py
           python3 tools/ci/verifier-tests.py \
             'format/build/test-results/test/*.xml' \
             'algo/build/test-results/test/*.xml' \
@@ -162,13 +168,22 @@ jobs:
       # Built to prove that they build, with the version read from the tag, and not kept. The file name
       # is the check: Gradle writes `-unsigned` only when no key was used.
       - name: Build both applications in release, unsigned
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
         run: |
           ./gradlew :phone:assembleRelease :phone:bundleRelease \
                     :wear:assembleRelease  :wear:bundleRelease --console=plain \
-                    -Ppendulum.versionName=${{ steps.version.outputs.name }} \
-                    -Ppendulum.versionCode=${{ steps.version.outputs.code }}
+                    "-Ppendulum.versionName=$VERSION_NAME" \
+                    "-Ppendulum.versionCode=$VERSION_CODE"
           ls -l phone/build/outputs/apk/release/phone-release-unsigned.apk \
                 wear/build/outputs/apk/release/wear-release-unsigned.apk
+
+      # The check of `ci.yml`: the schema this build exported must be the committed one.
+      - name: Check the Room schema is committed
+        run: |
+          git diff --exit-code -- phone/schemas
+          test -z "$(git status --porcelain -- phone/schemas)" || { git status --porcelain -- phone/schemas; exit 1; }
 
       - name: Create the draft release
         uses: softprops/action-gh-release@v2

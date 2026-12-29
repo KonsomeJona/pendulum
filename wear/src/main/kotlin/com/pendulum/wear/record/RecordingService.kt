@@ -35,6 +35,7 @@ import com.pendulum.wear.time.Durations
 import com.pendulum.wear.transfer.DataLayerTransfer
 import com.pendulum.wear.transfer.SyncWorker
 import com.pendulum.wear.ui.MainActivity
+import java.io.IOException
 import java.util.TimeZone
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
@@ -123,6 +124,9 @@ class RecordingService : Service() {
     private var offBodySeconds = 0L
     private val batterySeries = ArrayList<Int>(600)
     private var stopping = false
+
+    /** A write of the night's signal failed: no other is attempted, see [onWriteFailure]. */
+    private var writeFailed = false
 
     /**
      * Set first thing in [onDestroy], read by a [startSession] already running on the recording
@@ -228,7 +232,7 @@ class RecordingService : Service() {
     private fun onTimeoutCommon() {
         Log.w(TAG, "onTimeout: clean close then restart of a new session")
         handler.post {
-            finalizeSession(StopReason.MAX_DURATION)
+            finalizeSession(StopReason.MAX_DURATION, waitForTransfer = false)
             // A fresh session, with a new identifier, thirty seconds later. The restart goes
             // through WorkManager rather than an exact alarm: that avoids declaring
             // SCHEDULE_EXACT_ALARM for a path which, in principle, never runs.
@@ -257,6 +261,16 @@ class RecordingService : Service() {
             if (existing.isStale(System.currentTimeMillis())) {
                 Log.i(TAG, "resume refused: the night is over, finalising")
                 SyncWorker.enqueue(this, existing.sessionHex)
+                stopSelfClean()
+                return
+            }
+            // On the charger the night is over, and resuming it would record a bedside table and
+            // close as CHARGING a night that crashed hours earlier. Not closed from here either: a
+            // magnetic charger makes brief false contacts, and the watchdog already waits the
+            // minute that tells one from the other (`Watchdog.decide`).
+            val charging = getSystemService(BatteryManager::class.java)?.isCharging == true
+            if (charging && !com.pendulum.wear.time.Bench.IGNORE_CHARGER) {
+                Log.i(TAG, "resume left to the watchdog: the watch is on its charger")
                 stopSelfClean()
                 return
             }
@@ -331,13 +345,23 @@ class RecordingService : Service() {
             // sealed now, the marker rewritten and this service declared its writer, in one step
             // under `SessionCustody` — a crash close running at the same moment either sees the
             // writer and leaves the night alone, or has already closed it and we stop here.
-            val resumed = SessionCustody.claimResume(
+            val claim = SessionCustody.tryResume(
                 hex = existing.sessionHex,
                 token = token,
                 dir = sessionStore.sessionDir(existing.sessionHex),
                 nights = sessionStore.nights,
                 giveUp = { destroyed },
             ) { it.copy(modeFlags = m.modeFlags, nominalRateHz = m.rateHz) }
+            if (claim is SessionCustody.ResumeClaim.Failed) {
+                // As for a new night below: no state on disk, no recording. The night stays as it
+                // was, and the watchdog comes back to it.
+                Log.e(TAG, "the resume of ${existing.sessionHex} could not be written down", claim.cause)
+                src.stop()
+                source = null
+                stopSelfClean()
+                return
+            }
+            val resumed = (claim as? SessionCustody.ResumeClaim.Claimed)?.resumed
             if (resumed == null) {
                 Log.i(TAG, "resume abandoned: ${existing.sessionHex} is no longer open, or this instance was destroyed")
                 src.stop()
@@ -461,6 +485,7 @@ class RecordingService : Service() {
         schedule = TickSchedule(TICK_MS, startElapsedMs)
         silence = SensorSilence(startElapsedMs)
         stopping = false
+        writeFailed = false
 
         if (resume) {
             // The first block after a resume carries the trace of the interruption: without it,
@@ -482,6 +507,8 @@ class RecordingService : Service() {
         Watchdog.start(this)
         handler.postDelayed(::tick, TICK_MS)
         publishUiState()
+        // The notification posted by `onStartCommand` was built before the night existed.
+        updateNotification()
     }
 
     private fun stopSelfClean() {
@@ -496,12 +523,40 @@ class RecordingService : Service() {
     /** Samples, wherever they come from, go here and nowhere else. */
     private val sink = SampleSink { x, y, z, tsNs, arrivalNs, nowMs ->
         silence?.onSample(nowMs)
-        pipeline?.onEvent(x, y, z, tsNs, arrivalNs, nowMs)
+        writing { pipeline?.onEvent(x, y, z, tsNs, arrivalNs, nowMs) }
         // `nowMs` is `SystemClock.elapsedRealtime()`: the one clock that advances while the SoC
         // is suspended. Deciding the periods here, in the wake of a wake-up that draining the
         // FIFO causes anyway, costs no wake-up and bounds their latency by `maxReportLatencyUs`.
         periodic(nowMs)
     }
+
+    /**
+     * Runs a write of the night's signal. An `IOException` used to leave the recording thread and
+     * take the process down before the night was closed; it now closes the night. By the time one
+     * gets here, [SensorPipeline] has already tried again on a new chunk.
+     */
+    private inline fun writing(block: () -> Unit) {
+        if (writeFailed) return
+        try {
+            block()
+        } catch (e: IOException) {
+            onWriteFailure(e)
+        }
+    }
+
+    /**
+     * Posted, not run in line: the failure can come from the middle of a burst of samples. The
+     * space is read when the night closes, and says whether the disk was really full.
+     */
+    private fun onWriteFailure(e: IOException) {
+        if (writeFailed || stopping) return
+        writeFailed = true
+        Log.e(TAG, "the signal could not be written, closing the night", e)
+        handler.post { finalizeSession(StopConditions.writeFailureReason(freeBytes())) }
+    }
+
+    /** Null when the volume does not answer: `usableSpace` then says 0, as on a full disk. */
+    private fun freeBytes(): Long? = filesDir.takeIf { it.totalSpace > 0L }?.usableSpace
 
     /** Off-body stays wired straight to `SensorManager`: it does not go through [SensorPipeline],
      *  it is logged and never acted on, so there is nothing about it to simulate. */
@@ -578,10 +633,11 @@ class RecordingService : Service() {
         val charging = bm?.isCharging ?: false
         if (pct >= 0) batterySeries += pct
         if (offBody) offBodySeconds += sinceMs / 1_000
-        writeTelemetry(bm, pct, charging)
+        writing { writeTelemetry(bm, pct, charging) }
 
         val reason = stopConditions?.evaluate(
             nowMs = System.currentTimeMillis(),
+            elapsedMs = SystemClock.elapsedRealtime(),
             isCharging = charging,
             batteryPct = pct,
             freeBytes = filesDir.usableSpace,
@@ -598,6 +654,8 @@ class RecordingService : Service() {
             if (m != null && src != null) {
                 Log.w(TAG, "no sample for ${SensorSilence.LIMIT_MS} ms: registering the sensor again")
                 src.stop()
+                writing { pipeline?.onSensorRestarted(m.rateHz, SystemClock.elapsedRealtime()) }
+                if (writeFailed) return
                 src.start(m, handler, sink)
             }
         }
@@ -634,11 +692,12 @@ class RecordingService : Service() {
      */
     private fun writeTelemetry(bm: BatteryManager?, pct: Int, charging: Boolean) {
         val cs = store ?: return
-        if (!cs.chunkOpen) return
+        val pl = pipeline ?: return
+        if (!cs.telemetryFits) return
         val gm = gaps
         val writes = cs.consumeFlashWrites()
         val clipped = cs.consumeClippedSamples()
-        cs.writeTelemetry(
+        pl.writeTelemetry(
             TelemetryPoint(
                 elapsedRealtimeNs = SystemClock.elapsedRealtimeNanos(),
                 sensorTsNs = gm?.lastTimestampNs ?: 0L,
@@ -706,9 +765,13 @@ class RecordingService : Service() {
         mode = next
 
         src.stop()
-        pipeline?.flushBlock(SystemClock.elapsedRealtime())
-        store?.rotate(next.rateHz, next.modeFlags)?.let(::onChunkClosed)
-        if (next.rateHz != old.rateHz) pipeline?.onRateChanged(next.rateHz, SystemClock.elapsedRealtime())
+        writing {
+            pipeline?.rotate(next.rateHz, next.modeFlags, SystemClock.elapsedRealtime())
+            // At every step, not only when the rate changes: the sensor is registered again each
+            // time, and the interruption is ours, not a gap to count against the hardware.
+            pipeline?.onSensorRestarted(next.rateHz, SystemClock.elapsedRealtime())
+        }
+        if (writeFailed) return
         if (next.needsWakeLock) acquireWakeLock()
         src.start(next, handler, sink)
 
@@ -723,6 +786,12 @@ class RecordingService : Service() {
         updateNight { it.copy(lastChunkIndex = idx, lastWriteWallMs = closedAt) }
         marker = marker?.copy(lastChunkIndex = idx, lastWriteWallMs = closedAt)
         writeSidecar(null, null)
+        // Erased from the phone while it was being recorded. `AckObserver` asks the service to stop,
+        // but the system may refuse that request from the background; the recording stops here then.
+        if (sessionStore.isKnownErased(marker?.sessionHex ?: return)) {
+            handler.post { finalizeSession(StopReason.USER) }
+            return
+        }
         // One burst every three closed chunks, that is, a quarter of an hour. Going to one burst
         // per chunk would only multiply the cost by 1.7 — the fixed wake-up dominates the
         // transmission time — but as long as the battery budget is not measured, we keep the
@@ -803,7 +872,12 @@ class RecordingService : Service() {
 
     // --- closing ---
 
-    private fun finalizeSession(reason: StopReason) {
+    /**
+     * @param waitForTransfer false when the system only leaves the service a few seconds
+     *   ([onTimeout]): the last burst then goes on by itself, and `SyncWorker` covers what it
+     *   does not finish.
+     */
+    private fun finalizeSession(reason: StopReason, waitForTransfer: Boolean = true) {
         if (stopping) return
         stopping = true
         val m = marker
@@ -815,11 +889,20 @@ class RecordingService : Service() {
         offBodySensor?.let { getSystemService(SensorManager::class.java).unregisterListener(offBodyListener) }
         handler.removeCallbacksAndMessages(null)
 
-        pipeline?.flushBlock(SystemClock.elapsedRealtime())
-        store?.close()?.let { idx ->
-            closedChunks++
-            lastClosedIdx = idx
+        // A disk that refuses the last block must not keep the night from being closed and sent: the
+        // chunk left without its end marker is settled by `SyncWorker`, like that of a crash.
+        try {
+            if (!writeFailed) pipeline?.flushBlock(SystemClock.elapsedRealtime())
+            store?.close()?.let { idx ->
+                closedChunks++
+                lastClosedIdx = idx
+            }
+        } catch (e: IOException) {
+            Log.e(TAG, "the last chunk could not be closed", e)
+            store?.abandon()
         }
+        // That chunk is sent once sealed, so the total counts it (see `ChunkStore.chunkTotal`).
+        if (m != null) lastClosedIdx = ChunkStore.chunkTotal(lastClosedIdx, sessionStore.sessionDir(m.sessionHex)) - 1
         writeSidecar(System.currentTimeMillis(), reason)
 
         if (m != null) {
@@ -858,10 +941,14 @@ class RecordingService : Service() {
                     Log.w(TAG, "final burst failed", e)
                 }
             }
-            try {
-                task.get(90, java.util.concurrent.TimeUnit.SECONDS)
-            } catch (e: Exception) {
-                Log.w(TAG, "final burst did not finish within the timeout", e)
+            if (waitForTransfer) {
+                try {
+                    task.get(90, java.util.concurrent.TimeUnit.SECONDS)
+                } catch (e: Exception) {
+                    Log.w(TAG, "final burst did not finish within the timeout", e)
+                }
+            } else {
+                SyncWorker.enqueue(this, m.sessionHex)
             }
         }
 
@@ -880,29 +967,34 @@ class RecordingService : Service() {
         stopSelfClean()
     }
 
+    /** The sidecar describes the night, it does not carry it: a failed write is logged. */
     private fun writeSidecar(endWallMs: Long?, reason: StopReason?) {
         val m = marker ?: return
-        sessionStore.writeSidecar(
-            m.sessionHex,
-            Sidecar(
-                startWallMs = m.startWallMs,
-                endWallMs = endWallMs,
-                zoneId = m.zoneId,
-                nominalRateHz = m.nominalRateHz,
-                measuredRateHz = gaps?.measuredRateHz ?: 0.0,
-                modeFlags = m.modeFlags,
-                degradationStep = gaps?.step ?: 0,
-                gapCount = gaps?.gapCount ?: 0,
-                gapTotalMs = gaps?.gapTotalMs ?: 0,
-                offBodySeconds = offBodySeconds,
-                samples = store?.totalSamples ?: 0,
-                bytes = store?.totalBytes ?: 0,
-                totalChunks = lastClosedIdx + 1,
-                stopReason = reason,
-                batterySeries = batterySeries.toList(),
-            ),
-        )
+        try {
+            sessionStore.writeSidecar(m.sessionHex, sidecar(m, endWallMs, reason))
+        } catch (e: Exception) {
+            Log.w(TAG, "sidecar of ${m.sessionHex} not written", e)
+        }
     }
+
+    private fun sidecar(m: SessionMarker, endWallMs: Long?, reason: StopReason?) =
+        Sidecar(
+            startWallMs = m.startWallMs,
+            endWallMs = endWallMs,
+            zoneId = m.zoneId,
+            nominalRateHz = m.nominalRateHz,
+            measuredRateHz = gaps?.measuredRateHz ?: 0.0,
+            modeFlags = m.modeFlags,
+            degradationStep = gaps?.step ?: 0,
+            gapCount = gaps?.gapCount ?: 0,
+            gapTotalMs = gaps?.gapTotalMs ?: 0,
+            offBodySeconds = offBodySeconds,
+            samples = store?.totalSamples ?: 0,
+            bytes = store?.totalBytes ?: 0,
+            totalChunks = lastClosedIdx + 1,
+            stopReason = reason,
+            batterySeries = batterySeries.toList(),
+        )
 
     // --- utilities ---
 
@@ -955,7 +1047,15 @@ class RecordingService : Service() {
                 gapCount = gaps?.gapCount ?: 0,
                 gapTotalMs = gaps?.gapTotalMs ?: 0,
                 modeLabel = m?.label ?: "",
-                chunksPending = Preflight.pendingChunkCount(sessionStore.chunksRoot),
+                // This night's closed chunks only: the one being written cannot have been sent, and
+                // those of earlier nights are counted before the start.
+                chunksPending = marker?.let { m ->
+                    Preflight.closedChunksPending(
+                        sessionStore.sessionDir(m.sessionHex),
+                        chunkOpen = store?.chunkOpen == true,
+                        closed = lastClosedIdx + 1,
+                    )
+                } ?: 0,
                 chunksTotal = lastClosedIdx + 1,
                 syncBacklogged = backlogged,
             ),
@@ -991,7 +1091,8 @@ class RecordingService : Service() {
     }
 
     private fun buildNotification(finalizing: Boolean = false): Notification {
-        val elapsed = SystemClock.elapsedRealtime() - startElapsedMs
+        // Built once before the night exists, by `promoteToForeground`: the start is not known yet.
+        val elapsed = if (startElapsedMs == 0L) 0L else SystemClock.elapsedRealtime() - startElapsedMs
         val text = if (finalizing) {
             getString(R.string.notif_text_finalizing)
         } else {
@@ -999,7 +1100,11 @@ class RecordingService : Service() {
                 R.string.notif_text,
                 formatElapsed(elapsed),
                 "%.1f".format((store?.totalBytes ?: 0) / 1_048_576.0),
-                batterySeries.lastOrNull() ?: 0,
+                // The series only starts with the first minute.
+                batterySeries.lastOrNull()
+                    ?: getSystemService(BatteryManager::class.java)
+                        ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                    ?: 0,
             )
         }
         val open = PendingIntent.getActivity(

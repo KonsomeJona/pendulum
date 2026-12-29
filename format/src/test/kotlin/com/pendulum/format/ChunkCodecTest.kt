@@ -726,4 +726,62 @@ class ChunkCodecTest {
                 "0000000000000000008ceff000000089cff000000086aff00000008454e445045" +
                 "4e4421020000000c0000000000000068e2e501e60000000000cf79"
     }
+
+    @Test
+    fun `four bytes of the end marker inside a damaged block do not hide the blocks behind it`() {
+        val out = ByteArrayOutputStream()
+        val w = ChunkWriter(out, header())
+        for (k in 0 until 5) w.writeFlat(50, k * 50 * stepNs, mark = k + 1)
+        w.finish()
+        val raw = out.toByteArray()
+        // Block 1 is damaged, and its samples happen to contain "ENDP".
+        val inBlock1 = ChunkFormat.HEADER_SIZE + blockSize(50) + ChunkFormat.BLOCK_HEADER_SIZE + 60
+        "ENDP".toByteArray(Charsets.US_ASCII).copyInto(raw, inBlock1)
+
+        val chunk = ChunkReader.read(ByteArrayInputStream(raw))
+        assertThat(chunk.blocks).hasSize(4)
+        assertThat(chunk.scan.complete).isTrue()
+        assertThat(chunk.scan.truncatedTail).isFalse()
+        // One damaged block, however many times its bytes look like the start of an end marker.
+        assertThat(chunk.scan.corruptBlocks).isEqualTo(1)
+        val range = chunk.scan.damagedRanges.single()
+        assertThat(range.byteLength).isEqualTo(blockSize(50).toLong())
+        assertThat(chunk.scan.resyncSkippedBytes).isEqualTo(blockSize(50).toLong())
+        // From the last sample of block 0 to the first one of block 2.
+        assertThat(range.missingDurationNs).isEqualTo(chunk.blocks[1].tFirstNs - chunk.blocks[0].tLastNs)
+    }
+
+    @Test
+    fun `two damaged blocks in a row still count for two, with or without a false end marker`() {
+        val out = ByteArrayOutputStream()
+        val w = ChunkWriter(out, header())
+        for (k in 0 until 5) w.writeFlat(50, k * 50 * stepNs, mark = k + 1)
+        w.finish()
+        val raw = out.toByteArray()
+        val samples = ChunkFormat.HEADER_SIZE + blockSize(50) + ChunkFormat.BLOCK_HEADER_SIZE + 60
+        "ENDP".toByteArray(Charsets.US_ASCII).copyInto(raw, samples)
+        "ENDP".toByteArray(Charsets.US_ASCII).copyInto(raw, samples + 90)
+        // Block 2 damaged too, by a flipped byte.
+        raw[samples + blockSize(50)] = (raw[samples + blockSize(50)].toInt() xor 0x55).toByte()
+
+        val scan = ChunkReader.read(ByteArrayInputStream(raw)).scan
+        assertThat(scan.blockCount).isEqualTo(3)
+        assertThat(scan.corruptBlocks).isEqualTo(2)
+        assertThat(scan.damagedRanges).hasSize(2)
+        assertThat(scan.damagedRanges.sumOf { it.byteLength }).isEqualTo(2L * blockSize(50))
+    }
+
+    @Test
+    fun `an impossible value under a valid CRC is an unreadable file`() {
+        val out = ByteArrayOutputStream()
+        ChunkWriter(out, header()).finish()
+        val raw = out.toByteArray()
+        putShortLe(raw, 12, 0)
+        putShortLe(
+            raw, ChunkFormat.HEADER_SIZE - 2,
+            ChunkFormat.crc16(raw, 0, ChunkFormat.HEADER_SIZE - 2),
+        )
+        assertThatThrownBy { ChunkReader.read(ByteArrayInputStream(raw)) }
+            .isInstanceOf(IOException::class.java)
+    }
 }

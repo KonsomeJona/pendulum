@@ -71,6 +71,20 @@ class StopConditions(
         const val MIN_FREE_BYTES = 50L * 1024 * 1024
 
         /**
+         * The reason of a night closed because the disk refused the signal, twice.
+         *
+         * [StopReason.DISK_FULL] only when the space is short, by the bound that stops a night in
+         * [evaluate]: a write can fail with gigabytes free, and "disk full" then sent the user
+         * looking for something to delete. Otherwise [StopReason.UNKNOWN]: the format has no code
+         * for a refused write, adding one would break a phone that does not know it, and `CRASH`
+         * makes the phone announce that the watch restarted, which is false.
+         *
+         * @param freeBytes `usableSpace`, null when the volume does not answer.
+         */
+        fun writeFailureReason(freeBytes: Long?): StopReason =
+            if (freeBytes != null && freeBytes < MIN_FREE_BYTES) StopReason.DISK_FULL else StopReason.UNKNOWN
+
+        /**
          * The first occurrence of the local time `stopAtLocalMinutes` (minutes since midnight)
          * **after** the start's minute, in [zone]: the same day if the start is before it, the
          * next day otherwise. Computed by the calendar, so a change of time during the night
@@ -105,20 +119,28 @@ class StopConditions(
 
         /**
          * The `plannedStopWallMs` of a new night's marker: the nearer of "ten hours of night"
-         * and the cut-off. Here rather than private to `RecordingService`, so that the resume
-         * tests check the value the service writes and not a copy of its formula.
+         * and the cut-off, the cut-off never counting before an hour of night, as in [evaluate].
+         * Without that hour, a night started at 09:30 for 10:00 was announced to the phone as
+         * ending at 10:00, and a restart at 10:05 closed it as past its time. Here rather than
+         * private to `RecordingService`, so that the resume tests check the value the
+         * service writes and not a copy of its formula.
          */
         fun plannedStopWallMs(startWallMs: Long, stopAtLocalMinutes: Int, zone: TimeZone): Long = minOf(
             startWallMs + MAX_DURATION_MS,
-            cutoffWallMs(startWallMs, stopAtLocalMinutes, zone),
+            maxOf(
+                cutoffWallMs(startWallMs, stopAtLocalMinutes, zone),
+                startWallMs + MIN_DELAY_BEFORE_CUTOFF_MS,
+            ),
         )
     }
 
-    private var chargingSinceMs = 0L
+    private var chargingSinceMs: Long? = null
 
     /**
      * @param wakeRatio fraction of the 30 s epochs above the locomotion threshold over the last
      *   ten minutes, within `0..1`.
+     * @param elapsedMs the boot clock, for the charger's minute alone: a wall clock set forward by
+     *   the network during a false contact would close the night at once.
      */
     fun evaluate(
         nowMs: Long,
@@ -126,17 +148,18 @@ class StopConditions(
         batteryPct: Int,
         freeBytes: Long,
         wakeRatio: Double,
+        elapsedMs: Long = nowMs,
     ): StopReason? {
         // The bench override applies **here only**: the debounce counter keeps running, only the
         // stop is withheld. A bench that did not count charging would no longer be testing the
         // same code as a real night.
         if (isCharging) {
-            if (chargingSinceMs == 0L) chargingSinceMs = nowMs
-            if (nowMs - chargingSinceMs >= chargingDebounceMs && !ignoreCharger) {
+            val since = chargingSinceMs ?: elapsedMs.also { chargingSinceMs = it }
+            if (elapsedMs - since >= chargingDebounceMs && !ignoreCharger) {
                 return StopReason.CHARGING
             }
         } else {
-            chargingSinceMs = 0L
+            chargingSinceMs = null
         }
 
         if (batteryPct in 0..LOW_BATTERY_PCT) return StopReason.LOW_BATTERY

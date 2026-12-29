@@ -75,6 +75,7 @@ class GroundTruth(
     val mask: SleepMask,
     val expectedPlmiAasm: Double,
     val expectedPlmiWasm: Double,
+    /** Under the WASM rules, the only ones that define it. */
     val expectedPlmw: Double,
     val expectedPi: Double,
     val expectedTstMin: Double,

@@ -128,9 +128,10 @@ object Calibration {
             //    hole counts stopped being comparable, which is the one thing this standard exists
             //    to make possible. The blind zone bounds the ringing for the *detector*; it never
             //    protected the gain, because this loop never looked at it.
+            //  - OFF_BODY: a watch being handled says nothing of the sleeper's amplitudes.
             //  - TRUNCATED: an event clipped by a segment edge has its peak measured on a partial
             //    event, which biases the median downwards.
-            if ((c.flags and (ClmFlags.IN_BLIND_ZONE or ClmFlags.TRUNCATED)) != 0) continue
+            if ((c.flags and (ClmFlags.IN_BLIND_ZONE or ClmFlags.OFF_BODY or ClmFlags.TRUNCATED)) != 0) continue
             if (!c.peakAmpG.isNaN()) peaks.add(c.peakAmpG)
             if (!c.noiseFloorG.isNaN()) floors.add(c.noiseFloorG)
         }

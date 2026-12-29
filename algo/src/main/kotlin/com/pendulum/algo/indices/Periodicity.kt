@@ -119,7 +119,7 @@ object Periodicity {
         mask: SleepMask,
         fsHz: Double,
         cfg: PeriodicityConfig = PeriodicityConfig(),
-        segments: List<Segment> = emptyList(),
+        segments: List<Segment>,
     ): PiResult = detail(clms, mask, fsHz, cfg, segments).pi
 
     /** Same computation as [ferriIndex], but with the detail of the runs. */
@@ -128,7 +128,7 @@ object Periodicity {
         mask: SleepMask,
         fsHz: Double,
         cfg: PeriodicityConfig = PeriodicityConfig(),
-        segments: List<Segment> = emptyList(),
+        segments: List<Segment>,
     ): PiDetail {
         require(fsHz > 0.0) { "fsHz must be > 0" }
         val chains = sleepClmChains(clms, mask, segments)

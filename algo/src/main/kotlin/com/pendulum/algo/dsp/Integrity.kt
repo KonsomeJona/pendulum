@@ -34,9 +34,10 @@ object BlockFlags {
 /**
  * Step −1 — integrity checks. **The algo trusts nothing.**
  *
- * Rationale, literally (§2, step −1): the format's CRC16 covers **only the payload**. `count`,
- * `tFirstNs`, `tLastNs` and `flags` in the block header are not protected. A corrupted time base
- * therefore crosses the decoder in silence — and the whole v2 chain rests on the timestamps (`fs`
+ * Rationale, literally (§2, step −1): the CRC of a block covers its header and its payload, so
+ * it catches what the transfer or the storage damages. It says nothing of a value that was already
+ * wrong when the watch wrote it: a sensor that delivers an impossible timestamp gets a valid CRC
+ * around it. Such a time base crosses the decoder in silence — and the whole v2 chain rests on the timestamps (`fs`
  * estimation, resampling, CLM durations, IMI). A single block with a corrupted timestamp shifts
  * the whole downstream timeline by several seconds, which makes every event at a class boundary
  * switch class.

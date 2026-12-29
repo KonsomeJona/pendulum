@@ -91,6 +91,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         // its unfinished chunks can be sealed.
         val dirs = store.chunksRoot.listFiles()?.filter { it.isDirectory } ?: emptyList()
         val activeHex = store.readMarker()?.sessionHex
+        var storeLeft = false
         for (dir in dirs) {
             val hex = dir.name
             // The acknowledgement is re-read and applied **before** anything is pushed. Without
@@ -125,7 +126,8 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                 // Fully acknowledged session: the directory holds nothing but its sidecar any
                 // more, so it is released. This is the quota purge, done as we go. Its state is
                 // outside `chunks/` and stays.
-                if (hex != activeHex && hex != SessionCustody.writerHex) dir.deleteRecursively()
+                val released = releaseEmptied(dir, activeHex, SessionCustody.writerHex) { DataLayerTransfer.clearItems(ctx, it) }
+                if (released == Release.STORE_LEFT) storeLeft = true
                 continue
             }
             // Two catch-ups can run at once (see the close branch above): a push that loses its
@@ -137,7 +139,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                 return@withContext Result.retry()
             }
         }
-        Result.success()
+        if (storeLeft) Result.retry() else Result.success()
     }
 
     /**
@@ -173,6 +175,36 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                 totalChunks = close.totalChunks,
                 reason = close.reason,
             )
+        }
+
+        /** What [releaseEmptied] did with a night's directory. */
+        internal enum class Release {
+            /** Still open, or being written: left alone. */
+            KEPT,
+            RELEASED,
+
+            /** Items left in the store: the directory stays, and the catch-up comes back. */
+            STORE_LEFT,
+        }
+
+        /**
+         * Releases the directory of a night whose chunks are all gone, once its items are gone from
+         * the store too. The directory is what brings a later catch-up back to this night: deleted
+         * while the store did not answer, it left items nothing would ever have cleared.
+         *
+         * @param clearItems `DataLayerTransfer.clearItems`; false when the store did not answer.
+         */
+        internal fun releaseEmptied(
+            dir: File,
+            activeHex: String?,
+            writerHex: String?,
+            clearItems: (String) -> Boolean,
+        ): Release {
+            val hex = dir.name
+            if (hex == activeHex || hex == writerHex) return Release.KEPT
+            if (!clearItems(hex)) return Release.STORE_LEFT
+            dir.deleteRecursively()
+            return Release.RELEASED
         }
 
         const val UNIQUE_NAME = "pendulum-transfer"

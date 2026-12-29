@@ -988,7 +988,7 @@ private class Generator(private val spec: NightSpec, private val seed: Long) {
             mask = mask,
             expectedPlmiAasm = aasm.plmi,
             expectedPlmiWasm = wasm.plmi,
-            expectedPlmw = aasm.plmw,
+            expectedPlmw = wasm.plmw,
             expectedPi = pi.periodicityIndex,
             expectedTstMin = mask.tstMin,
             expectedSptMin = mask.sptMin,
@@ -1020,6 +1020,7 @@ private class Generator(private val spec: NightSpec, private val seed: Long) {
             rhythm = rhythm,
             floorMode = FloorMode.BILATERAL,
             truncated = spec.truncateAtH != null,
+            segments = segments,
             truncatedSeriesDropped = built.truncatedSeriesDropped,
             paramsHash = "truth",
         )

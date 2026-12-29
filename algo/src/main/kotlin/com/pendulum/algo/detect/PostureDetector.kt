@@ -137,8 +137,12 @@ object PostureDetector {
         return false
     }
 
-    /** Does `g_u` stay within the `stableDeg` cone around `g_u(ref)` over `[from, to)`? */
+    /**
+     * Does `g_u` stay within the `stableDeg` cone around `g_u(ref)` over `[from, to)`? An empty
+     * window has held nothing: at a segment edge there is no orientation to call persistent.
+     */
     private fun holdsCone(g: TriAxial, ref: Int, from: Int, to: Int, stableDeg: Double): Boolean {
+        if (to <= from) return false
         var j = from
         while (j < to) {
             val a = Gravity.angleDeg(g, ref, j)

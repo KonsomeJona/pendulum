@@ -415,4 +415,56 @@ class TimelineTest {
         }
         return out
     }
+
+    /**
+     * The watch falls back from 50 to 25 Hz during the night. Against the step of the session, the
+     * regular 40 ms between two blocks at 25 Hz read as a hole of one sample at every block.
+     */
+    @Test
+    fun `a night that falls back to 25 Hz has no gap where nothing is missing`() {
+        val blocks = ArrayList<SimpleBlock>()
+        var t = 1_000_000_000L
+        repeat(10) { val b = block(t, 100).copy(nominalHz = 50.0); blocks.add(b); t = b.tLastNs + stepNs }
+        repeat(8) { val b = block(t, 100, 25.0).copy(nominalHz = 25.0); blocks.add(b); t = b.tLastNs + 2 * stepNs }
+
+        val tl = TimelineBuilder.build(blocks, fs)
+
+        assertThat(tl.integrity.blocksRejected).isZero()
+        assertThat(tl.gaps).isEmpty()
+        assertThat(tl.segments).hasSize(1)
+    }
+
+    /**
+     * Ten minutes at rest, right after the case was turned over. The window that breaks the first
+     * run is itself the first of the second one; dropped, it made nine minutes out of ten and the
+     * table was never found.
+     */
+    @Test
+    fun `a watch put down again in another orientation is off-body from the first minute`() {
+        val n = 100
+        val blocks = ArrayList<SimpleBlock>()
+        val minute = 60_000_000_000L
+        var t = 0L
+        while (t < 15 * minute) {
+            val x = FloatArray(n); val y = FloatArray(n); val z = FloatArray(n)
+            for (i in 0 until n) {
+                val at = t + i * stepNs
+                when {
+                    at < 3 * minute -> z[i] = 1f
+                    at < 13 * minute -> x[i] = 1f
+                    // Worn again: 50 mg of movement, far above the criterion.
+                    else -> z[i] = 1f + 0.05f * sin(2 * PI * at / 1e9).toFloat()
+                }
+            }
+            // One second later: an instant of zero is refused by the integrity checks.
+            val start = t + 1_000_000_000L
+            blocks.add(SimpleBlock(start, start + (n - 1) * stepNs, 0, x, y, z))
+            t += n * stepNs
+        }
+
+        val tl = TimelineBuilder.build(blocks, fs)
+
+        assertThat(tl.offBody).hasSize(1)
+        assertThat(tl.offBody.single().length / fs).isBetween(599.0, 601.0)
+    }
 }

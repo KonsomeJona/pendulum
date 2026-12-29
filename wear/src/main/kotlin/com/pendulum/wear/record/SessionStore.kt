@@ -116,11 +116,17 @@ class SessionStore(
      * also when a state cannot be read — a night is not resumed on the strength of a file we
      * could not read, and picking the next most recent instead could resume the wrong one.
      */
-    fun readMarker(): SessionMarker? = try {
-        SessionCustody.latestOpen(nights)?.marker
+    fun readMarker(): SessionMarker? = readOpenNight().marker
+
+    /**
+     * [readMarker], telling "no night is open" from "the states could not be read": the watchdog
+     * may cancel itself on the first answer, never on the second.
+     */
+    fun readOpenNight(): OpenNight = try {
+        OpenNight(SessionCustody.latestOpen(nights)?.marker, readable = true)
     } catch (e: Exception) {
         Log.w(TAG, "night states unreadable", e)
-        null
+        OpenNight(null, readable = false)
     }
 
     /**
@@ -129,6 +135,17 @@ class SessionStore(
      * fails and is retried, rather than guessing either way.
      */
     fun isErased(hex: String): Boolean = nights.read(hex)?.state == NightState.ERASED
+
+    /**
+     * [isErased] for the recording thread, where nothing is announced: a state that cannot be read
+     * is not an erased night. The recording goes on, and the next chunk asks again.
+     */
+    fun isKnownErased(hex: String): Boolean = try {
+        isErased(hex)
+    } catch (e: Exception) {
+        Log.w(TAG, "state of night $hex unreadable, taken for not erased", e)
+        false
+    }
 
     private fun recordToJson(r: NightRecord): JSONObject = markerToJson(r.marker).apply {
         put("state", r.state.name)
@@ -370,6 +387,9 @@ internal fun fsyncDir(dir: File) {
         Log.w("PendulumStore", "fsync of $dir failed", e)
     }
 }
+
+/** What [SessionStore.readOpenNight] found: no night, a night, or states it could not read. */
+data class OpenNight(val marker: SessionMarker?, val readable: Boolean)
 
 /** Where a night stands. See [SessionCustody] for who moves it, and when. */
 enum class NightState {

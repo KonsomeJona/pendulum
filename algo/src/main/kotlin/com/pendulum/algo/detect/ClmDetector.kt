@@ -127,7 +127,7 @@ data class ClmConfig(
  *  5. classification by duration, then GBM with refractory period, posture, blind zone.
  *
  * Priority order of the single reject reason carried by [Clm.reject]:
- * `MORPHOLOGY` > `TRUNCATED` > `TOO_SHORT` > `BLIND_ZONE` > `POSTURAL` > `GROSS_BODY`.
+ * `MORPHOLOGY` > `TRUNCATED` > `TOO_SHORT` > `BLIND_ZONE` > `OFF_BODY` > `POSTURAL` > `GROSS_BODY`.
  * Morphology comes before duration because the specification evaluates it at step 5.4, before
  * classification 5.5; consequence worth knowing: with `morphologyWinSec == minDurSec` (default),
  * `TOO_SHORT` is only reachable by lowering `morphologyWinSec`. The **flags**, by contrast, are
@@ -139,6 +139,11 @@ data class ClmConfig(
  */
 object ClmDetector {
 
+    /**
+     * @param offBody the stretches where the watch was not worn, as the timeline found them. They
+     *   leave the denominator there, so a movement that touches one must leave the numerator here:
+     *   it is the case being handled, not a leg.
+     */
     fun detect(
         env: DualEnvelope,
         floor: Signal1D,
@@ -146,6 +151,7 @@ object ClmDetector {
         gravity: TriAxial,
         segments: List<Segment>,
         blindZones: List<Segment>,
+        offBody: List<Segment>,
         postures: List<PostureChange>,
         calibration: NightCalibration,
         cfg: ClmConfig = ClmConfig(),
@@ -158,7 +164,7 @@ object ClmDetector {
         }
         require(gravity.n == n) { "gravity must share the envelope grid" }
         return Detection(
-            env, floor, floorExtrapolated, gravity, blindZones, postures, calibration, cfg, postureCfg,
+            env, floor, floorExtrapolated, gravity, blindZones, offBody, postures, calibration, cfg, postureCfg,
         ).detectAll(segments)
     }
 }
@@ -170,6 +176,7 @@ private class Detection(
     private val floorExtrapolated: BooleanArray,
     private val gravity: TriAxial,
     private val blindZones: List<Segment>,
+    private val offBody: List<Segment>,
     private val postures: List<PostureChange>,
     calibration: NightCalibration,
     private val cfg: ClmConfig,
@@ -350,6 +357,8 @@ private class Detection(
         val morphoOk = morphologyOk(onsetIdx, offsetIdx)
         val inBlind = blindZones.any { overlaps(onsetIdx, offsetIdx, it) }
         if (inBlind) flags = flags or ClmFlags.IN_BLIND_ZONE
+        val notWorn = offBody.any { overlaps(onsetIdx, offsetIdx, it) }
+        if (notWorn) flags = flags or ClmFlags.OFF_BODY
         if (truncated) flags = flags or ClmFlags.TRUNCATED
         if (durSamples > maxDur) flags = flags or ClmFlags.LM_LONG
 
@@ -373,6 +382,7 @@ private class Detection(
             truncated -> ClmRejectReason.TRUNCATED
             durSamples < minDur -> ClmRejectReason.TOO_SHORT
             inBlind -> ClmRejectReason.BLIND_ZONE
+            notWorn -> ClmRejectReason.OFF_BODY
             postural -> ClmRejectReason.POSTURAL
             gbm -> ClmRejectReason.GROSS_BODY
             else -> null

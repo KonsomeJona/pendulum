@@ -164,7 +164,7 @@ Convention: `fs` is the real frequency, estimated then brought back to exactly 5
 
 ### Step −1 — Integrity checks at the input (the algo trusts nothing)
 
-The CRC16 of the format covers **only the payload**: `count`, `tFirstNs`, `tLastNs` and `flags` of the block header are not protected. A corrupted time base therefore passes the decoder silently, and the whole v2 chain rests on the timestamps (`fs` estimation, resampling, durations, IMI). **The `algo` module must therefore revalidate temporal consistency itself**, independently of what `:format` accepted. This is a design requirement, not a precaution: without it, a corrupted block shifts the whole downstream timeline.
+The CRC16 of a block covers its header and its payload, but it says nothing of a value that was already wrong when the watch wrote it: an impossible sensor timestamp carries a valid CRC. Such a time base passes the decoder silently, and the whole v2 chain rests on the timestamps (`fs` estimation, resampling, durations, IMI). **The `algo` module must therefore revalidate temporal consistency itself**, independently of what `:format` accepted. This is a design requirement, not a precaution: without it, a corrupted block shifts the whole downstream timeline.
 
 Checks, in this order, all O(n):
 
@@ -184,7 +184,7 @@ Checks, in this order, all O(n):
 
 **Why check no. 3 measures against the block and not against the session.** A night is not recorded at a single rate. Auto-degradation step 3 re-registers the sensor at 25 Hz in the middle of the night and forces a chunk rotation, so the new rate is carried by the *next* header — the watch records the change correctly ([`CAPTURE-ARCHITECTURE.md`](CAPTURE-ARCHITECTURE.md) §3.3). Compared with the session nominal, read from the first chunk, every block recorded after the degradation shows a 50 % deviation against a 20 % tolerance and is rejected as `IMPLAUSIBLE_RATE`: the recording is thrown away precisely when degrading had managed to save it. `SampleBlock` therefore carries the nominal of the header that delivered it, and the session-wide `nominalHz` handed to `Integrity.check` stays the **fallback**, for a producer that has no header to declare — the synthetic generator, a block built by hand in a test. Nothing is lost on the detection side: a genuinely corrupted time base still fails the check, since the deviation is then measured against the rate the block's own header declares.
 
-Every rejected block is converted into a **gap** of its nominal duration and handled by the gap policy of step 0. The number of blocks rejected per check is published in `IntegrityReport` and must appear in the night's quality report: a rejection rate > 1 % invalidates the night.
+Every rejected block is converted into a **gap** of its nominal duration and handled by the gap policy of step 0. The number of blocks rejected per check is published in `IntegrityReport` and the rejected fraction appears in the night's quality report; no threshold on it in the algorithm discards the night. The phone has one for display: above 5 % (`WakingMachine.MAX_INTEGRITY_REJECTED`) the waking screen announces that the analysis did not assemble a usable signal.
 
 Note on `ChunkFormat.toRaw`: the compilation defect reported (`Math.round(Double)` returns a `Long`, and `Long.coerceIn(Int, Int)` does not exist) is a bug of the `:format` module, not of `:algo`. But it has a consequence for us: **a badly implemented saturation produces a sign wrap** (±16 g flipping from one extreme to the other between two neighbouring samples). Check no. 8 detects it independently of the fix for that bug — which is exactly why it is there. Do not remove it once `:format` is fixed.
 
@@ -307,7 +307,7 @@ Two literal implementations, never a single parameter.
 
 ```
 PLMI = plmsCount / TST_analysable_heures
-PLMW = plmwCount / WASO_analysable_heures
+PLMW = plmwCount / WASO_analysable_heures      (WASM_2016; no value under AASM_V3)
 ```
 
 `TST_analysable` = TST ∩ (valid segments) ∩ (outside blind zones) ∩ (outside off-body) ∩ (outside warmup).
@@ -417,7 +417,7 @@ snrCal   = gainCal / floorCal
 
 **Fallback if the ritual is not performed** (the user forgets, the screen does not appear): use as the internal gain reference the **median of the peak amplitudes of the night's gross body movements**. Turns are a physiologically stereotyped event, frequent (20–60/night) and of relatively stable amplitude (Sicbaldi: 377 ± 63 mg during sleep, a CV of 17 % across subjects). It is a poorer internal standard than the ritual, but much better than nothing. The field `gainSource ∈ {RITUAL, GROSS_BODY, NONE}` must accompany **every** published PLMI.
 
-**That median takes real turns and nothing else.** Inside a hole the movement channel is fed zeros (step 0), and the step back to gravity at the end of the hole rings through the 0.5 Hz high-pass at 390–550 mg on the coarse envelope — *larger* than a real turn, which is the 377 ± 63 mg quoted just above. The artefact is therefore classified `GROSS_BODY`, and left in the median it pulled the night's only gain reference upward by an amount that depends on how many FIFO holes the night happened to contain: two nights with different hole counts stopped being comparable, which is the one thing this internal standard exists to make possible. `Calibration.fromGrossBodyMovements` skips every event carrying `IN_BLIND_ZONE`, and `TRUNCATED` with it — an event clipped by a segment edge has its peak measured on a partial event, which biases the median the other way. The filter is on the **flags** and not on `reject`: a gross body movement always carries `reject == GROSS_BODY`, so filtering on the reason would hide everything else. The blind zone was already bounding this ringing for the *detector*; it never protected the gain, because this median never looked at it. The zero injection of `Gravity.split` is deliberately untouched — it is specified at step 0 above and the 2 s blind zone is sized for the ringing it causes; the leak was one module downstream, and that is where it is closed.
+**That median takes real turns and nothing else.** Inside a hole the movement channel is fed zeros (step 0), and the step back to gravity at the end of the hole rings through the 0.5 Hz high-pass at 390–550 mg on the coarse envelope — *larger* than a real turn, which is the 377 ± 63 mg quoted just above. The artefact is therefore classified `GROSS_BODY`, and left in the median it pulled the night's only gain reference upward by an amount that depends on how many FIFO holes the night happened to contain: two nights with different hole counts stopped being comparable, which is the one thing this internal standard exists to make possible. `Calibration.fromGrossBodyMovements` skips every event carrying `IN_BLIND_ZONE`, `OFF_BODY` (a watch being handled says nothing of the sleeper's amplitudes), and `TRUNCATED` with them — an event clipped by a segment edge has its peak measured on a partial event, which biases the median the other way. The filter is on the **flags** and not on `reject`: a gross body movement always carries `reject == GROSS_BODY`, so filtering on the reason would hide everything else. The blind zone was already bounding this ringing for the *detector*; it never protected the gain, because this median never looked at it. The zero injection of `Gravity.split` is deliberately untouched — it is specified at step 0 above and the 2 s blind zone is sized for the ringing it causes; the leak was one module downstream, and that is where it is closed.
 
 **Associated regression test (T11)**: multiply the whole movement channel of a synthetic night by 0.6 then 1.8 (loose / tight strap). Calibration on → PLMI deviation ≤ 10 %. Calibration off → expected deviation > 40 %. This is the test that **proves** that part B is good for something; if it does not show that gap, part B is folklore and must be removed.
 
@@ -541,6 +541,8 @@ The intervals passed in `ignoreIntervals` are **neutralised**: the epoch contain
 
 #### 3.6.4 Fusion with Health Connect, in four steps
 
+**What is wired (December 2026).** This section is the design. The application runs `MaskFusion.align`, which measures λ, κ and ΔTST and returns them with the analysis, and it computes the four results of step 4. **λ is not applied** to the Health Connect windows, no `HC_LAG_SUSPECT` is raised, and `fuse`, `fitCorrection` and `applyCorrection` are tested but called by nothing: the accelerometric mask is never corrected, and no mask is ever `FUSED`.
+
 ```
 1. TEMPORAL REALIGNMENT. Build s_accel(k) ∈ {0,1} (immobile) and s_hc(k) ∈ {0,1} (SLEEP*)
    on the same 5 s grid. Search for the offset λ ∈ [−10 min, +10 min] maximising agreement.
@@ -560,7 +562,7 @@ The intervals passed in `ignoreIntervals` are **neutralised**: the epoch contain
 
 **Before any of that, the external windows are clipped to the span actually recorded.** The hypnogram comes from a device that knows nothing of our grid: it can begin before our first sample and — the common case — carry on for hours after our last one, because a watch that died at 3 a.m. does not stop the phone that scores the sleep. That sleep enters no numerator, since no movement can be detected where nothing was recorded, but it did enter `tstMin`, and the index came out divided by up to two. That is the one direction of error this project cannot afford: an index that reads too high gets checked, an index that reads too low is a reassuring figure that ends a search. `NightAnalyzer.clipToSignal` therefore restricts every external window to the recorded span — a window straddling an edge is cut and not dropped, its recorded part being real sleep — and steps 1 and 2 are given the clipped windows too, failing which the ΔTST of step 2 would report a disagreement that is only the overhang measuring itself. `coverage` is untouched and keeps its own job, prorating the holes *inside* the grid where it is a documented approximation; the clip removes only the overhang, where the approximation had nothing to approximate. It is the rule of §3.7.2 point 1 — `SPT_end = last valid sample`, do not extrapolate — applied to the external mask as well.
 
-When HC answers, the **HEALTH_CONNECT** mask is primary (it brings the stages, hence the N1/N2/N3/REM distribution of the CLMs, which is the level 5 biological plausibility check of v1, **and** it breaks the circularity). When HC does not answer, the corrected **ACCEL_IMMOBILITY** mask becomes primary, `stage = SLEEP` undifferentiated, and the per-stage distribution is not produced.
+When HC answers, the **HEALTH_CONNECT** mask is primary (it brings the stages, hence the N1/N2/N3/REM distribution of the CLMs, which is the level 5 biological plausibility check of v1, **and** it breaks the circularity). When HC does not answer, the **ACCEL_IMMOBILITY** mask, corrected if step 3 is ever wired, becomes primary, `stage = SLEEP` undifferentiated, and the per-stage distribution is not produced.
 
 A rule point not to be missed: AASM v3 requires that **at least a portion of each CLM fall within an epoch of sleep**, whereas WASM 2016 explicitly allows a series to cross a sleep/wake transition (2.4.4). The two implementations must therefore consume the mask **differently**; a single mask wired to a parametric `SeriesRule` would produce a wrong result for one of the two.
 
@@ -1038,6 +1040,7 @@ data class FusionConfig(val maxLagMs: Long = 600_000, val lagStepMs: Long = 5_00
 data class TstCorrection(val alpha: Double, val beta: Double, val nNights: Int, val valid: Boolean)
 
 object MaskFusion {
+    // Only `align` is called by the application, and its lag is not applied: see 3.6.4.
     fun align(accel: SleepMask, hc: List<SleepWindow>, cfg: FusionConfig = FusionConfig()): MaskAgreement
     fun fuse(accel: SleepMask, hc: List<SleepWindow>?, diary: DiaryWindow?,
              cfg: FusionConfig = FusionConfig()): SleepMask

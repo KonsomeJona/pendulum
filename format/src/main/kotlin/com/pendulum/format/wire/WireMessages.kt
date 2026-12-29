@@ -201,20 +201,24 @@ class LivePreview(
         fun decode(bytes: ByteArray): LivePreview {
             val r = WireReader(bytes)
             r.version("LivePreview")
-            return LivePreview(
-                sessionHex = r.str(),
-                lastUpdateMs = r.i64(),
-                elapsedMs = r.i64(),
-                samplesWritten = r.i64(),
-                bytesWritten = r.i64(),
-                batteryPct = r.u8(),
-                gapCount = r.i32(),
-                gapTotalMs = r.i64(),
-                modeFlags = r.u16(),
-                lastClosedChunkIdx = r.i32(),
-                syncBacklogged = r.bool(),
-                envU8 = r.blob(),
-            )
+            return try {
+                LivePreview(
+                    sessionHex = r.str(),
+                    lastUpdateMs = r.i64(),
+                    elapsedMs = r.i64(),
+                    samplesWritten = r.i64(),
+                    bytesWritten = r.i64(),
+                    batteryPct = r.u8(),
+                    gapCount = r.i32(),
+                    gapTotalMs = r.i64(),
+                    modeFlags = r.u16(),
+                    lastClosedChunkIdx = r.i32(),
+                    syncBacklogged = r.bool(),
+                    envU8 = r.blob(),
+                )
+            } catch (e: IllegalArgumentException) {
+                throw WireFormatException("LivePreview: ${e.message}")
+            }
         }
     }
 }

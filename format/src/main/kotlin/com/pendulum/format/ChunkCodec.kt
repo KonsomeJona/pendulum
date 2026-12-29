@@ -513,6 +513,24 @@ object ChunkReader {
             openDamageIdx = damaged.size - 1
         }
 
+        /**
+         * Resynchronises again when the search has just stopped inside the zone it was crossing, on
+         * bytes that only looked like a magic. The zone grows; it is still one damaged block, and
+         * counted as two it doubled the losses shown for the night.
+         *
+         * @return false when no search has just stopped here: the bytes are damage of their own. A
+         *   block rejected for its time base was skipped by its length, not crossed by a search.
+         */
+        fun extendDamage(): Boolean {
+            val open = damaged.getOrNull(openDamageIdx) ?: return false
+            if (open.reason == DamageReason.INVALID_TIMEBASE) return false
+            if (open.fileOffset + open.byteLength != sc.offset) return false
+            val length = resync(sc)
+            skipped += length
+            damaged[openDamageIdx] = open.copy(byteLength = open.byteLength + length)
+            return true
+        }
+
         /** Records a truncated tail: the rest of the file fits in the lost zone. */
         fun damageTail(reason: DamageReason) {
             val from = sc.offset
@@ -530,6 +548,17 @@ object ChunkReader {
             }
 
             if (sc.startsWith(ChunkFormat.FILE_FOOTER_MAGIC, 4)) {
+                // Four bytes are not the end marker: the same four can come out of the samples of
+                // a damaged block, and the intact blocks behind them must still be read.
+                if (sc.ensure(ChunkFormat.FILE_FOOTER_MAGIC.size) &&
+                    !sc.startsWith(ChunkFormat.FILE_FOOTER_MAGIC, ChunkFormat.FILE_FOOTER_MAGIC.size)
+                ) {
+                    if (!extendDamage()) {
+                        corrupt++
+                        damageAndResync(DamageReason.BAD_MAGIC)
+                    }
+                    continue
+                }
                 if (!sc.ensure(ChunkFormat.FOOTER_SIZE) ||
                     !sc.startsWith(ChunkFormat.FILE_FOOTER_MAGIC, ChunkFormat.FILE_FOOTER_MAGIC.size)
                 ) {
@@ -801,21 +830,27 @@ object ChunkReader {
         val tzOffsetMin = h.short.toInt()
 
         sc.skip(headerSize)
-        return ChunkHeader(
-            sessionUuid = uuid,
-            chunkIndex = chunkIndex,
-            nominalRateHz = nominalRateHz,
-            startWallMs = startWallMs,
-            startElapsedRealtimeNs = startElapsedRealtimeNs,
-            firstEventTimestampNs = firstEventTimestampNs,
-            sensorResolution = resolution,
-            sensorMaxRange = maxRange,
-            fifoMaxEventCount = fifoMaxEventCount,
-            modeFlags = modeFlags,
-            tzOffsetMin = tzOffsetMin,
-            formatVersion = formatVersion,
-            headerSize = headerSize,
-        )
+        // A header with a valid CRC and an impossible value is an unreadable file, not a caller's
+        // mistake: it leaves here as the `IOException` this reader promises.
+        return try {
+            ChunkHeader(
+                sessionUuid = uuid,
+                chunkIndex = chunkIndex,
+                nominalRateHz = nominalRateHz,
+                startWallMs = startWallMs,
+                startElapsedRealtimeNs = startElapsedRealtimeNs,
+                firstEventTimestampNs = firstEventTimestampNs,
+                sensorResolution = resolution,
+                sensorMaxRange = maxRange,
+                fifoMaxEventCount = fifoMaxEventCount,
+                modeFlags = modeFlags,
+                tzOffsetMin = tzOffsetMin,
+                formatVersion = formatVersion,
+                headerSize = headerSize,
+            )
+        } catch (e: IllegalArgumentException) {
+            throw IOException("invalid file header: ${e.message}", e)
+        }
     }
 
     /**

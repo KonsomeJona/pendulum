@@ -102,10 +102,14 @@ fun ComparePeriodsScreen(
             // reads as "this is going the right way".
             InlineValue(
                 stringResource(R.string.compare_difference),
-                "${sign(result.difference)}${formatValue(kotlin.math.abs(result.difference), result.a.quantity)} " +
-                    "${formatUnit(result.a.quantity)}  (95% CI " +
-                    "${sign(result.diffCiLow)}${formatValue(kotlin.math.abs(result.diffCiLow), result.a.quantity)} to " +
-                    "${sign(result.diffCiHigh)}${formatValue(kotlin.math.abs(result.diffCiHigh), result.a.quantity)})",
+                stringResource(
+                    R.string.compare_difference_line,
+                    sign(result.difference) + formatValue(kotlin.math.abs(result.difference), result.a.quantity),
+                    formatUnit(result.a.quantity),
+                    intervalLabel(result.a.ciCalibrated && result.b.ciCalibrated),
+                    sign(result.diffCiLow) + formatValue(kotlin.math.abs(result.diffCiLow), result.a.quantity),
+                    sign(result.diffCiHigh) + formatValue(kotlin.math.abs(result.diffCiHigh), result.a.quantity),
+                ),
             )
 
             Spacer(Modifier.height(Spacing.sm.dp))
@@ -152,6 +156,12 @@ private fun estimateLine(r: Aggregate.Result): String = pluralStringResource(
     formatValue(r.ciLow, r.quantity),
     formatValue(r.ciHigh, r.quantity),
     r.nights,
+    intervalLabel(r.ciCalibrated),
 )
+
+/** The same rule as the trend: below the calibrated number of nights, no level is announced. */
+@Composable
+private fun intervalLabel(calibrated: Boolean): String =
+    stringResource(if (calibrated) R.string.compare_interval_95 else R.string.compare_interval)
 
 private fun sign(v: Double): String = if (v < 0) "−" else "+"

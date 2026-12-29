@@ -248,6 +248,10 @@ object TimelineBuilder {
         // If either of the two is absurd we fall back on the nominal, for want of better.
         val fsSrc = if (fsEst.fsSessionHz.isFinite() && fsEst.fsSessionHz > 1.0) fsEst.fsSessionHz else nominalHz
         val stepSrcNs = 1e9 / fsSrc
+        // The step of each block on its own, because the rate can change during the night (the
+        // watch falls back from 50 to 25 Hz): against the step of the session, every interval of
+        // the slower blocks would read as a hole of one sample.
+        val stepNs = DoubleArray(accepted.size) { ownStepNs(accepted[it], stepSrcNs) }
 
         val t0Ns = sampleTimeNs(accepted[0], 0)
         val lastBlock = accepted.last()
@@ -305,7 +309,8 @@ object TimelineBuilder {
                 continue
             }
             val tNext = sampleTimeNs(accepted[nb], ni)
-            val excessNs = (tNext - tCur).toDouble() - stepSrcNs
+            val localStepNs = max(stepNs[cb], stepNs[nb])
+            val excessNs = (tNext - tCur).toDouble() - localStepNs
 
             if (excessNs <= microGapNs) {
                 // Micro hole (< 0.10 s, i.e. 5 samples): silent linear interpolation. Shorter than
@@ -318,7 +323,7 @@ object TimelineBuilder {
                 gx[k] = lerp(a.x[ci], bnx.x[ni], u)
                 gy[k] = lerp(a.y[ci], bnx.y[ni], u)
                 gz[k] = lerp(a.z[ci], bnx.z[ni], u)
-            } else if ((tk - tCur).toDouble() * 2.0 <= stepSrcNs) {
+            } else if ((tk - tCur).toDouble() * 2.0 <= localStepNs) {
                 // Grid point situated less than half a sample from the last valid sample BEFORE
                 // the hole: we copy that sample instead of losing it. Without this case, the hole
                 // would eat a real sample at its left edge and the segment boundary would fall one
@@ -343,7 +348,7 @@ object TimelineBuilder {
         // computed by the direct formula, to within +/-1 sample. The BLIND and SEGMENT_BREAK
         // holes, on the other hand, come from the NaN stretches actually written, so are exact —
         // it is on them alone that segments, blind zones and the denominator rest.
-        collectMicroGaps(accepted, t0Ns, fsTarget, stepSrcNs, microGapNs, n, gaps)
+        collectMicroGaps(accepted, t0Ns, fsTarget, stepNs, microGapNs, n, gaps)
         gaps.sortBy { it.fromIdx }
 
         val signal = TriAxial(fsTarget, t0Ns, gx, gy, gz)
@@ -425,6 +430,12 @@ object TimelineBuilder {
         return b.tFirstNs + Math.round(i.toDouble() * (b.tLastNs - b.tFirstNs).toDouble() / (n - 1))
     }
 
+    private fun ownStepNs(b: SampleBlock, sessionStepNs: Double): Double {
+        val n = b.x.size
+        val span = (b.tLastNs - b.tFirstNs).toDouble()
+        return if (n >= 2 && span > 0.0) span / (n - 1) else sessionStepNs
+    }
+
     private fun lerp(a: Float, b: Float, u: Double): Float =
         (a.toDouble() + u * (b.toDouble() - a.toDouble())).toFloat()
 
@@ -432,20 +443,22 @@ object TimelineBuilder {
         accepted: List<SampleBlock>,
         t0Ns: Long,
         fsTarget: Double,
-        stepSrcNs: Double,
+        stepNs: DoubleArray,
         microGapNs: Double,
         n: Int,
         out: MutableList<Gap>,
     ) {
         var prevT = Long.MIN_VALUE
-        for (b in accepted) {
+        var prevStep = 0.0
+        for ((k, b) in accepted.withIndex()) {
             val cnt = b.x.size
             if (cnt < 1) continue
             val tFirst = sampleTimeNs(b, 0)
             if (prevT != Long.MIN_VALUE) {
-                val excess = (tFirst - prevT).toDouble() - stepSrcNs
+                val step = max(prevStep, stepNs[k])
+                val excess = (tFirst - prevT).toDouble() - step
                 // Strictly positive: a perfect chaining is not a hole.
-                if (excess > stepSrcNs * 0.5 && excess <= microGapNs) {
+                if (excess > step * 0.5 && excess <= microGapNs) {
                     val from = ((prevT - t0Ns).toDouble() * fsTarget / 1e9).toInt() + 1
                     val to = ((tFirst - t0Ns).toDouble() * fsTarget / 1e9).toInt() + 1
                     if (to > from) {
@@ -454,6 +467,7 @@ object TimelineBuilder {
                 }
             }
             prevT = sampleTimeNs(b, cnt - 1)
+            prevStep = stepNs[k]
         }
     }
 
@@ -522,7 +536,9 @@ object TimelineBuilder {
                     if (runStart < 0) runStart = w
                 } else {
                     if (runStart >= 0 && w - runStart >= minSamples) candidates.add(Segment(runStart, w))
-                    runStart = -1
+                    // A case put down in another orientation: this window breaks the previous run
+                    // but is itself at rest, so the next run starts here and not one window later.
+                    runStart = if (med != null) w else -1
                 }
                 w = hi
             }

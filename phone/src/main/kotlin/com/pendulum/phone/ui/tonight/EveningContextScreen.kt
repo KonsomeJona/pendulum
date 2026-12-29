@@ -62,10 +62,10 @@ import com.pendulum.phone.ui.theme.Spacing
  * longer be corrected. Correcting them in the morning, after seeing the figure, is precisely what
  * the guard rail prevents.
  *
- * ### The three outcomes are not the same outcome
+ * ### The outcomes are not the same outcome
  *
- * [SealingResult] carries three of them and the caller treated them identically: the screen
- * closed. Only one of the three is a success.
+ * [SealingResult] carries several and the caller treated them identically: the screen closed. Only
+ * one of them is a success. [SealingResult.Failed] wrote nothing: the button stays active.
  *
  * [SealingResult.PublicationFailed] is the costliest because it is silent **and** contradictory:
  * the database has the context, so home displays it as sealed, while the watch — which has not
@@ -212,14 +212,14 @@ fun EveningContextScreen(
         // behaviour. Red stays reserved for what is really broken.
         val blocked = result == SealingResult.PublicationFailed ||
             result == SealingResult.AlreadySealed
-        if (blocked) {
+        if (blocked || result == SealingResult.Failed) {
             PendulumCard {
                 Text(
                     stringResource(
-                        if (result == SealingResult.PublicationFailed) {
-                            R.string.tonight_seal_unpublished_title
-                        } else {
-                            R.string.tonight_seal_already_title
+                        when (result) {
+                            SealingResult.PublicationFailed -> R.string.tonight_seal_unpublished_title
+                            SealingResult.Failed -> R.string.tonight_seal_failed_title
+                            else -> R.string.tonight_seal_already_title
                         },
                     ),
                     style = PendulumType.titleM,
@@ -228,10 +228,10 @@ fun EveningContextScreen(
                 Spacer(Modifier.height(Spacing.s.dp))
                 Paragraph(
                     stringResource(
-                        if (result == SealingResult.PublicationFailed) {
-                            R.string.tonight_seal_unpublished_body
-                        } else {
-                            R.string.tonight_seal_already_body
+                        when (result) {
+                            SealingResult.PublicationFailed -> R.string.tonight_seal_unpublished_body
+                            SealingResult.Failed -> R.string.tonight_seal_failed_body
+                            else -> R.string.tonight_seal_already_body
                         },
                     ),
                     color = c.textPrimary,
